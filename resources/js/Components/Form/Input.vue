@@ -17,13 +17,13 @@
                 >
                     {{ labelLink }}
                 </a>
-                <a
+                <Link
                     v-else
                     :href="labelLinkHref"
                     class="ml-2 text-primary text-sm pr-1"
                 >
                     {{ labelLink }}
-                </a>
+                </Link>
             </div>
         </div>
 
@@ -55,6 +55,17 @@
                     <component :is="showPassword ? Eye : EyeOff" class="w-5 h-5" />
                 </button>
             </div>
+            <div v-else-if="copyable" class="absolute inset-y-0 right-0 pr-3 flex items-center">
+                <button
+                    type="button"
+                    tabindex="-1"
+                    class="focus:outline-none cursor-pointer"
+                    :class="{ 'text-primary hover:text-secondary': copied, 'text-gray-500 hover:text-gray-700': !copied }"
+                    @click="copyValue"
+                >
+                    <component :is="copied ? ClipboardCheck : Clipboard" class="w-5 h-5" />
+                </button>
+            </div>
             <div v-else-if="$slots['icon-right']" class="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
                 <slot name="icon-right" />
             </div>
@@ -66,14 +77,19 @@
 </template>
 
 <script>
-import { Eye, EyeOff } from 'lucide-vue-next';
+import { Eye, EyeOff, Clipboard, ClipboardCheck } from 'lucide-vue-next';
+import {toast} from "vue-sonner";
+import {Link} from "@inertiajs/vue3";
 
 export default {
     name: 'Input',
     inheritAttrs: false,
     components: {
+        Link,
         Eye,
-        EyeOff
+        EyeOff,
+        Clipboard,
+        ClipboardCheck,
     },
     props: {
         modelValue: {
@@ -125,21 +141,28 @@ export default {
             default: ''
         },
         labelLinkFunction: {
-            type: String,
-            default: ''
+            type: Boolean,
+            default: false
         },
         size: {
             type: String,
             default: 'md',
             validator: (value) => ['sm', 'md', 'lg'].includes(value)
+        },
+        copyable: {
+            type: Boolean,
+            default: false,
         }
     },
     emits: ['update:modelValue', 'label-link-click'],
     data() {
         return {
             showPassword: false,
+            copied: false,
             Eye,
-            EyeOff
+            EyeOff,
+            Clipboard,
+            ClipboardCheck
         };
     },
     computed: {
@@ -185,14 +208,14 @@ export default {
             classes.push(sizeClasses[this.size]);
 
             if (this.disabled) {
-                classes.push('bg-gray-100', 'cursor-not-allowed');
+                classes.push('bg-gray-100', 'text-gray-500');
             }
 
             if (this.$slots['icon-left']) {
                 classes.push('pl-10');
             }
 
-            if (this.isPassword || this.$slots['icon-right']) {
+            if (this.copyable || this.isPassword || this.$slots['icon-right']) {
                 classes.push('pr-10');
             }
 
@@ -205,6 +228,26 @@ export default {
         },
         togglePasswordVisibility() {
             this.showPassword = !this.showPassword;
+        },
+        async copyValue() {
+            // Don't copy again if we're in the copied state
+            if (this.copied) return;
+
+            try {
+                await navigator.clipboard.writeText(this.modelValue);
+                this.showCopiedFeedback();
+            } catch (err) {
+                console.error('Failed to copy: ', err);
+                toast.error("Failed to copy the value");
+            }
+        },
+        showCopiedFeedback() {
+            this.copied = true;
+            this.$emit('copied', this.modelValue);
+
+            setTimeout(() => {
+                this.copied = false;
+            }, 3000); // 5 seconds
         }
     }
 }

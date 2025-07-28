@@ -1,5 +1,5 @@
 <template>
-    <Layout class="space-y-4">
+    <Layout class="space-y-4" title="Environments">
         <Card2 header="Environments" inner-class="p-0">
             <GenericTable
                 :columns="columns"

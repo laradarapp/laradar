@@ -1,5 +1,5 @@
 <template>
-    <div class="flex fixed left-0 bottom-0 top-0 z-20" :class="primaryClasses">
+    <div class="flex fixed left-0 bottom-0 top-0 z-10" :class="primaryClasses">
         <div class="w-14 flex flex-col gap-3 items-center border-r border-r-gray-300 bg-gray-100">
             <div class="h-9 my-2">
                 <Logo size="sm" />

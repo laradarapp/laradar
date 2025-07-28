@@ -17,7 +17,7 @@
             <div
                 v-if="isOpen"
                 :class="[
-                    'absolute bg-white border border-gray-300 rounded-lg shadow-lg z-50 overflow-hidden',
+                    'absolute bg-white border border-gray-300 rounded-lg shadow-lg z-30 overflow-hidden',
                     dropdownClasses,
                     positionClasses
                 ]"

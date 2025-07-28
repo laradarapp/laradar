@@ -1,5 +1,8 @@
 <template>
-    <div class="bg-gray-100 rounded-2xl p-1 border border-gray-300">
+    <div
+        class="bg-gray-100 rounded-2xl p-1 border border-gray-300"
+        :class="outerClass"
+    >
         <header
             v-if="$slots.header || header"
             :class="headerClass"
@@ -34,7 +37,7 @@ export default {
             type: String,
             default: null
         },
-        class: {
+        outerClass: {
             type: String,
             default: ''
         },
@@ -44,7 +47,7 @@ export default {
         },
         footerClass: {
             type: String,
-            default: 'text-gray-500 text-sm tracking-wide font-semibold px-3 py-3'
+            default: 'text-gray-500 text-sm tracking-wide font-semibold px-2 py-2'
         },
         innerClass: {
             type: String,

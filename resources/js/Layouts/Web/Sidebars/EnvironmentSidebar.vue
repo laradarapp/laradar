@@ -1,5 +1,5 @@
 <template>
-    <div class="flex-1 flex flex-col gap-2 bg-gray-100 border-r border-r-gray-300 min-w-0">
+    <div class="flex-1 flex flex-col gap-2 bg-gray-100 border-r border-r-gray-300 min-w-0 z-10">
         <EnvironmentDropdown :environment="environment" :environments="environments()" />
         <div class="flex-1 flex flex-col px-2 gap-0.5">
             <Link
