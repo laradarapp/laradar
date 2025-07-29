@@ -11,7 +11,6 @@ class DashboardController extends Controller
 {
     #[Get("/dashboard", name: "environment.dashboard")]
     public function index() {
-        $environments = Environment::paginate(25);
-        return Inertia::render("Home/HomePage", ['environments' => $environments]);
+        return Inertia::render("Environment/Dashboard");
     }
 }

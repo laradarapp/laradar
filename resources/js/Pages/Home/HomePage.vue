@@ -1,5 +1,8 @@
 <template>
     <Layout class="space-y-4" title="Environments">
+        <template #actions>
+            <Button size="sm" @click.prevent="addEnvironment"><Plus class="size-4" />Create Environment</Button>
+        </template>
         <Card header="Environments" inner-class="p-0">
             <GenericTable
                 :columns="columns"
@@ -26,11 +29,6 @@
                 </template>
             </GenericTable>
         </Card>
-        <Card>
-            <template v-for="(n, index) in 100" :key="index">
-                <div>Item {{ n }}</div>
-            </template>
-        </Card>
     </Layout>
 </template>
 
@@ -38,12 +36,14 @@
 import Layout from "@/Layouts/Web/Layout.vue";
 import GenericTable from "@/Components/GenericTable.vue";
 import {Link} from "@inertiajs/vue3";
-import {Eye, Cog} from 'lucide-vue-next';
+import {Eye, Cog, Plus} from 'lucide-vue-next';
 import Card from "@/Components/Card.vue";
+import Button from "@/Components/Form/Button.vue";
+import {eventBus} from "@/eventBus.js";
 
 export default {
     name: 'HomePage',
-    components: {Card, Link, GenericTable, Layout, Eye, Cog},
+    components: {Button, Card, Link, GenericTable, Layout, Eye, Cog, Plus},
     props: {
         environments: Object,
     },
@@ -53,8 +53,15 @@ export default {
                 { key: 'name', label: 'Name'},
                 { key: 'classification', label: 'Classification'},
                 { key: 'base_url', label: 'URL'},
+                { key: 'last_month_events', label: 'Last Month', class: "text-center"},
+                { key: 'current_month_events', label: 'This Month', class: "text-center"},
                 { key: 'actions', label: ''}
             ]
+        }
+    },
+    methods: {
+        addEnvironment() {
+            eventBus.emit('open-environment-dialog');
         }
     }
 }

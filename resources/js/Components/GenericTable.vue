@@ -2,11 +2,11 @@
     <div class="overflow-x-auto rounded-xl">
         <table class="w-full">
             <thead class="bg-gray-50">
-            <tr class="border-b border-gray-200">
+            <tr class="border-b border-gray-200 text-left">
                 <th
                     v-for="(column, index) in columns"
                     :key="index"
-                    class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
+                    class="px-6 py-3 text-xs font-medium text-gray-500 uppercase tracking-wider"
                     :class="column.class"
                 >
                     {{ column.label }}
@@ -21,7 +21,6 @@
                     class="px-6 py-4 text-sm text-gray-900 border-b border-gray-200"
                     :class="column.class"
                 >
-                    <!-- Slot for custom cell content -->
                     <slot
                         v-if="$slots[`cell-${column.key}`]"
                         :name="`cell-${column.key}`"
@@ -29,11 +28,9 @@
                         :value="getNestedValue(row, column.key)"
                         :index="rowIndex"
                     />
-                    <!-- Default cell content -->
                     <span v-else>{{ getNestedValue(row, column.key) }}</span>
                 </td>
             </tr>
-            <!-- Empty state -->
             <tr v-if="data.length === 0">
                 <td :colspan="columns.length" class="px-6 py-4 text-center text-sm text-gray-500">
                     <slot name="empty">No data available</slot>
