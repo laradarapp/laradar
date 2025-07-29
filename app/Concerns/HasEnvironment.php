@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Concerns;
 
 use App\Models\Environment;
@@ -12,7 +14,7 @@ trait HasEnvironment
     {
         if ($this->environment === null) {
             $this->environment = app('current.environment');
-            if (!$this->environment === null) {
+            if (! $this->environment === null) {
                 abort(404);
             }
         }

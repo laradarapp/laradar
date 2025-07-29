@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Web;
 
 use App\Http\Controllers\Controller;
@@ -9,7 +11,7 @@ use DB;
 use Inertia\Inertia;
 use Spatie\RouteAttributes\Attributes\Get;
 
-class HomeController extends Controller
+final class HomeController extends Controller
 {
     #[Get('/', name: 'home')]
     public function index()
@@ -27,7 +29,7 @@ class HomeController extends Controller
         $environmentIds = $environments->pluck('id');
         $eventCounts = DB::table('daily_event_counts')
             ->whereIn('environment_id', $environmentIds)
-            ->where(function ($query) use ($currentMonthStart, $currentMonthEnd, $lastMonthStart, $lastMonthEnd) {
+            ->where(function ($query) use ($currentMonthStart, $currentMonthEnd, $lastMonthStart, $lastMonthEnd): void {
                 $query->whereBetween('date', [$currentMonthStart, $currentMonthEnd])
                     ->orWhereBetween('date', [$lastMonthStart, $lastMonthEnd]);
             })
@@ -44,10 +46,10 @@ class HomeController extends Controller
             $counts = $eventCounts->get($environment->id);
             $environment->current_month_events = $counts->current_month_events ?? 0;
             $environment->last_month_events = $counts->last_month_events ?? 0;
+
             return $environment;
         });
 
-
-        return Inertia::render('Home/HomePage', ["environments" => $environments]);
+        return Inertia::render('Home/HomePage', ['environments' => $environments]);
     }
 }

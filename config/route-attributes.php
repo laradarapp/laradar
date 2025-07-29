@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 return [
     /*
      *  Automatic registration of routes will only happen if this setting is `true`
@@ -16,17 +18,17 @@ return [
         app_path('Http/Controllers'),
 
         app_path('Http/Controllers/Web') => [
-            'middleware' => ['web', 'auth']
+            'middleware' => ['web', 'auth'],
         ],
 
         app_path('Http/Controllers/Web/Environment') => [
             'prefix' => 'environment/{environment:id}/',
-            'middleware' => ['web', 'auth', 'set-environment']
+            'middleware' => ['web', 'auth', 'set-environment'],
         ],
 
         app_path('Http/Controllers/Api') => [
             'prefix' => 'api',
-            'middleware' => 'api'
+            'middleware' => 'api',
         ],
         /*
         app_path('Http/Controllers/Api') => [
@@ -44,7 +46,7 @@ return [
      * This middleware will be applied to all routes.
      */
     'middleware' => [
-        \Illuminate\Routing\Middleware\SubstituteBindings::class
+        Illuminate\Routing\Middleware\SubstituteBindings::class,
     ],
 
     /*
