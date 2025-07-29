@@ -30,7 +30,7 @@
                     :label-link-function="true"
                     @label-link-click="switchTypes()"
                     class="font-mono text-center text-lg tracking-widest"
-                    :error="form.errors.recovery"
+                    :error="form.errors.recovery_code"
                     required
                 />
 
@@ -89,11 +89,7 @@ export default {
             this.useRecovery = !this.useRecovery;
         },
         submit() {
-            this.form.post("/two-factor-challenge", {
-                onError: (error) => {
-                    console.log(error);
-                }
-            })
+            this.form.post("/two-factor-challenge");
         },
     },
 }

@@ -16,10 +16,8 @@
             </div>
         </template>
 
-        <!-- Content -->
         <template #content="{ close }">
             <div data-dropdown-content>
-                <!-- Search input -->
                 <div class="border-b border-gray-200 text-sm">
                     <div class="relative">
                         <Search class="absolute left-3 top-1/2 transform -translate-y-1/2 size-4 text-gray-400" />
@@ -33,7 +31,7 @@
                     </div>
                 </div>
 
-                <div class="max-h-64 overflow-y-auto">
+                <div class="overflow-y-auto">
                     <Link
                         v-for="(env, index) in displayedEnvironments"
                         :key="env.id || index"
@@ -51,8 +49,8 @@
 
                     <Link
                         v-if="filteredEnvironments.length > 5"
-                        href="/public"
-                        class="block px-3 py-3 text-sm text-primary hover:text-secondary hover:bg-gray-50 cursor-pointer border-b-1 border-b-gray-200 text-center font-medium no-underline"
+                        href="/"
+                        class="block px-3 py-3 text-sm text-primary hover:text-secondary hover:bg-gray-50 cursor-pointer border-b-1 border-b-gray-200 font-medium no-underline"
                         @click="close"
                     >
                         See all Environments ({{ filteredEnvironments.length }})
@@ -75,6 +73,7 @@
 import { ChevronsUpDown, Search, Plus } from 'lucide-vue-next';
 import { Link } from "@inertiajs/vue3";
 import Dropdown from '@/Components/Dropdown.vue';
+import { eventBus } from '@/eventBus';
 
 export default {
     name: 'EnvironmentDropdown',
@@ -105,20 +104,12 @@ export default {
     },
     methods: {
         onDropdownOpen() {
-            // Reset search when dropdown opens
             this.searchQuery = '';
         },
         handleNewEnvironment(close) {
-            // Handle new environment creation
-            console.log('Create new environment');
-            close(); // Close the dropdown after action
+            eventBus.emit('open-environment-dialog');
+            close();
         }
     }
 };
 </script>
-
-<style scoped>
-a.no-underline {
-    text-decoration: none;
-}
-</style>

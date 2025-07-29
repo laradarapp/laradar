@@ -7,12 +7,14 @@
                 :pagination="environments"
             >
                 <template #cell-actions="{row}">
-                    <Link :href="'/' + row.id + '/settings'" class="py-2 px-3 border border-gray-300 rounded-md inline-flex items-center" >
-                        <Cog class="text-gray-600 h-4 w-4" />
-                    </Link>
-                    <Link :href="'/environment/' + row.id + '/dashboard'" class="py-2 px-3 border border-gray-300 rounded-md inline-flex items-center" >
-                        <Eye class="text-gray-600 h-4 w-4" />
-                    </Link>
+                    <div class="flex justify-end gap-2">
+                        <Link :href="'/' + row.id + '/settings'" class="py-2 px-3 border border-gray-300 rounded-md inline-flex items-center" >
+                            <Cog class="text-gray-600 h-4 w-4" />
+                        </Link>
+                        <Link :href="'/environment/' + row.id + '/dashboard'" class="py-2 px-3 border border-gray-300 rounded-md inline-flex items-center" >
+                            <Eye class="text-gray-600 h-4 w-4" />
+                        </Link>
+                    </div>
                 </template>
                 <template #cell-base_url="{row}">
                     <a target="_blank" :href="row.base_url" class="truncate font-semibold text-primary hover:text-secondary">{{ row.base_url }}</a>
@@ -51,7 +53,7 @@ export default {
                 { key: 'name', label: 'Name'},
                 { key: 'classification', label: 'Classification'},
                 { key: 'base_url', label: 'URL'},
-                { key: 'actions', label: '', class: 'flex justify-end gap-2', compact: true}
+                { key: 'actions', label: ''}
             ]
         }
     }

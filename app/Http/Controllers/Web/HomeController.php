@@ -11,7 +11,7 @@ class HomeController extends Controller
 {
     #[Get('/', name: 'home')]
     public function index() {
-        $environments = Environment::query()->orderBy('name')->paginate(25);
+        $environments = Environment::query()->orderBy('name')->paginate(2);
         return Inertia::render('Home/HomePage', ["environments" => $environments]);
     }
 }

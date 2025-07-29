@@ -63,7 +63,7 @@
                                 'opacity-50 cursor-not-allowed': pagination.current_page === 1
                             }"
                         >
-                            <ChevronLeft class="h-4 w-4" />
+                            <ChevronsLeft class="h-4 w-4" />
                         </button>
                         <button
                             @click="navigateTo(pagination.prev_page_url)"
@@ -74,7 +74,7 @@
                                 'opacity-50 cursor-not-allowed': pagination.current_page === 1
                             }"
                         >
-                            <ChevronsLeft class="h-4 w-4" />
+                            <ChevronLeft class="h-4 w-4" />
                         </button>
                         <span class="text-gray-800 text-sm font-medium tracking-tight px-1">Page {{ pagination.current_page}}</span>
                         <button

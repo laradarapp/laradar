@@ -46,6 +46,7 @@
                 </div>
                 <div>
                     <Button
+                        v-if="isConfirmed"
                         type="button"
                         variant="secondary"
                         size="sm"
@@ -83,36 +84,45 @@
             </template>
         </Card2>
     </Layout>
-    <Modal :is-open="enabling" :close="() => enabling = false" title="Enable 2FA">
-        <div class="space-y-6 py-4 pr-4">
-            <Step
-                step="1"
-                title="Scan the QR code or enter the setup key"
-                description="Use any authenticator app on your mobile device to scan the QR code, or enter the provided Setup Key for manual configuration."
-            >
-                <div
-                    class="w-full inline-flex justify-center p-4 border border-gray-300 rounded-lg bg-gray-50"
-                    v-html="qrCode"
-                />
-                <Input disabled v-model="qrCodeUrl" :copyable="true" />
-            </Step>
-
-            <Step
-                step="2"
-                title="Enter 6-digit 2FA token"
-                description="Please enter the 6-digit Two-Factor Authentication (2FA) code that your authentication app provides in order to confirm the process has been completed successfully."
-            >
-                <Input
-                    type="text"
-                    v-model="pinValue"
-                    placeholder="000000"
-                    maxlength="6"
-                    class="font-mono text-center text-lg tracking-widest"
-                    :error="pinError"
-                />
-                <Button type="button" @click.prevent="confirm">Confirm</Button>
-            </Step>
-        </div>
+    <Modal title="Enable 2FA" :close="() => enabling = false" :is-open="enabling" inner-class="p-0">
+        <Stages ref="stages">
+            <Stage title="Setup Authenticator" :stage="1">
+                <Card2 inner-class="p-3 space-y-2 text-sm text-gray-600">
+                    <p>Use any authenticator app on your mobile device to scan the below QR code.</p>
+                    <div
+                        class="w-full inline-flex justify-center p-4 border border-gray-300 rounded-lg bg-gray-50 mb-6"
+                        v-html="qrCode"
+                    />
+                    <p>For manual setup, you can copy the below provided setup key.</p>
+                    <Code>{{ qrCodeUrl }}</Code>
+                    <template #footer>
+                        <div class="flex items-center justify-between">
+                            <div></div>
+                            <div><Button size="sm" variant="primary" @click.prevent="nextStage">Continue<ChevronsRight class="size-4" /></Button></div>
+                        </div>
+                    </template>
+                </Card2>
+            </Stage>
+            <Stage title="2FA Verification" :stage="2">
+                <Card2 inner-class="p-3 space-y-2 text-sm text-gray-600">
+                    <p>Please enter the 6-digit Two-Factor Authentication (2FA) code that your authentication app provides in order to confirm the process has been completed successfully.</p>
+                    <Input
+                        type="text"
+                        v-model="pinValue"
+                        placeholder="000000"
+                        maxlength="6"
+                        class="font-mono text-center text-lg tracking-widest"
+                        :error="pinError"
+                    />
+                    <template #footer>
+                        <div class="flex items-center justify-between">
+                            <div><Button size="sm" variant="secondary" @click.prevent="previousStage"><ChevronsLeft class="size-4" />Back</Button></div>
+                            <div><Button size="sm" variant="primary" @click.prevent="confirm">Confirm<Check class="size-4" /></Button></div>
+                        </div>
+                    </template>
+                </Card2>
+            </Stage>
+        </Stages>
     </Modal>
     <Modal size="sm" :is-open="showRecoveryCodes" :close="() => showRecoveryCodes = false" title="Account recovery codes">
         <div class="space-y-6">
@@ -135,17 +145,32 @@
 <script>
 import Layout from "@/Layouts/Web/Layout.vue";
 import Card2 from "@/Components/Card2.vue";
-import {useForm, usePage} from "@inertiajs/vue3";
+import {router, useForm, usePage} from "@inertiajs/vue3";
 import Button from "@/Components/Form/Button.vue";
 import Input from "@/Components/Form/Input.vue";
 import Modal from "@/Components/Modal.vue";
 import Step from "@/Components/Form/Step.vue";
 import {toast} from 'vue-sonner';
-import { ShieldCheck, AlertCircle, ClipboardCopy, Download, RefreshCw } from 'lucide-vue-next'
+import {
+    ShieldCheck,
+    AlertCircle,
+    ClipboardCopy,
+    Download,
+    RefreshCw,
+    ChevronsLeft,
+    ChevronsRight, Check
+} from 'lucide-vue-next'
+import Stages from "@/Components/Stages/Stages.vue";
+import Stage from "@/Components/Stages/Stage.vue";
+import Code from "@/Components/Code.vue";
 
 export default {
     name: "2FA",
-    components: {Step, Input, Button, Card2, Layout, Modal, ShieldCheck, AlertCircle, ClipboardCopy, Download, RefreshCw},
+    components: {
+        Check,
+        ChevronsRight, Code, ChevronsLeft,
+        Stages, Stage,
+        Step, Input, Button, Card2, Layout, Modal, ShieldCheck, AlertCircle, ClipboardCopy, Download, RefreshCw},
     props: {
         confirmed: Boolean,
     },
@@ -247,7 +272,17 @@ export default {
                     toast.error("Unable to disable 2FA");
                 }
             })
-        }
+        },
+        nextStage() {
+            this.$refs.stages.nextStage();
+        },
+        previousStage() {
+            this.$refs.stages.previousStage();
+        },
+        complete() {
+            this.open = false;
+            router.visit("/environment/" + this.environment_id + "/dashboard");
+        },
     },
     computed: {
     },

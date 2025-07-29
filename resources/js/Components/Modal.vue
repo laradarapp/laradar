@@ -24,6 +24,7 @@
                 >
                     <Card2
                         v-if="isOpen"
+                        :inner-class="innerClass"
                         :outer-class="'z-50 w-2xl mx-3 ' + dialogSize"
                         header-class="text-gray-500 text-sm tracking-wide font-semibold uppercase pl-3 pr-2 py-2"
                     >
@@ -64,6 +65,10 @@ export default {
         size: {
             type: String,
             default: 'md'
+        },
+        innerClass: {
+            type: String,
+            default: 'p-3'
         }
     },
     computed: {

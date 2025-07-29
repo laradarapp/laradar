@@ -20,6 +20,7 @@
             </div>
         </div>
         <Toaster position="bottom-center" />
+        <CreateEnvironmentDialog />
     </div>
 </template>
 
@@ -30,10 +31,11 @@ import {Link, usePage} from "@inertiajs/vue3";
 import Sidebar from "@/Layouts/Web/Sidebars/Sidebar.vue";
 import { Toaster } from 'vue-sonner';
 import 'vue-sonner/style.css';
+import CreateEnvironmentDialog from "@/Layouts/Web/Components/CreateEnvironmentDialog.vue";
 
 export default {
     name: "Layout",
-    components: {Sidebar, Link, Logo, Container, Cog, ChevronsUpDown, ChevronsRight, Toaster},
+    components: {CreateEnvironmentDialog, Sidebar, Link, Logo, Container, Cog, ChevronsUpDown, ChevronsRight, Toaster},
     props: {
         class: String,
         title: String,

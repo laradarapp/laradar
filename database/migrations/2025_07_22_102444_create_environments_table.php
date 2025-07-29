@@ -14,7 +14,7 @@ return new class extends Migration
             $table->id();
             $table->string('name');
             $table->string('classification');
-            $table->string('base_url');
+            $table->string('base_url')->nullable();
             $table->string('token');
             $table->timestamps();
         });
