@@ -1,14 +1,24 @@
 <template>
-    <div :class="cardClasses" v-bind="$attrs">
-        <header v-if="$slots.header || header" class="rounded-t-lg bg-gray-50 px-6 py-3 dark:bg-gray-800 dark:text-gray-200">
+    <div
+        class="bg-gray-100 rounded-2xl p-1 border border-gray-300"
+        :class="outerClass"
+    >
+        <header
+            v-if="$slots.header || header"
+            :class="headerClass"
+        >
             <slot name="header">{{ header }}</slot>
         </header>
-
-        <div :class="innerClass">
-            <slot></slot>
+        <div
+            class="bg-white border border-gray-300 rounded-xl"
+            :class="innerClass"
+        >
+            <slot />
         </div>
-
-        <footer v-if="$slots.footer || footer" class="rounded-b-lg bg-gray-50 px-6 py-3 dark:border-gray-800 dark:bg-gray-800 dark:text-gray-200">
+        <footer
+            v-if="$slots.footer || footer"
+            :class="footerClass"
+        >
             <slot name="footer">{{ footer }}</slot>
         </footer>
     </div>
@@ -27,20 +37,22 @@ export default {
             type: String,
             default: null
         },
-        class: {
+        outerClass: {
             type: String,
             default: ''
         },
+        headerClass: {
+            type: String,
+            default: 'text-gray-500 text-sm tracking-wide font-semibold uppercase px-3 py-3'
+        },
+        footerClass: {
+            type: String,
+            default: 'text-gray-500 text-sm tracking-wide font-semibold px-2 py-2'
+        },
         innerClass: {
             type: String,
-            default: 'px-6 py-5'
+            default: 'p-3'
         }
     },
-    computed: {
-        cardClasses() {
-            const baseClasses = 'divide-y divide-gray-200 rounded-lg bg-white shadow-lg shadow-black/5 ring-1 ring-black/8 dark:divide-gray-800 ';
-            return `${baseClasses} ${this.class}`;
-        }
-    }
 }
 </script>

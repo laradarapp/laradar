@@ -1,6 +1,6 @@
 <template>
     <Layout class="space-y-4" title="Environments">
-        <Card2 header="Environments" inner-class="p-0">
+        <Card header="Environments" inner-class="p-0">
             <GenericTable
                 :columns="columns"
                 :rows="environments"
@@ -25,12 +25,12 @@
                     </div>
                 </template>
             </GenericTable>
-        </Card2>
-        <Card2>
+        </Card>
+        <Card>
             <template v-for="(n, index) in 100" :key="index">
                 <div>Item {{ n }}</div>
             </template>
-        </Card2>
+        </Card>
     </Layout>
 </template>
 
@@ -39,11 +39,11 @@ import Layout from "@/Layouts/Web/Layout.vue";
 import GenericTable from "@/Components/GenericTable.vue";
 import {Link} from "@inertiajs/vue3";
 import {Eye, Cog} from 'lucide-vue-next';
-import Card2 from "@/Components/Card2.vue";
+import Card from "@/Components/Card.vue";
 
 export default {
     name: 'HomePage',
-    components: {Card2, Link, GenericTable, Layout, Eye, Cog},
+    components: {Card, Link, GenericTable, Layout, Eye, Cog},
     props: {
         environments: Object,
     },

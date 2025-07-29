@@ -22,7 +22,7 @@
                     leave-from-class="opacity-100 scale-100 translate-y-0"
                     leave-to-class="opacity-0 scale-95 translate-y-4"
                 >
-                    <Card2
+                    <Card
                         v-if="isOpen"
                         :inner-class="innerClass"
                         :outer-class="'z-50 w-2xl mx-3 ' + dialogSize"
@@ -35,7 +35,7 @@
                             </div>
                         </template>
                         <slot />
-                    </Card2>
+                    </Card>
                 </Transition>
             </div>
         </Transition>
@@ -43,12 +43,12 @@
 </template>
 
 <script>
-import Card2 from "@/Components/Card2.vue";
+import Card from "@/Components/Card.vue";
 import {X} from 'lucide-vue-next'
 
 export default {
     name: "Modal",
-    components: {Card2, X},
+    components: {Card, X},
     props: {
         isOpen: {
             type: Boolean,

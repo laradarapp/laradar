@@ -1,6 +1,6 @@
 <template>
     <Layout extended-sidebar="profile" title="Two-Factor Authentication" max-width="max-w-2xl">
-        <Card2 header="2FA Status">
+        <Card header="2FA Status">
             <template #header>
                 <div class="flex flex-row justify-between items-center">
                     <span>2FA Status</span>
@@ -82,12 +82,12 @@
                     </div>
                 </template>
             </template>
-        </Card2>
+        </Card>
     </Layout>
     <Modal title="Enable 2FA" :close="() => enabling = false" :is-open="enabling" inner-class="p-0">
         <Stages ref="stages">
             <Stage title="Setup Authenticator" :stage="1">
-                <Card2 inner-class="p-3 space-y-2 text-sm text-gray-600">
+                <Card inner-class="p-3 space-y-2 text-sm text-gray-600">
                     <p>Use any authenticator app on your mobile device to scan the below QR code.</p>
                     <div
                         class="w-full inline-flex justify-center p-4 border border-gray-300 rounded-lg bg-gray-50 mb-6"
@@ -101,10 +101,10 @@
                             <div><Button size="sm" variant="primary" @click.prevent="nextStage">Continue<ChevronsRight class="size-4" /></Button></div>
                         </div>
                     </template>
-                </Card2>
+                </Card>
             </Stage>
             <Stage title="2FA Verification" :stage="2">
-                <Card2 inner-class="p-3 space-y-2 text-sm text-gray-600">
+                <Card inner-class="p-3 space-y-2 text-sm text-gray-600">
                     <p>Please enter the 6-digit Two-Factor Authentication (2FA) code that your authentication app provides in order to confirm the process has been completed successfully.</p>
                     <Input
                         type="text"
@@ -120,7 +120,7 @@
                             <div><Button size="sm" variant="primary" @click.prevent="confirm">Confirm<Check class="size-4" /></Button></div>
                         </div>
                     </template>
-                </Card2>
+                </Card>
             </Stage>
         </Stages>
     </Modal>
@@ -144,7 +144,7 @@
 
 <script>
 import Layout from "@/Layouts/Web/Layout.vue";
-import Card2 from "@/Components/Card2.vue";
+import Card from "@/Components/Card.vue";
 import {router, useForm, usePage} from "@inertiajs/vue3";
 import Button from "@/Components/Form/Button.vue";
 import Input from "@/Components/Form/Input.vue";
@@ -170,7 +170,7 @@ export default {
         Check,
         ChevronsRight, Code, ChevronsLeft,
         Stages, Stage,
-        Step, Input, Button, Card2, Layout, Modal, ShieldCheck, AlertCircle, ClipboardCopy, Download, RefreshCw},
+        Step, Input, Button, Card, Layout, Modal, ShieldCheck, AlertCircle, ClipboardCopy, Download, RefreshCw},
     props: {
         confirmed: Boolean,
     },

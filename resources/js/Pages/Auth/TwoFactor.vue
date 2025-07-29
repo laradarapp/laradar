@@ -3,7 +3,7 @@
         title="Log in to your account"
         description="Enter your email and password below to login to your account"
     >
-        <Card2 header="Laradar Login Form">
+        <Card header="Laradar Login Form">
             <form @submit.prevent="submit" class="space-y-6 m-3">
                 <Input
                     v-if="!useRecovery"
@@ -59,13 +59,13 @@
                     </p>
                 </div>
             </template>
-        </Card2>
+        </Card>
     </Layout>
 </template>
 
 <script>
 import Checkbox from "@/Components/Form/Checkbox.vue";
-import Card2 from "@/Components/Card2.vue";
+import Card from "@/Components/Card.vue";
 import Layout from "@/Layouts/Auth/Layout.vue";
 import {RotateCcwKey} from "lucide-vue-next";
 import Button from "@/Components/Form/Button.vue";
@@ -74,7 +74,7 @@ import {useForm} from "@inertiajs/vue3";
 
 export default {
     name: "TwoFactor",
-    components: {Input, Button, RotateCcwKey, Layout, Card2, Checkbox},
+    components: {Input, Button, RotateCcwKey, Layout, Card, Checkbox},
     data() {
         return {
             useRecovery: false,

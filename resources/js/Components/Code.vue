@@ -51,13 +51,9 @@ export default {
     methods: {
         async copyToClipboard() {
             try {
-                // Get the HTML content and convert <br> tags to newlines
                 const element = this.$refs.codeContent;
-
-                // Clone the element to avoid modifying the original
                 const clone = element.cloneNode(true);
 
-                // Replace all <br> elements with newline characters
                 const brElements = clone.getElementsByTagName('br');
                 for (let i = brElements.length - 1; i >= 0; i--) {
                     const br = brElements[i];
@@ -65,21 +61,15 @@ export default {
                     br.parentNode.replaceChild(textNode, br);
                 }
 
-                // Get the text content with preserved newlines
                 const text = clone.textContent || clone.innerText;
-
-                // Copy to clipboard
                 await navigator.clipboard.writeText(text);
 
-                // Show success state
                 this.copied = true;
 
-                // Clear any existing timeout
                 if (this.copyTimeout) {
                     clearTimeout(this.copyTimeout);
                 }
 
-                // Reset after 3 seconds
                 this.copyTimeout = setTimeout(() => {
                     this.copied = false;
                 }, 3000);
@@ -89,7 +79,6 @@ export default {
         }
     },
     beforeUnmount() {
-        // Clean up timeout if component is destroyed
         if (this.copyTimeout) {
             clearTimeout(this.copyTimeout);
         }
