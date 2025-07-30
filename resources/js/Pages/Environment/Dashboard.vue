@@ -1,4 +1,8 @@
-<script lang="ts">
+<template>
+    <Layout></Layout>
+</template>
+
+<script>
 import {defineComponent} from 'vue'
 import Layout from "@/Layouts/Web/Layout.vue";
 
@@ -7,11 +11,3 @@ export default defineComponent({
     components: {Layout}
 })
 </script>
-
-<template>
-<Layout></Layout>
-</template>
-
-<style scoped>
-
-</style>

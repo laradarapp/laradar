@@ -22,7 +22,6 @@ return [
         ],
 
         app_path('Http/Controllers/Web/Environment') => [
-            'prefix' => 'environment/{environment:id}/',
             'middleware' => ['web', 'auth', 'set-environment'],
         ],
 

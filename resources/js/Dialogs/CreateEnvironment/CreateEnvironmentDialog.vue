@@ -18,15 +18,8 @@
             </Stage>
 
             <Stage :stage="2" title="Install Agent">
-                <Card inner-class="p-3 space-y-2 text-sm text-gray-600">
-                    <p>Install the Nightwatch package</p>
-                    <Code class="mb-6">composer require laravel/nightwatch</Code>
-                    <p>Add the token and URL to your environment variables</p>
-                    <Code class="mb-6">
-                        NIGHTWATCH_TOKEN={{ token }}<br />NIGHTWATCH_URL=https://example.com
-                    </Code>
-                    <p>Configure Nightwatch to capture logs</p>
-                    <Code>LOG_CHANNEL=nightwatch</Code>
+                <Card inner-class="p-3">
+                    <NightwatchInstallation :token="token" />
                     <template #footer>
                         <div class="flex items-center justify-between">
                             <div><Button size="sm" variant="secondary" @click.prevent="previousStage"><ChevronsLeft class="size-4" />Back</Button></div>
@@ -37,14 +30,8 @@
             </Stage>
 
             <Stage :stage="3" title="Sampling">
-                <Card inner-class="p-3 space-y-2 text-sm text-gray-600">
-                    <p>Sampling reduces the number of events captured to manage your usage and is configured via the .env file. We recommend starting at 10% for request sampling and adjusting as needed.</p>
-                    <Code class="mb-6">NIGHTWATCH_REQUEST_SAMPLE_RATE=0.1</Code>
-                    <p>If you wish to exclude certain types of events, you can use one of the following options within your .env file</p>
-                    <Code class="mb-6">
-                        NIGHTWATCH_IGNORE_CACHE_EVENTS=true<br />NIGHTWATCH_IGNORE_MAIL=true<br />NIGHTWATCH_IGNORE_NOTIFICATIONS=true<br />NIGHTWATCH_IGNORE_OUTGOING_REQUESTS=true<br />NIGHTWATCH_IGNORE_QUERIES=true
-                    </Code>
-                    <p>Learn more about <a href="https://nightwatch.laravel.com/docs/agent/sampling" target="_blank" class="text-primary hover:text-secondary transition-all duration-300">additional sampling options</a></p>
+                <Card inner-class="p-3">
+                    <NightwatchSampling />
                     <template #footer>
                         <div class="flex items-center justify-between">
                             <div><Button size="sm" variant="secondary" @click.prevent="previousStage"><ChevronsLeft class="size-4" />Back</Button></div>
@@ -55,9 +42,8 @@
             </Stage>
 
             <Stage :stage="4" title="Setup Agent">
-                <Card inner-class="p-3 space-y-2 text-sm text-gray-600">
-                    <p>Run the Nightwatch Agent</p>
-                    <Code>php artisan nightwatch:agent</Code>
+                <Card inner-class="p-3">
+                    <NightwatchAgent />
                     <template #footer>
                         <div class="flex items-center justify-between">
                             <div><Button size="sm" variant="secondary" @click.prevent="previousStage"><ChevronsLeft class="size-4" />Back</Button></div>
@@ -79,12 +65,17 @@ import Button from "@/Components/Form/Button.vue";
 import {ChevronsRight, ChevronsLeft, Check} from 'lucide-vue-next';
 import Card from "@/Components/Card.vue";
 import Code from "@/Components/Code.vue";
-import { eventBus } from '@/eventBus';
+import { eventBus } from '@/eventBus.js';
 import {router} from "@inertiajs/vue3";
+import NightwatchInstallation from "@/Dialogs/CreateEnvironment/NightwatchInstallation.vue";
+import NightwatchSampling from "@/Dialogs/CreateEnvironment/NightwatchSampling.vue";
+import NightwatchAgent from "@/Dialogs/CreateEnvironment/NightwatchAgent.vue";
 
 export default {
     name: "CreateEnvironmentDialog",
-    components: {Code, Card, Button, Input, Modal, Stage, Stages, ChevronsRight, ChevronsLeft, Check},
+    components: {
+        NightwatchInstallation, NightwatchSampling, NightwatchAgent,
+        Code, Card, Button, Input, Modal, Stage, Stages, ChevronsRight, ChevronsLeft, Check},
     data() {
         return {
             open: false,

@@ -31,7 +31,7 @@ import {Link, usePage} from "@inertiajs/vue3";
 import Sidebar from "@/Layouts/Web/Sidebars/Sidebar.vue";
 import { Toaster } from 'vue-sonner';
 import 'vue-sonner/style.css';
-import CreateEnvironmentDialog from "@/Layouts/Web/Components/CreateEnvironmentDialog.vue";
+import CreateEnvironmentDialog from "@/Dialogs/CreateEnvironment/CreateEnvironmentDialog.vue";
 
 export default {
     name: "Layout",

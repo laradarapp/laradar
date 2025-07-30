@@ -27,6 +27,13 @@ final class EnvironmentController extends Controller
             'token' => Environment::generateToken(),
         ]);
 
+        if ($request->header('X-Inertia')) {
+            return redirect()->back()->with('success', 'Environment created successfully')->with('environment', [
+                'id' => $environment->id,
+                'token' => $environment->token,
+            ]);
+        }
+
         return response()->json([
             'id' => $environment->id,
             'token' => $environment->token,
@@ -44,13 +51,21 @@ final class EnvironmentController extends Controller
 
         $environment->update($data);
 
+        if ($request->header('X-Inertia')) {
+            return redirect()->back()->with('success', 'Environment updated successfully');
+        }
+
         return response()->json($environment);
     }
 
     #[Delete('/environment/{environment:id}')]
-    public function delete(Environment $environment)
+    public function delete(Request $request, Environment $environment)
     {
         $environment->delete();
+
+        if ($request->header('X-Inertia')) {
+            return redirect()->back()->with('success', 'Environment deleted successfully');
+        }
 
         return response()->json(['status' => 'deleted']);
     }
