@@ -11,7 +11,7 @@
             >
                 <template #cell-actions="{row}">
                     <div class="flex justify-end gap-2">
-                        <Link :href="'/' + row.id + '/settings'" class="py-2 px-3 border border-gray-300 rounded-md inline-flex items-center" >
+                        <Link :href="'/environment/' + row.id + '/settings'" class="py-2 px-3 border border-gray-300 rounded-md inline-flex items-center" >
                             <Cog class="text-gray-600 h-4 w-4" />
                         </Link>
                         <Link :href="'/environment/' + row.id + '/dashboard'" class="py-2 px-3 border border-gray-300 rounded-md inline-flex items-center" >

@@ -1,38 +1,65 @@
 <template>
-    <div class="relative group">
-        <div
-            class="bg-gray-50 text-black px-2 py-3 rounded-md border border-gray-300 font-mono text-sm overflow-hidden"
-            :class="$props.class"
-            ref="codeContent"
-        >
-            <slot />
-        </div>
-        <button
-            @click="copyToClipboard"
-            class="absolute top-2 right-2 p-1.5 rounded-md bg-white border border-gray-200 transition-opacity duration-200 hover:bg-gray-100"
-        >
-            <Transition
-                mode="out-in"
-                enter-active-class="transition-all duration-200"
-                enter-from-class="opacity-0 scale-50"
-                enter-to-class="opacity-100 scale-100"
-                leave-active-class="transition-all duration-200"
-                leave-from-class="opacity-100 scale-100"
-                leave-to-class="opacity-0 scale-50"
+    <div>
+        <div v-if="label" class="flex flex-row justify-between">
+            <div
+                class="block text-sm font-medium text-gray-700 mb-2"
             >
-                <Check v-if="copied" class="h-4 w-4 text-green-600" />
-                <Copy v-else class="h-4 w-4 text-gray-600" />
-            </Transition>
-        </button>
+                {{ label }}
+            </div>
+            <div v-if="labelLink">
+                <a
+                    v-if="labelLinkFunction"
+                    href="#"
+                    class="ml-2 text-primary text-sm pr-1"
+                    @click.prevent="$emit('label-link-click')"
+                >
+                    {{ labelLink }}
+                </a>
+                <Link
+                    v-else
+                    :href="labelLinkHref"
+                    class="ml-2 text-primary text-sm pr-1"
+                >
+                    {{ labelLink }}
+                </Link>
+            </div>
+        </div>
+        <div class="relative group">
+            <div
+                class="bg-gray-50 min-h-11 text-black px-2 py-3 pr-12 rounded-md border border-gray-300 font-mono text-sm w-full"
+                :class="$props.class"
+            >
+                <div class="truncate w-full" ref="codeContent"><slot /></div>
+            </div>
+            <button
+                @click.prevent="copyToClipboard"
+                class="absolute top-2 right-2 p-1.5 rounded-md bg-white border border-gray-200 transition-opacity duration-200 hover:bg-gray-100"
+            >
+                <Transition
+                    mode="out-in"
+                    enter-active-class="transition-all duration-200"
+                    enter-from-class="opacity-0 scale-50"
+                    enter-to-class="opacity-100 scale-100"
+                    leave-active-class="transition-all duration-200"
+                    leave-from-class="opacity-100 scale-100"
+                    leave-to-class="opacity-0 scale-50"
+                >
+                    <Check v-if="copied" class="h-4 w-4 text-green-600" />
+                    <Copy v-else class="h-4 w-4 text-gray-600" />
+                </Transition>
+            </button>
+        </div>
     </div>
 </template>
 
 <script>
 import { Copy, Check } from 'lucide-vue-next'
+import {Link} from "@inertiajs/vue3";
 
 export default {
     name: "Code",
     components: {
+        Link,
         Copy,
         Check
     },
@@ -40,7 +67,23 @@ export default {
         class: {
             type: String,
             default: ''
-        }
+        },
+        label: {
+            type: String,
+            default: null
+        },
+        labelLink: {
+            type: String,
+            default: ''
+        },
+        labelLinkHref: {
+            type: String,
+            default: ''
+        },
+        labelLinkFunction: {
+            type: Boolean,
+            default: false
+        },
     },
     data() {
         return {

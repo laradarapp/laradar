@@ -7,10 +7,12 @@ namespace App\Http\Controllers\Web\Environment;
 use App\Http\Controllers\Controller;
 use Inertia\Inertia;
 use Spatie\RouteAttributes\Attributes\Get;
+use Spatie\RouteAttributes\Attributes\Prefix;
 
+#[Prefix("/environment/{environment:id}/")]
 final class DashboardController extends Controller
 {
-    #[Get('/environment/{environment:id}/dashboard', name: 'environment.dashboard')]
+    #[Get('dashboard', name: 'environment.dashboard')]
     public function index()
     {
         return Inertia::render('Environment/Dashboard');

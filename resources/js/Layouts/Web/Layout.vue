@@ -21,6 +21,7 @@
         </div>
         <Toaster position="bottom-center" />
         <CreateEnvironmentDialog />
+        <ConfirmationModal ref="confirmationModal" />
     </div>
 </template>
 
@@ -32,10 +33,14 @@ import Sidebar from "@/Layouts/Web/Sidebars/Sidebar.vue";
 import { Toaster } from 'vue-sonner';
 import 'vue-sonner/style.css';
 import CreateEnvironmentDialog from "@/Dialogs/CreateEnvironment/CreateEnvironmentDialog.vue";
+import ConfirmationModal from "@/Dialogs/ConfirmationModal.vue";
+import { setConfirmationModalRef } from '@/composables/useConfirmation';
 
 export default {
     name: "Layout",
-    components: {CreateEnvironmentDialog, Sidebar, Link, Logo, Container, Cog, ChevronsUpDown, ChevronsRight, Toaster},
+    components: {
+        ConfirmationModal,
+        CreateEnvironmentDialog, Sidebar, Link, Logo, Container, Cog, ChevronsUpDown, ChevronsRight, Toaster},
     props: {
         class: String,
         title: String,
@@ -47,6 +52,9 @@ export default {
             type: String,
             default: null
         },
+    },
+    mounted() {
+        setConfirmationModalRef(this.$refs.confirmationModal);
     },
     computed: {
         getEnvironment() {
