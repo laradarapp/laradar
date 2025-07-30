@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Middleware\ApiTokenAuthentication;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\SetEnvironmentContext;
 use Illuminate\Foundation\Application;
@@ -16,6 +17,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
             'set-environment' => SetEnvironmentContext::class,
+            'api-token' => ApiTokenAuthentication::class
         ]);
         $middleware->web(append: [
             HandleInertiaRequests::class,

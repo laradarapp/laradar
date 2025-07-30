@@ -138,7 +138,6 @@ export default {
         regenerateToken() {
             axios.delete("/environment/" + this.environment.id + "/settings/token")
                 .then((response) => {
-                    console.log(response);
                     this.authToken = response.data.token;
                     toast.success("Regenerated Token");
                 })

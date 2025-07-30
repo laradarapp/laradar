@@ -14,7 +14,7 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('caches', function (Blueprint $table): void {
+        Schema::create('query_events', function (Blueprint $table): void {
             $table->id();
             $table->decimal('timestamp', 16, 6);
             $table->string('deploy')->nullable();
@@ -26,24 +26,23 @@ return new class extends Migration
             $table->text('execution_preview');
             $table->string('execution_stage');
             $table->string('user')->nullable();
-            $table->string('store');
-            $table->string('key');
-            $table->string('type');
+            $table->text('sql');
+            $table->string('sql_md5');
+            $table->string('file')->nullable();
+            $table->integer('line')->default(0);
             $table->integer('duration');
-            $table->integer('ttl');
+            $table->string('connection');
             $table->foreignIdFor(Environment::class);
             $table->timestamps();
 
             // Indexes
             $table->index('trace_id');
+            $table->index('sql_md5');
             $table->index('execution_id');
             $table->index('timestamp');
-            $table->index('_group');
-            $table->index('store');
-            $table->index('key');
-            $table->index('type');
-            $table->index(['store', 'key']);
-            $table->index(['type', 'timestamp']);
+            $table->index('connection');
+            $table->index('duration');
+            $table->index('execution_stage');
         });
     }
 
@@ -52,6 +51,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('caches');
+        Schema::dropIfExists('query_events');
     }
 };

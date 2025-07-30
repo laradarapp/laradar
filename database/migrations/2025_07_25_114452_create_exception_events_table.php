@@ -9,12 +9,9 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
-        Schema::create('outgoing_requests', function (Blueprint $table): void {
+        Schema::create('exception_events', function (Blueprint $table): void {
             $table->id();
             $table->decimal('timestamp', 16, 6);
             $table->string('deploy')->nullable();
@@ -26,13 +23,15 @@ return new class extends Migration
             $table->text('execution_preview');
             $table->string('execution_stage');
             $table->string('user')->nullable();
-            $table->string('host');
-            $table->string('method', 10);
-            $table->text('url');
-            $table->integer('duration');
-            $table->integer('request_size');
-            $table->integer('response_size');
-            $table->integer('status_code');
+            $table->string('class');
+            $table->text('file');
+            $table->integer('line');
+            $table->text('message');
+            $table->string('code');
+            $table->longText('trace');
+            $table->boolean('handled');
+            $table->string('php_version');
+            $table->string('laravel_version');
             $table->foreignIdFor(Environment::class);
             $table->timestamps();
 
@@ -40,16 +39,16 @@ return new class extends Migration
             $table->index('trace_id');
             $table->index('execution_id');
             $table->index('timestamp');
-            $table->index('status_code');
-            $table->index('method');
+            $table->index('_group');
+            $table->index('class');
+            $table->index('handled');
+            $table->index(['class', 'timestamp']);
+            $table->index(['handled', 'timestamp']);
         });
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
-        Schema::dropIfExists('outgoing_requests');
+        Schema::dropIfExists('exception_events');
     }
 };

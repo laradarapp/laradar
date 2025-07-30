@@ -14,7 +14,7 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('requests', function (Blueprint $table): void {
+        Schema::create('request_events', function (Blueprint $table): void {
 
             $table->id();
             $table->timestamp('timestamp')->index();
@@ -66,6 +66,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('requests');
+        Schema::dropIfExists('request_events');
     }
 };
