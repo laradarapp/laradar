@@ -11,7 +11,7 @@ final class RequestEventDto
     use Arrayable;
 
     public function __construct(
-        public string $timestamp,
+        public float $timestamp,
         public string $identifier,
         public string $deploy,
         public string $server,
