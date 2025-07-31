@@ -37,7 +37,6 @@ return new class extends Migration
 
             // Indexes
             $table->index('trace_id');
-            $table->index('sql_md5');
             $table->index('execution_id');
             $table->index('timestamp');
             $table->index('connection');

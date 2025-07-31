@@ -42,6 +42,9 @@ final class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'route' => Route::currentRouteName(),
+            'app' => [
+                'url' => config('app.url'),
+            ],
             'auth' => [
                 'user' => $request->user(),
                 'environments' => auth()->user() !== null
