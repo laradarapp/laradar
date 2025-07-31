@@ -34,7 +34,7 @@ import { Toaster } from 'vue-sonner';
 import 'vue-sonner/style.css';
 import CreateEnvironmentDialog from "@/Dialogs/CreateEnvironment/CreateEnvironmentDialog.vue";
 import ConfirmationModal from "@/Dialogs/ConfirmationModal.vue";
-import { setConfirmationModalRef } from '@/composables/useConfirmation';
+import { setConfirmationModalRef } from '@/Composables/useConfirmation';
 
 export default {
     name: "Layout",
