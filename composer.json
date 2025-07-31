@@ -10,14 +10,15 @@
     "license": "MIT",
     "require": {
         "php": "^8.2",
+        "ext-zlib": "*",
         "inertiajs/inertia-laravel": "^2.0",
         "laravel/fortify": "^1.27",
         "laravel/framework": "^12.0",
         "laravel/tinker": "^2.10.1",
         "mallardduck/blade-lucide-icons": "^1.23",
         "nunomaduro/essentials": "^0.1",
-        "spatie/laravel-route-attributes": "^1.25",
-        "ext-zlib": "*"
+        "predis/predis": "^3.1",
+        "spatie/laravel-route-attributes": "^1.25"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",
