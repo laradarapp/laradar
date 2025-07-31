@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Dtos\Events;
 
 use App\Concerns\Arrayable;
@@ -10,6 +12,7 @@ final class QueryEventDto
 
     public function __construct(
         public float $timestamp,
+        public string $identifier,
         public ?string $deploy,
         public string $server,
         public string $_group,
@@ -20,7 +23,6 @@ final class QueryEventDto
         public string $execution_stage,
         public ?string $user,
         public string $sql,
-        public string $sql_md5,
         public ?string $file,
         public int $line,
         public int $duration,
@@ -31,6 +33,7 @@ final class QueryEventDto
     {
         return new self(
             timestamp: (float) $input['timestamp'],
+            identifier: md5($input['sql'].'|'.$input['connection']),
             deploy: $input['deploy'] ?? null,
             server: $input['server'],
             _group: $input['_group'],
@@ -41,8 +44,7 @@ final class QueryEventDto
             execution_stage: $input['execution_stage'],
             user: $input['user'] ?? null,
             sql: $input['sql'],
-            sql_md5: md5($input['sql']),
-            file: $input['file'] ?? "",
+            file: $input['file'] ?? '',
             line: (int) $input['line'],
             duration: (int) $input['duration'],
             connection: $input['connection'],

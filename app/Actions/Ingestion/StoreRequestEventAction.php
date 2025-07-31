@@ -1,11 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Actions\Ingestion;
 
 use App\Dtos\Events\RequestEventDto;
 use App\Models\RequestEvent;
 
-class StoreRequestEventAction
+final class StoreRequestEventAction
 {
     public function handle(int $environmentId, array $data): void
     {

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Web\Environment;
 
 use App\Http\Controllers\Controller;
@@ -7,13 +9,14 @@ use Inertia\Inertia;
 use Spatie\RouteAttributes\Attributes\Get;
 use Spatie\RouteAttributes\Attributes\Prefix;
 
-#[Prefix("/environment/{environment:id}/")]
-class SettingsController extends Controller
+#[Prefix('/environment/{environment:id}/')]
+final class SettingsController extends Controller
 {
     #[Get('settings', name: 'environment.settings')]
     public function index()
     {
         $environment = app('current.environment');
+
         return Inertia::render('Environment/Settings', ['token' => $environment->token]);
     }
 }

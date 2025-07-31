@@ -1,15 +1,15 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Jobs;
 
-use App\Actions\Analytics\UpdateEventAnalytics;
 use App\Actions\Ingestion\IngestionAction;
-use App\Models\Environment;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Storage;
 
-class ProcessJsonJob implements ShouldQueue
+final class ProcessJsonJob implements ShouldQueue
 {
     use Queueable;
 
@@ -20,8 +20,7 @@ class ProcessJsonJob implements ShouldQueue
 
     public function handle(
         IngestionAction $action,
-    ): void
-    {
+    ): void {
         $jsonData = gzdecode(Storage::disk('local')->get($this->filePath));
         $action->handle($jsonData, $this->environmentId);
         Storage::disk('local')->delete($this->filePath);

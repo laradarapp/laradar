@@ -16,6 +16,7 @@ return new class extends Migration
     {
         Schema::create('query_events', function (Blueprint $table): void {
             $table->id();
+            $table->string('identifier', 32)->index();
             $table->decimal('timestamp', 16, 6);
             $table->string('deploy')->nullable();
             $table->string('server');
@@ -27,7 +28,6 @@ return new class extends Migration
             $table->string('execution_stage');
             $table->string('user')->nullable();
             $table->text('sql');
-            $table->string('sql_md5');
             $table->string('file')->nullable();
             $table->integer('line')->default(0);
             $table->integer('duration');

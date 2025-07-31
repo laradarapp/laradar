@@ -1,12 +1,13 @@
 <?php
 
-namespace App\Actions\Ingestion;
+declare(strict_types=1);
 
+namespace App\Actions\Ingestion;
 
 use App\Dtos\Events\ExceptionEventDto;
 use App\Models\ExceptionEvent;
 
-class StoreExceptionEventAction
+final class StoreExceptionEventAction
 {
     public function handle(int $environmentId, array $data): void
     {

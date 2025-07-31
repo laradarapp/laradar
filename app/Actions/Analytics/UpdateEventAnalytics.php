@@ -1,12 +1,14 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Actions\Analytics;
 
 use App\Models\DailyEventCount;
 use App\Models\Environment;
 use Carbon\Carbon;
 
-class UpdateEventAnalytics
+final class UpdateEventAnalytics
 {
     public function handle(Environment $environment, int $eventCount): void
     {
@@ -17,6 +19,7 @@ class UpdateEventAnalytics
 
         if ($record) {
             $record->increment('count', $eventCount);
+
             return;
         }
 

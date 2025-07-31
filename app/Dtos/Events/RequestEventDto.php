@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Dtos\Events;
 
 use App\Concerns\Arrayable;
@@ -10,6 +12,7 @@ final class RequestEventDto
 
     public function __construct(
         public string $timestamp,
+        public string $identifier,
         public string $deploy,
         public string $server,
         public string $_group,
@@ -54,6 +57,7 @@ final class RequestEventDto
     {
         return new self(
             timestamp: $input['timestamp'],
+            identifier: md5(implode('|', $input['route_methods']).'|'.$input['route_path']),
             deploy: $input['deploy'],
             server: $input['server'],
             _group: $input['_group'],
@@ -62,7 +66,7 @@ final class RequestEventDto
             method: $input['method'],
             url: $input['url'],
             route_name: $input['route_name'],
-            route_methods: implode("|", $input['route_methods']),
+            route_methods: implode('|', $input['route_methods']),
             route_domain: $input['route_domain'],
             route_path: $input['route_path'],
             route_action: $input['route_action'],

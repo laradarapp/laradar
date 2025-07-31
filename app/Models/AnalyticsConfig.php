@@ -1,10 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 
-class AnalyticsConfig extends Model
+final class AnalyticsConfig extends Model
 {
     //
 }

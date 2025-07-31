@@ -21,11 +21,11 @@ final class DatabaseSeeder extends Seeder
             'email' => 'test@test.com',
         ]);
 
-        Environment::factory()->create([
-            'name' => 'Test Environment',
-            'base_url' => 'https://second.test',
-            'classification' => 'development',
-            'token' => '1I8bVDMmuMe9DKT9hxRmCym3hQ3OQpoJ',
-        ]);
+        //        Environment::factory()->create([
+        //            'name' => 'Test Environment',
+        //            'base_url' => 'https://second.test',
+        //            'classification' => 'development',
+        //            'token' => '1I8bVDMmuMe9DKT9hxRmCym3hQ3OQpoJ',
+        //        ]);
     }
 }

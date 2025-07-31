@@ -1,11 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Actions\Ingestion;
 
 use App\Dtos\Events\LogEventDto;
 use App\Models\LogEvent;
 
-class StoreLogEventAction
+final class StoreLogEventAction
 {
     public function handle(int $environmentId, array $data): void
     {

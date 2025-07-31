@@ -1,11 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Actions\Ingestion;
 
 use App\Dtos\Events\OutgoingRequestEventDto;
 use App\Models\OutgoingRequestEvent;
 
-class StoreOutgoingRequestEventAction
+final class StoreOutgoingRequestEventAction
 {
     public function handle(int $environmentId, array $data): void
     {

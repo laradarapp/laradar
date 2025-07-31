@@ -1,11 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Actions\Ingestion;
 
 use App\Dtos\Events\QueryEventDto;
 use App\Models\QueryEvent;
 
-class StoreQueryEventAction
+final class StoreQueryEventAction
 {
     public function handle(int $environmentId, array $data): void
     {

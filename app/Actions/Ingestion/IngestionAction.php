@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Actions\Ingestion;
 
 use App\Actions\Analytics\UpdateEventAnalytics;
@@ -7,21 +9,22 @@ use App\Jobs\IngestRecordJob;
 use App\Models\Environment;
 use Log;
 
-class IngestionAction
+final readonly class IngestionAction
 {
     public function __construct(
-        protected UpdateEventAnalytics $analyticsAction,
+        private UpdateEventAnalytics $analyticsAction,
     ) {}
 
     public function handle(string $data, int $environmentId): void
     {
         $object = json_decode($data);
-        if (!$object || !is_object($object) || !isset($object->records)) {
-            Log::error("something went wrong");
-            Log::info(!$object ? "t" : "f");
-            Log::info(!is_object($object) ? "t" : "f");
-            Log::info(!isset($object['records']) ? "t" : "f");
+        if (! $object || ! is_object($object) || ! isset($object->records)) {
+            Log::error('something went wrong');
+            Log::info($object ? 'f' : 't');
+            Log::info(is_object($object) ? 'f' : 't');
+            Log::info(isset($object['records']) ? 'f' : 't');
             Log::info($data);
+
             return;
         }
 

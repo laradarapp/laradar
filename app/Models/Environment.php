@@ -7,6 +7,7 @@ namespace App\Models;
 use Database\Factories\EnvironmentFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Str;
 
 final class Environment extends Model
@@ -27,5 +28,10 @@ final class Environment extends Model
     public static function generateToken(): string
     {
         return Str::random(52);
+    }
+
+    public function dailyEventCounts(): HasMany
+    {
+        return $this->hasMany(DailyEventCount::class);
     }
 }

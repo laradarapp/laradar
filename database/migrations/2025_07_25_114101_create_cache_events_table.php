@@ -17,6 +17,7 @@ return new class extends Migration
         Schema::create('cache_events', function (Blueprint $table): void {
             $table->id();
             $table->decimal('timestamp', 16, 6);
+            $table->string('identifier', 32)->index();
             $table->string('deploy')->nullable();
             $table->string('server');
             $table->string('_group');

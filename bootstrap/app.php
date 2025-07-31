@@ -17,7 +17,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
             'set-environment' => SetEnvironmentContext::class,
-            'api-token' => ApiTokenAuthentication::class
+            'api-token' => ApiTokenAuthentication::class,
         ]);
         $middleware->web(append: [
             HandleInertiaRequests::class,

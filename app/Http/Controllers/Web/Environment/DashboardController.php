@@ -9,7 +9,7 @@ use Inertia\Inertia;
 use Spatie\RouteAttributes\Attributes\Get;
 use Spatie\RouteAttributes\Attributes\Prefix;
 
-#[Prefix("/environment/{environment:id}/")]
+#[Prefix('/environment/{environment:id}/')]
 final class DashboardController extends Controller
 {
     #[Get('dashboard', name: 'environment.dashboard')]

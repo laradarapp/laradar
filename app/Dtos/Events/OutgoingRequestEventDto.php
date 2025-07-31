@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Dtos\Events;
 
 use App\Concerns\Arrayable;
@@ -10,6 +12,7 @@ final class OutgoingRequestEventDto
 
     public function __construct(
         public float $timestamp,
+        public string $identifier,
         public ?string $deploy,
         public string $server,
         public string $_group,
@@ -32,6 +35,7 @@ final class OutgoingRequestEventDto
     {
         return new self(
             timestamp: (float) $input['timestamp'],
+            identifier: md5((string) $input['host']),
             deploy: $input['deploy'] ?? null,
             server: $input['server'],
             _group: $input['_group'],
