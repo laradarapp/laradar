@@ -10,7 +10,7 @@
             <slot name="header">{{ header }}</slot>
         </header>
         <div
-            class="bg-white border border-gray-300 rounded-xl"
+            class="bg-white border border-gray-300 rounded-xl overflow-hidden"
             :class="innerClass"
         >
             <slot />

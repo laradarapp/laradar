@@ -3,6 +3,12 @@
         <template #actions>
             <Button size="sm" @click.prevent="addEnvironment"><Plus class="size-4" />Create Environment</Button>
         </template>
+        <Card header="Event Ingestion Activity (Last 30 days)" inner-class="p-0">
+            <DailyEventChart
+                :days="30"
+                ref="eventChart"
+            />
+        </Card>
         <Card header="Environments" inner-class="p-0">
             <GenericTable
                 :columns="columns"
@@ -40,10 +46,11 @@ import {Eye, Cog, Plus} from 'lucide-vue-next';
 import Card from "@/Components/Card.vue";
 import Button from "@/Components/Form/Button.vue";
 import {eventBus} from "@/eventBus.js";
+import DailyEventChart from "@/Components/Analytics/DailyEventChart.vue";
 
 export default {
     name: 'HomePage',
-    components: {Button, Card, Link, GenericTable, Layout, Eye, Cog, Plus},
+    components: {DailyEventChart, Button, Card, Link, GenericTable, Layout, Eye, Cog, Plus},
     props: {
         environments: Object,
     },
