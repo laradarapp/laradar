@@ -56,7 +56,7 @@ final class RequestEventDto
     public static function fromArray(array $input): self
     {
         return new self(
-            timestamp: $input['timestamp'],
+            timestamp: (float) $input['timestamp'],
             identifier: md5(implode('|', $input['route_methods']).'|'.$input['route_path']),
             deploy: $input['deploy'],
             server: $input['server'],
