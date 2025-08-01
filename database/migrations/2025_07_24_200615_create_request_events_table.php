@@ -15,10 +15,9 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('request_events', function (Blueprint $table): void {
-
             $table->id();
             $table->string('identifier', 32)->index();
-            $table->timestamp('timestamp')->index();
+            $table->decimal('timestamp', 16, 6)->index();
             $table->string('deploy');
             $table->string('server');
             $table->string('_group');
