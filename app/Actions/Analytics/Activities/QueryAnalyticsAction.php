@@ -11,7 +11,7 @@ class QueryAnalyticsAction
         public EventAnalyticsService $analyticsService,
     ) {}
 
-    public function handle(int $environmentId, string $identifier = null)
+    public function handle(int $environmentId, string $identifier = null): array
     {
         $aggregations = ['duration' => ['AVG', 'MIN', 'MAX', 'SUM']];
         $filters = ['environment_id' => $environmentId];

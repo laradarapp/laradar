@@ -1,26 +1,32 @@
 <template>
     <Layout title="Cache">
         <template #actions>
-            <ReportingPeriod />
+            <div class="flex items-center justify-between gap-3">
+                <TimezoneSelector />
+                <ReportingPeriod />
+            </div>
         </template>
-        <Card inner-class="p-0 text-xs" :header="caches.data.total + ' keys'">
-            <GenericTable
-                :columns="columns"
-                :rows="caches.data"
-                :pagination="caches.data"
-                prop-name="caches"
-                :sort="caches.sort"
-            >
-                <template #cell-percent="{row}">
-                    {{ calculatePercentage(row) }}
-                </template>
-                <template #empty>
-                    <div class="text-center py-4 text-base">
-                        <p>No keys found</p>
-                    </div>
-                </template>
-            </GenericTable>
-        </Card>
+        <div class="space-y-3">
+            <CacheEventCharts :environment="environment" />
+            <Card inner-class="p-0 text-xs" :header="caches.data.total + ' keys'">
+                <GenericTable
+                    :columns="columns"
+                    :rows="caches.data"
+                    :pagination="caches.data"
+                    prop-name="caches"
+                    :sort="caches.sort"
+                >
+                    <template #cell-percent="{row}">
+                        {{ calculatePercentage(row) }}
+                    </template>
+                    <template #empty>
+                        <div class="text-center py-4 text-base">
+                            <p>No keys found</p>
+                        </div>
+                    </template>
+                </GenericTable>
+            </Card>
+        </div>
     </Layout>
 </template>
 
@@ -30,11 +36,14 @@ import Layout from "@/Layouts/Web/Layout.vue";
 import ReportingPeriod from "@/Components/Analytics/ReportingPeriod.vue";
 import Card from "@/Components/Card.vue";
 import GenericTable from "@/Components/GenericTable.vue";
-import {Link} from "@inertiajs/vue3";
+import {Link, usePage} from "@inertiajs/vue3";
+import TimezoneSelector from "@/Components/Analytics/TimezoneSelector.vue";
+import CacheEventCharts from "@/Components/Analytics/CacheEvents/CacheEventCharts.vue";
 
 export default {
     name: "CacheEventIndex",
-    components: {Link, GenericTable, Card, ReportingPeriod, Layout, Eye},
+    components: {
+        CacheEventCharts, TimezoneSelector, Link, GenericTable, Card, ReportingPeriod, Layout, Eye},
     props: {
         caches: Object,
     },
@@ -71,5 +80,10 @@ export default {
             return percent.toFixed(2).replace(/\.?0+$/, '') + "%";
         },
     },
+    computed: {
+        environment() {
+            return usePage().props.currentEnvironment;
+        }
+    }
 }
 </script>

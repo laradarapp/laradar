@@ -39,10 +39,10 @@ export function useFormatter() {
 
         return d.toLocaleDateString('en-US', formats[format] || formats.medium);
     };
-
-    // TODO: Refactor this... use toLocal
+    
     const formatNumber = (num, decimals = 1) => {
-        if (num < 1000) return num.toString();
+        num = parseInt(num ?? '0');
+        if (num < 1000) return num.toLocaleString('en-US').toString();
 
         const units = ['K', 'M', 'B', 'T'];
         const unit = Math.floor((num.toString().length - 1) / 3) - 1;
@@ -81,10 +81,8 @@ export function useFormatter() {
 
     const formatDateTime = (dateString) => {
         if (!dateString) return '';
-
         const date = new Date(dateString);
 
-        // Get ordinal suffix for day
         const getOrdinalSuffix = (day) => {
             if (day > 3 && day < 21) return 'th';
             switch (day % 10) {
@@ -95,7 +93,6 @@ export function useFormatter() {
             }
         };
 
-        // Month names
         const monthNames = [
             'January', 'February', 'March', 'April', 'May', 'June',
             'July', 'August', 'September', 'October', 'November', 'December'
@@ -104,7 +101,6 @@ export function useFormatter() {
         let displayDate, hours, minutes, timezoneLabel;
 
         if (timezone.value === 'UTC') {
-            // Use UTC values
             const day = date.getUTCDate();
             const month = monthNames[date.getUTCMonth()];
             const year = date.getUTCFullYear();
@@ -113,7 +109,6 @@ export function useFormatter() {
 
             displayDate = `${day}${getOrdinalSuffix(day)} ${month} ${year}`;
         } else {
-            // Use local values
             const day = date.getDate();
             const month = monthNames[date.getMonth()];
             const year = date.getFullYear();

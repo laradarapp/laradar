@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Web\Environment;
 
 use App\Actions\Activities\CacheEvents\GetPaginatedCacheDataAction;
+use App\Actions\Analytics\Activities\CacheAnalyticsAction;
+use App\Actions\Analytics\Activities\QueryAnalyticsAction;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -27,5 +29,13 @@ final class CacheEventController extends Controller
         return Inertia::render('Environment/CacheEvent/Index', [
             'caches' => $caches,
         ]);
+    }
+
+    #[Get('cache/analytics', name: 'environment.cache.analytics')]
+    public function getFullAnalytics(
+        int                      $environmentId,
+        CacheAnalyticsAction    $action,
+    ) {
+        return $action->handle($environmentId);
     }
 }
