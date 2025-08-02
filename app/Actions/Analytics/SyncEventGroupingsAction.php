@@ -45,6 +45,7 @@ final class SyncEventGroupingsAction
             'cache_events' => [
                 'type' => 'cache',
                 'value1' => 'key',
+                'value2' => null,
             ],
             'notification_events' => [
                 'type' => 'notification',
@@ -70,8 +71,6 @@ final class SyncEventGroupingsAction
                 ->groupBy(['identifier', 'environment_id'])
                 ->get()
                 ->toArray();
-
-            \Log::info("results for " . $table, $data);
 
             $this->createGrouping($data, $table, $options);
         }
