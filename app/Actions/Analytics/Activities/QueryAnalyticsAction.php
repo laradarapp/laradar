@@ -2,7 +2,6 @@
 
 namespace App\Actions\Analytics\Activities;
 
-use App\Models\Environment;
 use App\Models\QueryEvent;
 use App\Services\EventAnalyticsService;
 
@@ -12,10 +11,14 @@ class QueryAnalyticsAction
         public EventAnalyticsService $analyticsService,
     ) {}
 
-    public function handle(int $environmentId)
+    public function handle(int $environmentId, string $identifier = null)
     {
         $aggregations = ['duration' => ['AVG', 'MIN', 'MAX', 'SUM']];
         $filters = ['environment_id' => $environmentId];
+
+        if ($identifier) {
+            $filters['identifier'] = $identifier;
+        }
 
         $timeSeries = $this->analyticsService->getTimeSeries(
             QueryEvent::class,

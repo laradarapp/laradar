@@ -3,51 +3,54 @@
         <template #actions>
             <ReportingPeriod />
         </template>
-        <Card :columns="2" header="Query Information">
-            <template #column-1>
-                <div class="flex flex-col gap-4 font-mono">
-                    <InfoItem
-                        title="Total Time"
-                        class="text-sm"
-                        title-class="uppercase"
-                        :information="formatMicroseconds(queryInfo.total_duration)"
-                    />
-                    <InfoItem
-                        title="Avg Time"
-                        class="text-sm"
-                        title-class="uppercase"
-                        :information="avg_duration"
-                    />
-                    <InfoItem
-                        title="Min Time"
-                        class="text-sm"
-                        title-class="uppercase"
-                        :information="min_duration"
-                    />
-                    <InfoItem
-                        title="Max Time"
-                        class="text-sm"
-                        title-class="uppercase"
-                        :information="max_duration"
-                    />
-                    <InfoItem
-                        title="Calls"
-                        class="text-sm"
-                        title-class="uppercase"
-                        :information="queryInfo.count.toString()"
-                    />
-                    <InfoItem
-                        title="Connection"
-                        class="text-sm"
-                        title-class="uppercase"
-                        :information="queryInfo.connection"
-                    />
-                </div>
-            </template>
-            <template #column-2>
-                <div class="text-sm font-mono">{{ queryInfo.sql }}</div>
-            </template>
-        </Card>
+        <div class="space-y-3">
+            <QueryEventCharts :environment="environment" :identifier="queryInfo.identifier" />
+            <Card :columns="2" header="Query Information">
+                <template #column-1>
+                    <div class="flex flex-col gap-4 font-mono">
+                        <InfoItem
+                            title="Total Time"
+                            class="text-sm"
+                            title-class="uppercase"
+                            :information="formatMicroseconds(queryInfo.total_duration)"
+                        />
+                        <InfoItem
+                            title="Avg Time"
+                            class="text-sm"
+                            title-class="uppercase"
+                            :information="avg_duration"
+                        />
+                        <InfoItem
+                            title="Min Time"
+                            class="text-sm"
+                            title-class="uppercase"
+                            :information="min_duration"
+                        />
+                        <InfoItem
+                            title="Max Time"
+                            class="text-sm"
+                            title-class="uppercase"
+                            :information="max_duration"
+                        />
+                        <InfoItem
+                            title="Calls"
+                            class="text-sm"
+                            title-class="uppercase"
+                            :information="queryInfo.count.toString()"
+                        />
+                        <InfoItem
+                            title="Connection"
+                            class="text-sm"
+                            title-class="uppercase"
+                            :information="queryInfo.connection"
+                        />
+                    </div>
+                </template>
+                <template #column-2>
+                    <div class="text-sm font-mono">{{ queryInfo.sql }}</div>
+                </template>
+            </Card>
+        </div>
     </Layout>
 </template>
 
@@ -57,10 +60,11 @@ import Card from "@/Components/Card.vue";
 import InfoItem from "@/Components/InfoItem.vue";
 import ReportingPeriod from "@/Components/Analytics/ReportingPeriod.vue";
 import {usePage} from "@inertiajs/vue3";
+import QueryEventCharts from "@/Components/Analytics/QueryEvents/QueryEventCharts.vue";
 
 export default {
     name: 'Show',
-    components: {ReportingPeriod, InfoItem, Card, Layout},
+    components: {QueryEventCharts, ReportingPeriod, InfoItem, Card, Layout},
     props: {
         queryInfo: Object,
     },

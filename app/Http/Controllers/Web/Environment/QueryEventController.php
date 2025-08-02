@@ -34,13 +34,23 @@ final class QueryEventController extends Controller
         ]);
     }
 
-    #[Get('queries/test', name: 'environment.queries.test')]
-    public function test(
+    #[Get('queries/analytics/{identifier}', name: 'environment.queries.test')]
+    public function getIdentAnalytics(
+        int                     $environmentId,
+        string                  $identifier,
+        QueryAnalyticsAction    $service,
+    ) {
+        return $service->handle($environmentId, $identifier);
+    }
+
+    #[Get('queries/analytics', name: 'environment.queries.test')]
+    public function getFullAnalytics(
         int                      $environmentId,
         QueryAnalyticsAction    $service,
     ) {
         return $service->handle($environmentId);
     }
+
 
     #[Get('queries/{identifier}', name: 'environment.queries.show')]
     public function show(
@@ -53,28 +63,5 @@ final class QueryEventController extends Controller
         return Inertia::render('Environment/QueryEvent/Show', [
             'queryInfo' => $data,
         ]);
-    }
-
-    private function formatChartData($timeSeries)
-    {
-        return [
-            'labels' => $timeSeries->pluck('datetime')->toArray(),
-            'datasets' => [
-                [
-                    'label' => 'Query Count',
-                    'data' => $timeSeries->pluck('count')->toArray(),
-                    'borderColor' => 'rgb(75, 192, 192)',
-                    'tension' => 0.1,
-                    'yAxisID' => 'y-count',
-                ],
-                [
-                    'label' => 'Average Duration (ms)',
-                    'data' => $timeSeries->pluck('avg_duration')->toArray(),
-                    'borderColor' => 'rgb(255, 99, 132)',
-                    'tension' => 0.1,
-                    'yAxisID' => 'y-duration',
-                ],
-            ],
-        ];
     }
 }
