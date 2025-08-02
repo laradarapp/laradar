@@ -39,7 +39,7 @@ export function useFormatter() {
 
         return d.toLocaleDateString('en-US', formats[format] || formats.medium);
     };
-    
+
     const formatNumber = (num, decimals = 1) => {
         num = parseInt(num ?? '0');
         if (num < 1000) return num.toLocaleString('en-US').toString();
