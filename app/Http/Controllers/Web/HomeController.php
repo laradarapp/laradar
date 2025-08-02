@@ -19,9 +19,9 @@ final class HomeController extends Controller
     public function index()
     {
         $currentMonthStart = Carbon::now()->startOfMonth();
-        $currentMonthEnd = Carbon::now()->endOfMonth()->addDay();
+        $currentMonthEnd = Carbon::now()->endOfMonth();
         $lastMonthStart = Carbon::now()->subMonthNoOverflow()->startOfMonth();
-        $lastMonthEnd = Carbon::now()->subMonthNoOverflow()->endOfMonth()->addDay();
+        $lastMonthEnd = Carbon::now()->subMonthNoOverflow()->endOfMonth();
 
         // Simple pagination query without joins
         $environments = Environment::withSum(['dailyEventCounts as current_month_events' => function ($query) use ($currentMonthStart, $currentMonthEnd): void {
@@ -48,7 +48,6 @@ final class HomeController extends Controller
         $endDate = Carbon::today();
         $startDate = $endDate->copy()->subDays($days - 1);
 
-        // Get aggregated counts grouped by date
         $data = DailyEventCount::select(
             DB::raw('date'),
             DB::raw('SUM(count) as total_count')

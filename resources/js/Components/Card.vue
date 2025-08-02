@@ -9,7 +9,18 @@
         >
             <slot name="header">{{ header }}</slot>
         </header>
+        <div v-if="columns" class="flex flex-row gap-1">
+            <div
+                v-for="i in columns"
+                :key="i"
+                class="bg-white border border-gray-300 rounded-xl overflow-hidden flex-1"
+                :class="innerClass"
+            >
+                <slot :name="`column-${i}`" />
+            </div>
+        </div>
         <div
+            v-else
             class="bg-white border border-gray-300 rounded-xl overflow-hidden"
             :class="innerClass"
         >
@@ -52,6 +63,10 @@ export default {
         innerClass: {
             type: String,
             default: 'p-3'
+        },
+        columns: {
+            type: Number,
+            default: null,
         }
     },
 }

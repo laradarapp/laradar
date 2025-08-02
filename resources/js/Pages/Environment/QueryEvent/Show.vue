@@ -1,0 +1,111 @@
+<template>
+    <Layout title="Query Event" back="Queries" :back-path="`/environment/${environment.id}/queries`">
+        <template #actions>
+            <ReportingPeriod />
+        </template>
+        <Card :columns="2" header="Query Information">
+            <template #column-1>
+                <div class="flex flex-col gap-4">
+                    <InfoItem
+                        title="Total Time"
+                        class="font-mono text-sm"
+                        title-class="uppercase"
+                        :information="formatMicroseconds(queryInfo.total_duration)"
+                    />
+                    <InfoItem
+                        title="Avg Time"
+                        class="font-mono text-sm"
+                        title-class="uppercase"
+                        :information="avg_duration"
+                    />
+                    <InfoItem
+                        title="Min Time"
+                        class="font-mono text-sm"
+                        title-class="uppercase"
+                        :information="min_duration"
+                    />
+                    <InfoItem
+                        title="Max Time"
+                        class="font-mono text-sm"
+                        title-class="uppercase"
+                        :information="max_duration"
+                    />
+                    <InfoItem
+                        title="Calls"
+                        class="font-mono text-sm"
+                        title-class="uppercase"
+                        :information="queryInfo.count.toString()"
+                    />
+                    <InfoItem
+                        title="Connection"
+                        class="font-mono text-sm"
+                        title-class="uppercase"
+                        :information="queryInfo.connection"
+                    />
+                </div>
+            </template>
+            <template #column-2>
+                <div class="font-mono text-sm">{{ queryInfo.sql }}</div>
+
+            </template>
+        </Card>
+    </Layout>
+</template>
+
+<script>
+import Layout from "@/Layouts/Web/Layout.vue";
+import Card from "@/Components/Card.vue";
+import InfoItem from "@/Components/InfoItem.vue";
+import ReportingPeriod from "@/Components/Analytics/ReportingPeriod.vue";
+import {usePage} from "@inertiajs/vue3";
+
+export default {
+    name: 'Show',
+    components: {ReportingPeriod, InfoItem, Card, Layout},
+    props: {
+        queryInfo: Object,
+    },
+    methods: {
+        formatMicroseconds(microseconds) {
+            let value, unit;
+
+            if (microseconds < 1000) {
+                value = microseconds;
+                unit = 'μs';
+            } else if (microseconds < 1000000) {
+                value = microseconds / 1000;
+                unit = 'ms';
+            } else if (microseconds < 60000000) {
+                value = microseconds / 1000000;
+                unit = 's';
+            } else {
+                value = microseconds / 60000000;
+                unit = 'm';
+            }
+
+            const formatted = value.toFixed(2).replace(/\.?0+$/, '');
+            return `${formatted}${unit}`;
+        },
+    },
+    computed: {
+        environment() {
+            return usePage().props.currentEnvironment;
+        },
+        avg_duration() {
+            return this.queryInfo.avg_duration
+                ? this.formatMicroseconds(this.queryInfo.avg_duration)
+                : 'N/A';
+        },
+        min_duration() {
+            return this.queryInfo.min_duration
+                ? this.formatMicroseconds(this.queryInfo.min_duration)
+                : 'N/A';
+        },
+        max_duration() {
+            return this.queryInfo.max_duration
+                ? this.formatMicroseconds(this.queryInfo.max_duration)
+                : 'N/A';
+        }
+    }
+}
+</script>

@@ -11,7 +11,7 @@ return [
             'middleware' => ['web', 'auth'],
         ],
         app_path('Http/Controllers/Web/Environment') => [
-            'middleware' => ['web', 'auth', 'set-environment'],
+            'middleware' => ['web', 'auth', 'set-environment', 'set-reporting-period'],
         ],
         app_path('Http/Controllers/Api') => [
             'prefix' => 'api',

@@ -31,9 +31,11 @@ final class QueryEventDto
 
     public static function fromArray(array $input): self
     {
+        $sql = self::normaliseSql($input['sql']);
+
         return new self(
             timestamp: (float) $input['timestamp'],
-            identifier: md5($input['sql'].'|'.$input['connection']),
+            identifier: md5($sql.'|'.$input['connection']),
             deploy: $input['deploy'] ?? null,
             server: $input['server'],
             _group: $input['_group'],
@@ -43,11 +45,30 @@ final class QueryEventDto
             execution_preview: $input['execution_preview'],
             execution_stage: $input['execution_stage'],
             user: $input['user'] ?? null,
-            sql: $input['sql'],
+            sql: $sql,
             file: $input['file'] ?? '',
             line: (int) $input['line'],
             duration: (int) $input['duration'],
             connection: $input['connection'],
         );
+    }
+
+    private static function normaliseSql(string $sql): string
+    {
+        $patterns = [
+            '/\+\s*\d+/' => '+ ?',
+            '/-\s*\d+/' => '- ?',
+            '/\/\s*\d+/' => '/ ?',
+            '/%\s*\d+/' => '% ?',
+            '/\bin\s*\(\s*[^)]+\s*\)/i' => 'in (?)',
+            '/\blimit\s+\d+/i' => 'limit ?',
+            '/\boffset\s+\d+/i' => 'offset ?',
+        ];
+
+        foreach ($patterns as $pattern => $replacement) {
+            $sql = preg_replace($pattern, $replacement, (string) $sql);
+        }
+
+        return $sql;
     }
 }

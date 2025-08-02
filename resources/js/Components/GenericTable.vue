@@ -1,6 +1,6 @@
 <template>
     <div class="overflow-x-auto rounded-xl">
-        <table class="w-full">
+        <table class="w-full table-fixed">
             <thead class="bg-gray-50">
             <tr class="border-b border-gray-200 text-left">
                 <th
@@ -8,31 +8,45 @@
                     :key="index"
                     class="px-6 py-3 text-xs font-medium text-gray-500 uppercase tracking-wider"
                     :class="column.class"
+                    :style="column.style"
                 >
                     {{ column.label }}
                 </th>
             </tr>
             </thead>
             <tbody class="divide-y divide-gray-200">
-            <tr v-for="(row, rowIndex) in data" :key="rowIndex" class="hover:bg-gray-50 duration-150 transition-all">
+            <tr v-for="(row, rowIndex) in data" :key="rowIndex" class="hover:bg-gray-50 duration-150 transition-all w-fit">
                 <td
                     v-for="(column, colIndex) in columns"
                     :key="colIndex"
-                    class="px-6 py-4 text-sm text-gray-900 border-b border-gray-200"
+                    class="px-6 py-4 text-gray-900 border-b border-gray-200"
                     :class="column.class"
+                    :style="column.style"
                 >
-                    <slot
-                        v-if="$slots[`cell-${column.key}`]"
-                        :name="`cell-${column.key}`"
-                        :row="row"
-                        :value="getNestedValue(row, column.key)"
-                        :index="rowIndex"
-                    />
-                    <span v-else>{{ getNestedValue(row, column.key) }}</span>
+                    <div v-if="shouldTruncate(column)" class="truncate">
+                        <slot
+                            v-if="$slots[`cell-${column.key}`]"
+                            :name="`cell-${column.key}`"
+                            :row="row"
+                            :value="getNestedValue(row, column)"
+                            :index="rowIndex"
+                        />
+                        <span v-else :title="getNestedValue(row, column)">{{ getNestedValue(row, column) }}</span>
+                    </div>
+                    <template v-else>
+                        <slot
+                            v-if="$slots[`cell-${column.key}`]"
+                            :name="`cell-${column.key}`"
+                            :row="row"
+                            :value="getNestedValue(row, column)"
+                            :index="rowIndex"
+                        />
+                        <span v-else>{{ getNestedValue(row, column) }}</span>
+                    </template>
                 </td>
             </tr>
             <tr v-if="data.length === 0">
-                <td :colspan="columns.length" class="px-6 py-4 text-center text-sm text-gray-400 border-b border-gray-200">
+                <td :colspan="columns.length" class="px-6 py-4 text-center text-gray-400 border-b border-gray-200">
                     <slot name="empty">No data available</slot>
                 </td>
             </tr>
@@ -150,8 +164,60 @@ export default {
         },
     },
     methods: {
-        getNestedValue(obj, path) {
-            return path.split('.').reduce((acc, part) => acc && acc[part], obj)
+        getNestedValue(obj, column) {
+            let value = column.key.split('.').reduce((acc, part) => acc && acc[part], obj);
+
+            if (column.type === 'microseconds') {
+                if (value === undefined) {
+                    value = 0;
+                }
+
+                return this.formatMicroseconds(parseInt(value));
+            }
+
+            if (column.type === 'number') {
+                if (value === undefined) {
+                    value = 0;
+                }
+
+                return parseInt(value).toLocaleString('en-US');
+            }
+            return value;
+        },
+
+        shouldTruncate(column) {
+            if (!column.class) return false;
+
+            if (typeof column.class === 'string') {
+                return column.class.includes('truncate');
+            }
+
+            if (Array.isArray(column.class)) {
+                return column.class.some(c => c.includes('truncate'));
+            }
+
+            return false;
+        },
+
+        formatMicroseconds(microseconds) {
+            let value, unit;
+
+            if (microseconds < 1000) {
+                value = microseconds;
+                unit = 'μs';
+            } else if (microseconds < 1000000) {
+                value = microseconds / 1000;
+                unit = 'ms';
+            } else if (microseconds < 60000000) {
+                value = microseconds / 1000000;
+                unit = 's';
+            } else {
+                value = microseconds / 60000000;
+                unit = 'm';
+            }
+
+            const formatted = value.toFixed(2).replace(/\.?0+$/, '');
+            return `${formatted}${unit}`;
         },
 
         navigateTo(url) {
@@ -165,17 +231,3 @@ export default {
     }
 }
 </script>
-
-<style scoped>
-/* Make compact columns fit their content */
-th:has(+ th),
-td:has(+ td) {
-    width: auto;
-}
-
-/* For browsers that don't support :has() */
-.compact-column {
-    width: 1px;
-    white-space: nowrap;
-}
-</style>

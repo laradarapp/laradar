@@ -8,7 +8,11 @@
             <div class="min-w-fit">
                 <div class="w-full top-0 sticky h-14 bg-white border-b border-b-gray-300 inline-flex">
                     <div class="mx-auto min-w-2xl w-full px-4 flex flex-row items-center justify-between" :class="maxWidth">
-                        <div class="text-xl text-semibold tracking-tight">{{ title }}</div>
+                        <div class="text-2xl font-medium tracking-tighter flex flex-row gap-2 items-center text-gray-700">
+                            <Link v-if="back && backPath" :href="backPath">{{ back }}</Link>
+                            <ChevronsRight v-if="back && backPath" class="text-gray-500 size-4" />
+                            <span class="leading-tight">{{ title }}</span>
+                        </div>
                         <slot name="actions" />
                     </div>
                 </div>
@@ -27,7 +31,7 @@
 
 <script>
 import Logo from "@/Components/Logo.vue";
-import { Container, Cog, ChevronsUpDown, ChevronsRight } from 'lucide-vue-next';
+import { Container, Cog, ChevronsUpDown, ChevronsRight, CircleArrowLeft } from 'lucide-vue-next';
 import {Link, usePage} from "@inertiajs/vue3";
 import Sidebar from "@/Layouts/Web/Sidebars/Sidebar.vue";
 import { Toaster } from 'vue-sonner';
@@ -39,7 +43,7 @@ import { setConfirmationModalRef } from '@/Composables/useConfirmation';
 export default {
     name: "Layout",
     components: {
-        ConfirmationModal,
+        ConfirmationModal, CircleArrowLeft,
         CreateEnvironmentDialog, Sidebar, Link, Logo, Container, Cog, ChevronsUpDown, ChevronsRight, Toaster},
     props: {
         class: String,
@@ -52,6 +56,14 @@ export default {
             type: String,
             default: null
         },
+        back: {
+            type: String,
+            default: null
+        },
+        backPath: {
+            type: String,
+            default: null
+        }
     },
     mounted() {
         setConfirmationModalRef(this.$refs.confirmationModal);

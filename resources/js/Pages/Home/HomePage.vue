@@ -60,8 +60,8 @@ export default {
                 { key: 'name', label: 'Name'},
                 { key: 'classification', label: 'Classification'},
                 { key: 'base_url', label: 'URL'},
-                { key: 'last_month_events', label: 'Last Month', class: "text-center"},
-                { key: 'current_month_events', label: 'This Month', class: "text-center"},
+                { key: 'last_month_events', label: 'Last Month', class: 'text-center', type: 'number'},
+                { key: 'current_month_events', label: 'This Month', class: 'text-center', type: 'number'},
                 { key: 'actions', label: ''}
             ]
         }
