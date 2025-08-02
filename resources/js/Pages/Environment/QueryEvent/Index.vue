@@ -1,7 +1,10 @@
 <template>
     <Layout title="Queries">
         <template #actions>
-            <ReportingPeriod />
+            <div class="flex items-center justify-between gap-3">
+                <TimezoneSelector />
+                <ReportingPeriod />
+            </div>
         </template>
         <div class="space-y-3">
             <QueryEventCharts :environment="environment" />
@@ -41,10 +44,11 @@ import Card from "@/Components/Card.vue";
 import GenericTable from "@/Components/GenericTable.vue";
 import {Link, usePage} from "@inertiajs/vue3";
 import {Eye} from "lucide-vue-next"
+import TimezoneSelector from "@/Components/Analytics/TimezoneSelector.vue";
 
 export default {
     name: "Index",
-    components: {Link, GenericTable, Card, QueryEventCharts, Layout, ReportingPeriod, Eye},
+    components: {TimezoneSelector, Link, GenericTable, Card, QueryEventCharts, Layout, ReportingPeriod, Eye},
     props: {
         queries: Object,
     },

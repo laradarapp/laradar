@@ -1,6 +1,9 @@
 // composables/useFormatter.js
+import { useTimezone } from './useTimezone'; // Adjust the path as needed
+
 export function useFormatter() {
-    // Duration formatter
+    const { timezone } = useTimezone();
+
     const formatDuration = (microseconds) => {
         let value, unit;
 
@@ -22,15 +25,7 @@ export function useFormatter() {
         return `${formatted}${unit}`;
     };
 
-    // Currency formatter
-    const formatCurrency = (amount, currency = 'USD', locale = 'en-US') => {
-        return new Intl.NumberFormat(locale, {
-            style: 'currency',
-            currency: currency,
-        }).format(amount);
-    };
 
-    // Date formatter
     const formatDate = (date, format = 'medium') => {
         if (!date) return '';
 
@@ -45,7 +40,7 @@ export function useFormatter() {
         return d.toLocaleDateString('en-US', formats[format] || formats.medium);
     };
 
-    // Number formatter with abbreviations (1.2K, 3.4M, etc.)
+    // TODO: Refactor this... use toLocal
     const formatNumber = (num, decimals = 1) => {
         if (num < 1000) return num.toString();
 
@@ -56,37 +51,10 @@ export function useFormatter() {
         return scaled.toFixed(decimals) + units[unit];
     };
 
-    // Percentage formatter
     const formatPercentage = (value, decimals = 0) => {
         return `${(value * 100).toFixed(decimals)}%`;
     };
 
-    // File size formatter
-    const formatFileSize = (bytes, decimals = 2) => {
-        if (bytes === 0) return '0 Bytes';
-
-        const k = 1024;
-        const dm = decimals < 0 ? 0 : decimals;
-        const sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB'];
-
-        const i = Math.floor(Math.log(bytes) / Math.log(k));
-
-        return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
-    };
-
-    // Phone number formatter (US format)
-    const formatPhoneNumber = (phone) => {
-        const cleaned = ('' + phone).replace(/\D/g, '');
-        const match = cleaned.match(/^(\d{3})(\d{3})(\d{4})$/);
-
-        if (match) {
-            return '(' + match[1] + ') ' + match[2] + '-' + match[3];
-        }
-
-        return phone;
-    };
-
-    // Relative time formatter (e.g., "2 hours ago", "in 3 days")
     const formatRelativeTime = (date) => {
         const rtf = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
         const diff = (new Date(date) - new Date()) / 1000; // difference in seconds
@@ -111,33 +79,61 @@ export function useFormatter() {
         return 'just now';
     };
 
-    // Title case formatter
-    const formatTitleCase = (str) => {
-        return str.replace(/\w\S*/g, (txt) => {
-            return txt.charAt(0).toUpperCase() + txt.substr(1).toLowerCase();
-        });
-    };
+    const formatDateTime = (dateString) => {
+        if (!dateString) return '';
 
-    // Slug formatter
-    const formatSlug = (str) => {
-        return str
-            .toLowerCase()
-            .trim()
-            .replace(/[^\w\s-]/g, '')
-            .replace(/[\s_-]+/g, '-')
-            .replace(/^-+|-+$/g, '');
+        const date = new Date(dateString);
+
+        // Get ordinal suffix for day
+        const getOrdinalSuffix = (day) => {
+            if (day > 3 && day < 21) return 'th';
+            switch (day % 10) {
+                case 1: return 'st';
+                case 2: return 'nd';
+                case 3: return 'rd';
+                default: return 'th';
+            }
+        };
+
+        // Month names
+        const monthNames = [
+            'January', 'February', 'March', 'April', 'May', 'June',
+            'July', 'August', 'September', 'October', 'November', 'December'
+        ];
+
+        let displayDate, hours, minutes, timezoneLabel;
+
+        if (timezone.value === 'UTC') {
+            // Use UTC values
+            const day = date.getUTCDate();
+            const month = monthNames[date.getUTCMonth()];
+            const year = date.getUTCFullYear();
+            hours = date.getUTCHours();
+            minutes = date.getUTCMinutes();
+
+            displayDate = `${day}${getOrdinalSuffix(day)} ${month} ${year}`;
+        } else {
+            // Use local values
+            const day = date.getDate();
+            const month = monthNames[date.getMonth()];
+            const year = date.getFullYear();
+            hours = date.getHours();
+            minutes = date.getMinutes();
+
+            displayDate = `${day}${getOrdinalSuffix(day)} ${month} ${year}`;
+        }
+
+        const formattedTime = `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}`;
+
+        return `${displayDate}\, ${formattedTime}`;
     };
 
     return {
         formatDuration,
-        formatCurrency,
         formatDate,
         formatNumber,
         formatPercentage,
-        formatFileSize,
-        formatPhoneNumber,
         formatRelativeTime,
-        formatTitleCase,
-        formatSlug,
+        formatDateTime,
     };
 }

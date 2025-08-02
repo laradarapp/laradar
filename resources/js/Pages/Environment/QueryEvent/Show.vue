@@ -1,7 +1,10 @@
 <template>
     <Layout title="Query Event" back="Queries" :back-path="`/environment/${environment.id}/queries`">
         <template #actions>
-            <ReportingPeriod />
+            <div class="flex items-center justify-between gap-3">
+                <TimezoneSelector />
+                <ReportingPeriod />
+            </div>
         </template>
         <div class="space-y-3">
             <QueryEventCharts :environment="environment" :identifier="queryInfo.identifier" />
@@ -61,10 +64,11 @@ import InfoItem from "@/Components/InfoItem.vue";
 import ReportingPeriod from "@/Components/Analytics/ReportingPeriod.vue";
 import {usePage} from "@inertiajs/vue3";
 import QueryEventCharts from "@/Components/Analytics/QueryEvents/QueryEventCharts.vue";
+import TimezoneSelector from "@/Components/Analytics/TimezoneSelector.vue";
 
 export default {
     name: 'Show',
-    components: {QueryEventCharts, ReportingPeriod, InfoItem, Card, Layout},
+    components: {TimezoneSelector, QueryEventCharts, ReportingPeriod, InfoItem, Card, Layout},
     props: {
         queryInfo: Object,
     },

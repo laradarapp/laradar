@@ -21,9 +21,9 @@
 </template>
 
 <script>
-import { use } from 'echarts/core'
-import { CanvasRenderer } from 'echarts/renderers'
-import { BarChart } from 'echarts/charts'
+import { use } from 'echarts/core';
+import { CanvasRenderer } from 'echarts/renderers';
+import { BarChart } from 'echarts/charts';
 import {
     TitleComponent,
     TooltipComponent,
@@ -31,8 +31,11 @@ import {
     LegendComponent,
     ToolboxComponent,
     DataZoomComponent
-} from 'echarts/components'
-import VChart from 'vue-echarts'
+} from 'echarts/components';
+import VChart from 'vue-echarts';
+import { useFormatter } from "@/Composables/useFormatter.js";
+import {useTimezone} from "@/Composables/useTimezone.js";
+import {watch} from "vue";
 
 use([
     CanvasRenderer,
@@ -47,11 +50,13 @@ use([
 
 export default {
     name: 'QueriesCallsBarChart',
-
     components: {
         VChart
     },
-
+    setup() {
+        const { formatDateTime } = useFormatter();
+        return { formatDateTime }
+    },
     props: {
         chartData: {
             type: Object,
@@ -68,20 +73,13 @@ export default {
             default: null
         },
     },
-
-    data() {
-        return {
-
-        }
-    },
-
     computed: {
         chartOption() {
             return {
                 tooltip: {
                     trigger: 'axis',
                     formatter: (params) => {
-                        const time = params[0].axisValue
+                        const time = this.formatDateTime(params[0].axisValue)
                         const count = params[0].value
                         return `${time}<br/>Count: <strong>${count.toLocaleString()}</strong>`
                     }
@@ -113,9 +111,13 @@ export default {
             }
         }
     },
-
-    mounted() {
-
-    },
+    watch: {
+        timezone() {
+            console.log("this has changed");
+            if (this.$refs.chart) {
+                this.$refs.chart.setOption(this.chartOption, true);
+            }
+        }
+    }
 }
 </script>

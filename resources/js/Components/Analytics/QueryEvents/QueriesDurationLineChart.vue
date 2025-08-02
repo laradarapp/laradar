@@ -33,6 +33,7 @@ import {
     DataZoomComponent
 } from 'echarts/components'
 import VChart from 'vue-echarts'
+import {useFormatter} from "@/Composables/useFormatter.js";
 
 use([
     CanvasRenderer,
@@ -47,11 +48,13 @@ use([
 
 export default {
     name: 'QueriesDurationLineChart',
-
     components: {
         VChart
     },
-
+    setup() {
+        const { formatDateTime, formatDuration } = useFormatter();
+        return { formatDateTime, formatDuration }
+    },
     props: {
         chartData: {
             type: Object,
@@ -69,22 +72,16 @@ export default {
             default: null
         },
     },
-
-    data() {
-        return {
-
-        }
-    },
-
     computed: {
         chartOption() {
             return {
                 tooltip: {
                     trigger: 'axis',
                     formatter: (params) => {
-                        const time = params[0].axisValue
-                        const count = params[0].value
-                        return `${time}<br/>Count: <strong>${count}</strong>`
+                        const time = this.formatDateTime(params[0].axisValue)
+                        const average = params[0].value ? this.formatDuration(parseInt(params[0].value)) : "N/A";
+                        const max = params[1].value ? this.formatDuration(parseInt(params[1].value)) : "N/A";
+                        return `${time}<br/>Average: <strong>${average}</strong><br/>Maximum: <strong>${max}</strong>`;
                     }
                 },
                 grid: {
@@ -127,10 +124,6 @@ export default {
                 ]
             }
         }
-    },
-
-    mounted() {
-
     },
 }
 </script>
