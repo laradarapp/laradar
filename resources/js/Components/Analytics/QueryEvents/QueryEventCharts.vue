@@ -1,5 +1,5 @@
 <template>
-    <Card :columns="2" header="Query Information" inner-class="p-0">
+    <Card :columns="2" inner-class="p-0">
         <template #column-1>
             <div class="flex flex-col gap-2">
                 <div class="pt-3 px-4 flex flex-col gap-1">
