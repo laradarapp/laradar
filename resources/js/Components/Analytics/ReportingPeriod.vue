@@ -31,7 +31,9 @@ export default {
             this.submit();
         },
         submit() {
-            this.form.post('/reporting-period');
+            this.form.post('/reporting-period', {
+                preserveState: false,
+            });
         },
         getClasses(value) {
             if (value === this.form.period) {

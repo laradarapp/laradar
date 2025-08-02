@@ -14,6 +14,7 @@
                 :columns="columns"
                 :rows="environments"
                 :pagination="environments"
+                prop-name="environments"
             >
                 <template #cell-actions="{row}">
                     <div class="flex justify-end gap-2">
