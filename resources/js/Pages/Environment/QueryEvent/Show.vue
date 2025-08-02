@@ -5,48 +5,47 @@
         </template>
         <Card :columns="2" header="Query Information">
             <template #column-1>
-                <div class="flex flex-col gap-4">
+                <div class="flex flex-col gap-4 font-mono">
                     <InfoItem
                         title="Total Time"
-                        class="font-mono text-sm"
+                        class="text-sm"
                         title-class="uppercase"
                         :information="formatMicroseconds(queryInfo.total_duration)"
                     />
                     <InfoItem
                         title="Avg Time"
-                        class="font-mono text-sm"
+                        class="text-sm"
                         title-class="uppercase"
                         :information="avg_duration"
                     />
                     <InfoItem
                         title="Min Time"
-                        class="font-mono text-sm"
+                        class="text-sm"
                         title-class="uppercase"
                         :information="min_duration"
                     />
                     <InfoItem
                         title="Max Time"
-                        class="font-mono text-sm"
+                        class="text-sm"
                         title-class="uppercase"
                         :information="max_duration"
                     />
                     <InfoItem
                         title="Calls"
-                        class="font-mono text-sm"
+                        class="text-sm"
                         title-class="uppercase"
                         :information="queryInfo.count.toString()"
                     />
                     <InfoItem
                         title="Connection"
-                        class="font-mono text-sm"
+                        class="text-sm"
                         title-class="uppercase"
                         :information="queryInfo.connection"
                     />
                 </div>
             </template>
             <template #column-2>
-                <div class="font-mono text-sm">{{ queryInfo.sql }}</div>
-
+                <div class="text-sm font-mono">{{ queryInfo.sql }}</div>
             </template>
         </Card>
     </Layout>

@@ -42,6 +42,10 @@ final class SyncEventGroupingsAction
                 'value1' => 'class',
                 'value2' => null,
             ],
+            'cache_events' => [
+                'type' => 'cache',
+                'value1' => 'key',
+            ],
             'notification_events' => [
                 'type' => 'notification',
                 'value1' => 'class',

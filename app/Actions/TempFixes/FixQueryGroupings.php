@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions\TempFixes;
 
+use App\Models\EventGrouping;
 use App\Models\QueryEvent;
 
 final class FixQueryGroupings
@@ -18,6 +19,8 @@ final class FixQueryGroupings
                 'identifier' => md5($newSql.'|'.$query->connection),
             ]);
         }
+
+        EventGrouping::truncate();
     }
 
     private function normaliseSql(string $sql): string

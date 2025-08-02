@@ -8,10 +8,10 @@
             <div class="min-w-fit">
                 <div class="w-full top-0 sticky h-14 bg-white border-b border-b-gray-300 inline-flex">
                     <div class="mx-auto min-w-2xl w-full px-4 flex flex-row items-center justify-between" :class="maxWidth">
-                        <div class="text-2xl font-medium tracking-tighter flex flex-row gap-2 items-center text-gray-700">
+                        <div class="text-xl font-medium tracking-tighter flex flex-row gap-2 items-center text-gray-700">
                             <Link v-if="back && backPath" :href="backPath">{{ back }}</Link>
                             <ChevronsRight v-if="back && backPath" class="text-gray-500 size-4" />
-                            <span class="leading-tight">{{ title }}</span>
+                            <span>{{ title }}</span>
                         </div>
                         <slot name="actions" />
                     </div>

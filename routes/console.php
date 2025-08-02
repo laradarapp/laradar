@@ -2,9 +2,14 @@
 
 declare(strict_types=1);
 
-use Illuminate\Foundation\Inspiring;
-use Illuminate\Support\Facades\Artisan;
+use App\Actions\TempFixes\FixQueryGroupings;
+use App\Jobs\SyncEventGroupingsJob;
 
-Artisan::command('inspire', function () {
-    $this->comment(Inspiring::quote());
-})->purpose('Display an inspiring quote');
+Artisan::command('fix:groupings', function (
+    FixQueryGroupings $action,
+) {
+    $action->handle();
+});
+
+Schedule::job(new SyncEventGroupingsJob(), 'event-groupings')
+    ->everyMinute();

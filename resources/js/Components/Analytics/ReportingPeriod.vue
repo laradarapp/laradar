@@ -1,5 +1,5 @@
 <template>
-    <div class="bg-gray-50 rounded-md border border-gray-300 flex flex-row p-0.5 gap-0.5 text-xs text-gray-500 font-semibold leading-tight">
+    <div class="bg-gray-50 rounded-md border border-gray-300 flex flex-row p-1 gap-0.5 text-xs text-gray-500 font-semibold leading-tight">
         <div v-for="option in options" class="px-2 py-1 rounded-md cursor-pointer" :class="getClasses(option)" @click="select(option)">
             {{ option }}
         </div>
@@ -15,7 +15,7 @@ export default {
     },
     data() {
         return {
-            options: [ "1H", "1D", "7D", "14D", "30D", "60D" ],
+            options: [ "1H", "24H", "7D", "14D", "30D", "60D" ],
             form: useForm({
                 period: '',
             }),

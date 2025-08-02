@@ -1,5 +1,5 @@
 <template>
-    <div class="overflow-x-auto rounded-xl">
+    <div class="overflow-x-auto rounded-xl text-sm text-gray-600">
         <table class="w-full table-fixed">
             <thead class="bg-gray-50">
             <tr class="border-b border-gray-200 text-left">
@@ -7,19 +7,28 @@
                     v-for="(column, index) in columns"
                     :key="index"
                     class="px-6 py-3 text-xs font-medium text-gray-500 uppercase tracking-wider"
-                    :class="column.class"
+                    :class="[column.class, { 'cursor-pointer': column.sortable }]"
                     :style="column.style"
+                    @click="sortBy(column)"
                 >
-                    {{ column.label }}
+                    <div class="inline-flex items-center gap-1">
+                        <span>{{ column.label }}</span>
+                        <ChevronDown
+                            v-if="sort && sort.column === column.key"
+                            class="size-3 text-gray-700 transition duration-300"
+                            :class="[{'rotate-180': sort.direction === 'DESC'}]"
+                        />
+                    </div>
                 </th>
             </tr>
+
             </thead>
             <tbody class="divide-y divide-gray-200">
             <tr v-for="(row, rowIndex) in data" :key="rowIndex" class="hover:bg-gray-50 duration-150 transition-all w-fit">
                 <td
                     v-for="(column, colIndex) in columns"
                     :key="colIndex"
-                    class="px-6 py-4 text-gray-900 border-b border-gray-200"
+                    class="px-6 py-4 border-b border-gray-200"
                     :class="column.class"
                     :style="column.style"
                 >
@@ -52,16 +61,19 @@
             </tr>
             </tbody>
         </table>
-        <div v-if="pagination" class="px-6 py-3">
+        <div v-if="pagination && pagination.last_page > 1" class="px-6 py-3">
             <div class="flex items-center justify-between">
                 <div class="hidden sm:flex-1 sm:flex sm:items-center sm:justify-between">
                     <div>
                         <p class="text-sm text-gray-400">
-                            Showing
+                            Showing from
+                            <span class="font-medium">{{ pagination.from }}</span>
+                            to
                             <span class="font-medium">{{ pagination.to }}</span>
                             of
                             <span class="font-medium">{{ pagination.total }}</span>
-                            result(s)
+                            <span v-if="pagination.total === 1"> result</span>
+                            <span v-else> results</span>
                         </p>
                     </div>
                     <div class="flex flex-row items-center gap-2 text-gray-500">
@@ -119,7 +131,7 @@
 
 <script>
 import { Link, router } from '@inertiajs/vue3'
-import { ChevronLeft, ChevronsLeft, ChevronRight, ChevronsRight } from 'lucide-vue-next'
+import { ChevronLeft, ChevronsLeft, ChevronRight, ChevronsRight, ChevronDown } from 'lucide-vue-next'
 
 export default {
     name: 'GenericTable',
@@ -128,7 +140,8 @@ export default {
         ChevronLeft,
         ChevronsLeft,
         ChevronRight,
-        ChevronsRight
+        ChevronsRight,
+        ChevronDown,
     },
     props: {
         columns: {
@@ -145,6 +158,14 @@ export default {
         pagination: {
             type: Object,
             default: null
+        },
+        sort: {
+            type: Object,
+            default: null
+        },
+        propName: {
+            type: String,
+            required: true
         },
         preserveState: {
             type: Boolean,
@@ -164,6 +185,27 @@ export default {
         },
     },
     methods: {
+        sortBy(column) {
+            if (column.sortable !== true || this.sort === null) return;
+
+            const currentUrl = new URL(window.location.href);
+            if (this.sort.column === column.key) {
+                currentUrl.searchParams.set(
+                    "sortDir",
+                    (this.sort.direction === 'ASC') ? "DESC" : "ASC"
+                );
+            }
+            else {
+                currentUrl.searchParams.set("sortBy", column.key);
+                currentUrl.searchParams.set("sortDir", "ASC");
+            }
+
+            router.visit(currentUrl.toString(), {
+                preserveState: this.preserveState,
+                preserveScroll: this.preserveScroll,
+                only: [this.propName]
+            });
+        },
         getNestedValue(obj, column) {
             let value = column.key.split('.').reduce((acc, part) => acc && acc[part], obj);
 
@@ -224,7 +266,8 @@ export default {
             if (url) {
                 router.visit(url, {
                     preserveState: this.preserveState,
-                    preserveScroll: this.preserveScroll
+                    preserveScroll: this.preserveScroll,
+                    only: [this.propName]
                 });
             }
         }

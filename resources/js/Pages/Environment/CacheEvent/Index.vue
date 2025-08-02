@@ -1,0 +1,75 @@
+<template>
+    <Layout title="Cache">
+        <template #actions>
+            <ReportingPeriod />
+        </template>
+        <Card inner-class="p-0 text-xs" :header="caches.data.total + ' keys'">
+            <GenericTable
+                :columns="columns"
+                :rows="caches.data"
+                :pagination="caches.data"
+                prop-name="caches"
+                :sort="caches.sort"
+            >
+                <template #cell-percent="{row}">
+                    {{ calculatePercentage(row) }}
+                </template>
+                <template #empty>
+                    <div class="text-center py-4 text-base">
+                        <p>No keys found</p>
+                    </div>
+                </template>
+            </GenericTable>
+        </Card>
+    </Layout>
+</template>
+
+<script>
+import {Eye} from "lucide-vue-next";
+import Layout from "@/Layouts/Web/Layout.vue";
+import ReportingPeriod from "@/Components/Analytics/ReportingPeriod.vue";
+import Card from "@/Components/Card.vue";
+import GenericTable from "@/Components/GenericTable.vue";
+import {Link} from "@inertiajs/vue3";
+
+export default {
+    name: "CacheEventIndex",
+    components: {Link, GenericTable, Card, ReportingPeriod, Layout, Eye},
+    props: {
+        caches: Object,
+    },
+    data() {
+        return {
+            columns: [
+                { key: 'key', label: 'Key', class: "w-[25%] xl:w-[30%] 2xl:w-[35%] truncate", sortable: true },
+                { key: 'percent', label: 'Hit %', class: 'text-right' },
+                { key: 'hits', label: 'Hits', class: 'text-right', type: 'number', sortable: true },
+                { key: 'misses', label: 'Misses', class: 'text-right', type: 'number', sortable: true },
+                { key: 'writes', label: 'Writes', class: 'text-right', type: 'number', sortable: true },
+                { key: 'deletes', label: 'Deletes', class: 'text-right', type: 'number', sortable: true },
+                { key: 'failures', label: 'Failures', class: 'text-right', type: 'number', sortable: true },
+                { key: 'total_count', label: 'Total', class: 'text-right', type: 'number', sortable: true },
+            ]
+        }
+    },
+    methods: {
+        calculatePercentage(row) {
+            let total = parseInt(row.total_count ?? '0');
+            let hits = parseInt(row.hits ?? '0');
+            let misses = parseInt(row.misses ?? '0');
+            let totalAttempts = hits + misses;
+
+            if (total === 0) {
+                return "N/A";
+            }
+
+            if (misses === 0) {
+                return "100%";
+            }
+
+            let percent = (hits / totalAttempts) * 100;
+            return percent.toFixed(2).replace(/\.?0+$/, '') + "%";
+        },
+    },
+}
+</script>

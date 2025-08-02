@@ -3,11 +3,13 @@
         <template #actions>
             <ReportingPeriod />
         </template>
-        <Card inner-class="p-0 text-xs" :header="queries.total + ' queries'">
+        <Card inner-class="p-0 text-xs" :header="queries.data.total + ' queries'">
             <GenericTable
                 :columns="columns"
-                :rows="queries"
-                :pagination="queries"
+                :rows="queries.data"
+                :pagination="queries.data"
+                :sort="queries.sort"
+                prop-name="queries"
             >
                 <template #cell-actions="{row}">
                     <div class="flex justify-end gap-2">
@@ -44,12 +46,12 @@ export default {
     data() {
         return {
             columns: [
-                { key: 'sql', label: 'SQL', class: "font-mono w-[35%] xl:w-[55%] 2xl:w-[60%] truncate", },
-                { key: 'connection', label: 'Connection', class: "font-mono text-right" },
-                { key: 'count', label: 'Calls', class: 'text-right font-mono', type: 'number' },
-                { key: 'total_duration', label: 'Total', class: 'text-right font-mono', type: 'microseconds'},
-                { key: 'avg_duration', label: 'Avg', class: 'text-right font-mono', type: 'microseconds'},
-                { key: 'actions', label: ''}
+                { key: 'sql', label: 'SQL', class: "truncate", expand: true, sortable: true },
+                { key: 'connection', label: 'Connection', class: 'w-34 whitespace-nowrap text-right hidden lg:table-cell', sortable: true },
+                { key: 'count', label: 'Calls', class: 'w-24 whitespace-nowrap text-right ', type: 'number', sortable: true },
+                { key: 'total_duration', label: 'Total', class: 'w-28 whitespace-nowrap text-right hidden xl:table-cell', type: 'microseconds', sortable: true },
+                { key: 'avg_duration', label: 'Avg', class: 'w-28 whitespace-nowrap text-right', type: 'microseconds', sortable: true },
+                { key: 'actions', class: 'whitespace-nowrap w-24', label: ''}
             ]
         }
     },

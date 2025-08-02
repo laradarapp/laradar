@@ -14,7 +14,7 @@ final class ReportingPeriodController extends Controller
     public function index(Request $request)
     {
         $data = $request->validate([
-            'period' => 'string|in:1H,1D,7D,14D,30D,60D',
+            'period' => 'string|in:1H,24H,7D,14D,30D,60D',
         ]);
 
         session(['reporting_period' => $data['period']]);

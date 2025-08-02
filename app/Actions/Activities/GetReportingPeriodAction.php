@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Actions\Activities;
 
 use Carbon\Carbon;
-use Log;
 
 final class GetReportingPeriodAction
 {
@@ -15,14 +14,9 @@ final class GetReportingPeriodAction
         $endDate = Carbon::now('UTC');
         $startDate = $endDate->copy();
 
-        Log::info('Period: '.$period);
-
         if (preg_match('/^(\d+)([hd])$/i', $period, $matches)) {
             $value = (int) $matches[1];
             $unit = mb_strtolower($matches[2]);
-
-            Log::info('Value: '.$value);
-            Log::info('Unit: '.$unit);
 
             switch (mb_strtolower($unit)) {
                 case 'h':
