@@ -71,6 +71,8 @@ final class SyncEventGroupingsAction
                 ->get()
                 ->toArray();
 
+            \Log::info("results for " . $table, $data);
+
             $this->createGrouping($data, $table, $options);
         }
     }
