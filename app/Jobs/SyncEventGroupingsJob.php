@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
-use App\Console\Commands\SyncEventGroupings;
+use App\Actions\Analytics\SyncEventGroupingsAction;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Foundation\Queue\Queueable;
@@ -20,7 +20,7 @@ final class SyncEventGroupingsJob implements ShouldQueue
     }
 
     public function handle(
-        SyncEventGroupings $syncAction,
+        SyncEventGroupingsAction $syncAction,
     ): void {
         $syncAction->handle();
     }
