@@ -72,8 +72,24 @@ export default {
             default: null
         },
     },
+    methods: {
+        findMaxWithBuffer(values) {
+            const allValues = values
+                .filter(val => val !== null && val !== undefined)
+                .map(val => Number(val));
+
+            const max = Math.max(...allValues);
+            return Math.max(max * 1.1, 100);
+        },
+        getInterval(min, max, count) {
+            return ( max - min ) / count;
+        }
+    },
     computed: {
         chartOption() {
+            let max = this.findMaxWithBuffer([...this.chartData.maximum, ...this.chartData.average]);
+            let interval = this.getInterval(0, max, 5);
+
             return {
                 tooltip: {
                     trigger: 'axis',
@@ -98,7 +114,10 @@ export default {
                 },
                 yAxis: {
                     type: 'value',
-
+                    min: 0,
+                    max: max,
+                    interval: interval,
+                    minInterval: interval,
                 },
                 series: [
                     {
@@ -123,7 +142,7 @@ export default {
                     }
                 ]
             }
-        }
+        },
     },
 }
 </script>
