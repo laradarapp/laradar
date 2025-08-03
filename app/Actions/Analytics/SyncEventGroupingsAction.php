@@ -39,7 +39,7 @@ final class SyncEventGroupingsAction
             ],
             'queued_job_events' => [
                 'type' => 'jobs',
-                'value1' => 'class',
+                'value1' => 'name',
                 'value2' => null,
             ],
             'cache_events' => [
