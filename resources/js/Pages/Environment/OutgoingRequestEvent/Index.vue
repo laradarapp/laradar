@@ -36,11 +36,7 @@
                             </Link>
                         </div>
                     </template>
-                    <template #empty>
-                        <div class="text-center py-4 text-base">
-                            <p>No hosts found</p>
-                        </div>
-                    </template>
+                    <template #empty>No hosts found</template>
                 </GenericTable>
             </Card>
         </div>

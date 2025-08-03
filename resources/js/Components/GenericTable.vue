@@ -55,7 +55,7 @@
                 </td>
             </tr>
             <tr v-if="data.length === 0">
-                <td :colspan="columns.length" class="px-6 py-4 text-center text-gray-400 border-b border-gray-200">
+                <td :colspan="columns.length" class="px-6 py-8 text-center text-sm text-gray-400 border-b border-gray-200 uppercase tracking-tighter">
                     <slot name="empty">No data available</slot>
                 </td>
             </tr>

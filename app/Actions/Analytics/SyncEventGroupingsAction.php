@@ -15,7 +15,9 @@ final class SyncEventGroupingsAction
             'request_events' => [
                 'type' => 'request',
                 'value1' => 'route_methods',
+                'value1_default' => 'ANY',
                 'value2' => 'route_path',
+                'value2_default' => 'Unmatched Routes',
             ],
             'query_events' => [
                 'type' => 'query',
@@ -104,8 +106,8 @@ final class SyncEventGroupingsAction
             $this->createEventGrouping(
                 $record,
                 $options['type'],
-                ($value1 !== null) ? $record->$value1 : null,
-                ($value2 !== null) ? $record->$value2 : null,
+                ($value1 !== null && !empty($record->$value1)) ? $record->$value1 : ($options['value1_default'] ?? null),
+                ($value2 !== null && !empty($record->$value2)) ? $record->$value2 : ($options['value2_default'] ?? null),
             );
         }
     }

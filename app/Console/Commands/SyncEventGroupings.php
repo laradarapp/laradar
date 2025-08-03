@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Console\Commands;
 
 use App\Actions\Analytics\SyncEventGroupingsAction;
+use App\Models\EventGrouping;
 use Illuminate\Console\Command;
 
 final class SyncEventGroupings extends Command
@@ -16,6 +17,7 @@ final class SyncEventGroupings extends Command
     public function handle(
         SyncEventGroupingsAction $syncEventGroupingsAction,
     ): void {
+        EventGrouping::truncate();
         $syncEventGroupingsAction->handle();
     }
 }

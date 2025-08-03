@@ -36,11 +36,7 @@
                             </Link>
                         </div>
                     </template>
-                    <template #empty>
-                        <div class="text-center py-4 text-base">
-                            <p>No queries found</p>
-                        </div>
-                    </template>
+                    <template #empty>No queries found</template>
                 </GenericTable>
             </Card>
         </div>

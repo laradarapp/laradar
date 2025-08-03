@@ -32,11 +32,7 @@
                     <template #cell-percent="{row}">
                         {{ calculatePercentage(row) }}
                     </template>
-                    <template #empty>
-                        <div class="text-center py-4 text-base">
-                            <p>No keys found</p>
-                        </div>
-                    </template>
+                    <template #empty>No keys found</template>
                 </GenericTable>
             </Card>
         </div>
