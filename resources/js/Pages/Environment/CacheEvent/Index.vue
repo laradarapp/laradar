@@ -7,7 +7,20 @@
             </div>
         </template>
         <div class="space-y-3">
-            <CacheEventCharts :environment="environment" />
+            <EventsCharts
+                :analytics-url="`/environment/${environment.id}/cache/analytics`"
+                :chart-types="['bar', 'bar']"
+                :series="[['hit_count', 'miss_count', ['delete_count', 'write_count']], ['write_count', 'delete_count']]"
+                :series-titles="[['Hits', 'Misses', 'Others'], ['Writes', 'Deletes']]"
+                :series-types="[['number', 'number', 'number'], ['number', 'number']]"
+                :sub-headers="[['hit_count', 'miss_count', ['write_count', 'delete_count']], ['write_count', 'delete_count']]"
+                :sub-header-titles="[['Hits', 'Misses', 'Others'], ['Writes', 'Deletes']]"
+                :sub-header-types="[['number', 'number', 'number'], ['number', 'number']]"
+                :colors="[['rgb(16, 185, 129)', 'rgb(220, 53, 69)', 'rgb(174,174,174)'], ['rgb(25,58,224)', 'rgb(232,149,71)']]"
+                :header-titles="['Events', 'Failures']"
+                :header-values="['total_count', ['delete_count', 'write_count']]"
+                :header-types="['number', 'number']"
+            />
             <Card inner-class="p-0 text-xs" :header="caches.data.total + ' keys'">
                 <GenericTable
                     :columns="columns"
@@ -38,12 +51,13 @@ import Card from "@/Components/Card.vue";
 import GenericTable from "@/Components/GenericTable.vue";
 import {Link, usePage} from "@inertiajs/vue3";
 import TimezoneSelector from "@/Components/Analytics/TimezoneSelector.vue";
-import CacheEventCharts from "@/Components/Analytics/CacheEvents/CacheEventCharts.vue";
+import EventsCharts from "@/Components/Analytics/Events/EventsCharts.vue";
 
 export default {
     name: "CacheEventIndex",
     components: {
-        CacheEventCharts, TimezoneSelector, Link, GenericTable, Card, ReportingPeriod, Layout, Eye},
+        EventsCharts,
+        TimezoneSelector, Link, GenericTable, Card, ReportingPeriod, Layout, Eye},
     props: {
         caches: Object,
     },

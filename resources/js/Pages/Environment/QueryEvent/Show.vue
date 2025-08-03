@@ -7,7 +7,20 @@
             </div>
         </template>
         <div class="space-y-3">
-            <QueryEventCharts :environment="environment" :identifier="queryInfo.identifier" />
+            <EventsCharts
+                :analytics-url="`/environment/${environment.id}/queries/analytics/${queryInfo.identifier}`"
+                :chart-types="['bar', 'line']"
+                :series="[['count'], ['avg_duration', 'max_duration']]"
+                :series-titles="[['Count'], ['Average', 'Max']]"
+                :series-types="[['number'], ['duration', 'duration']]"
+                :sub-headers="[[], ['avg_duration', 'max_duration']]"
+                :sub-header-titles="[[], ['Avg', 'Max']]"
+                :sub-header-types="[[], ['duration', 'duration']]"
+                :colors="[['rgb(16, 185, 129)'], ['rgb(16, 185, 129)', 'rgb(220, 53, 69)']]"
+                :header-titles="['Calls', 'Duration']"
+                :header-values="['total_count', 'sum_duration']"
+                :header-types="['number', 'duration']"
+            />
             <Card :columns="2" header="Query Information">
                 <template #column-1>
                     <div class="flex flex-col gap-4 font-mono">
@@ -63,12 +76,12 @@ import Card from "@/Components/Card.vue";
 import InfoItem from "@/Components/InfoItem.vue";
 import ReportingPeriod from "@/Components/Analytics/ReportingPeriod.vue";
 import {usePage} from "@inertiajs/vue3";
-import QueryEventCharts from "@/Components/Analytics/QueryEvents/QueryEventCharts.vue";
 import TimezoneSelector from "@/Components/Analytics/TimezoneSelector.vue";
+import EventsCharts from "@/Components/Analytics/Events/EventsCharts.vue";
 
 export default {
     name: 'Show',
-    components: {TimezoneSelector, QueryEventCharts, ReportingPeriod, InfoItem, Card, Layout},
+    components: {EventsCharts, TimezoneSelector, ReportingPeriod, InfoItem, Card, Layout},
     props: {
         queryInfo: Object,
     },

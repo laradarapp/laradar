@@ -52,6 +52,11 @@ final class SyncEventGroupingsAction
                 'value1' => 'class',
                 'value2' => null,
             ],
+            'outgoing_request_events' => [
+                'type' => 'outgoing_request',
+                'value1' => 'host',
+                'value2' => null,
+            ],
         ];
 
         foreach ($tables as $table => $options) {

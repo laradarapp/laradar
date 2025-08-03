@@ -7,7 +7,20 @@
             </div>
         </template>
         <div class="space-y-3">
-            <QueryEventCharts :environment="environment" />
+            <EventsCharts
+                :analytics-url="`/environment/${environment.id}/queries/analytics`"
+                :chart-types="['bar', 'line']"
+                :series="[['count'], ['avg_duration', 'max_duration']]"
+                :series-titles="[['Count'], ['Average', 'Max']]"
+                :series-types="[['number'], ['duration', 'duration']]"
+                :sub-headers="[[], ['avg_duration', 'max_duration']]"
+                :sub-header-titles="[[], ['Avg', 'Max']]"
+                :sub-header-types="[[], ['duration', 'duration']]"
+                :colors="[['rgb(16, 185, 129)'], ['rgb(16, 185, 129)', 'rgb(220, 53, 69)']]"
+                :header-titles="['Calls', 'Duration']"
+                :header-values="['total_count', 'sum_duration']"
+                :header-types="['number', 'duration']"
+            />
             <Card inner-class="p-0 text-xs" :header="queries.data.total + ' queries'">
                 <GenericTable
                     :columns="columns"
@@ -39,16 +52,18 @@
 
 import ReportingPeriod from "@/Components/Analytics/ReportingPeriod.vue";
 import Layout from "@/Layouts/Web/Layout.vue";
-import QueryEventCharts from "@/Components/Analytics/QueryEvents/QueryEventCharts.vue";
 import Card from "@/Components/Card.vue";
 import GenericTable from "@/Components/GenericTable.vue";
 import {Link, usePage} from "@inertiajs/vue3";
 import {Eye} from "lucide-vue-next"
 import TimezoneSelector from "@/Components/Analytics/TimezoneSelector.vue";
+import EventsCharts from "@/Components/Analytics/Events/EventsCharts.vue";
 
 export default {
     name: "Index",
-    components: {TimezoneSelector, Link, GenericTable, Card, QueryEventCharts, Layout, ReportingPeriod, Eye},
+    components: {
+        EventsCharts,
+        TimezoneSelector, Link, GenericTable, Card, Layout, ReportingPeriod, Eye},
     props: {
         queries: Object,
     },

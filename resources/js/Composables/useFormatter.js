@@ -1,11 +1,14 @@
-// composables/useFormatter.js
-import { useTimezone } from './useTimezone'; // Adjust the path as needed
+import { useTimezone } from './useTimezone';
 
 export function useFormatter() {
     const { timezone } = useTimezone();
 
     const formatDuration = (microseconds) => {
         let value, unit;
+
+        if (!Number.isInteger(microseconds)) {
+            microseconds = parseInt(microseconds?.toString() ?? '0');
+        }
 
         if (microseconds < 1000) {
             value = microseconds;
@@ -40,15 +43,38 @@ export function useFormatter() {
         return d.toLocaleDateString('en-US', formats[format] || formats.medium);
     };
 
+
     const formatNumber = (num, decimals = 1) => {
-        num = parseInt(num ?? '0');
-        if (num < 1000) return num.toLocaleString('en-US').toString();
+        if (!Number.isInteger(num)) {
+            num = parseInt(num ?? '0');
+        }
+
+        if (num < 1000) {
+            return num.toLocaleString('en-US').toString();
+        }
 
         const units = ['K', 'M', 'B', 'T'];
         const unit = Math.floor((num.toString().length - 1) / 3) - 1;
         const scaled = num / Math.pow(1000, unit + 1);
 
-        return scaled.toFixed(decimals) + units[unit];
+        // Determine decimal places based on the scaled value
+        let decimalPlaces;
+        if (scaled >= 10) {
+            // For values like 10K, 100K, etc., no decimals
+            decimalPlaces = 0;
+        } else if (scaled >= 1) {
+            // For values like 4.1K, one decimal
+            decimalPlaces = 1;
+        } else {
+            // For values like 0.12K (though unlikely with the 1000 threshold), two decimals
+            decimalPlaces = 2;
+        }
+
+        // Format the number and remove trailing zeros and decimal point if needed
+        const formatted = scaled.toFixed(decimalPlaces);
+        const trimmed = formatted.replace(/\.?0+$/, '');
+
+        return trimmed + units[unit];
     };
 
     const formatPercentage = (value, decimals = 0) => {

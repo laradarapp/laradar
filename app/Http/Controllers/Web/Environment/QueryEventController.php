@@ -15,10 +15,10 @@ use Inertia\Inertia;
 use Spatie\RouteAttributes\Attributes\Get;
 use Spatie\RouteAttributes\Attributes\Prefix;
 
-#[Prefix('/environment/{environment:id}/')]
+#[Prefix('/environment/{environment:id}/queries')]
 final class QueryEventController extends Controller
 {
-    #[Get('queries', name: 'environment.queries')]
+    #[Get('/', name: 'environment.queries')]
     public function index(
         Request $request,
         GetPaginatedQueryDataAction $dataAction
@@ -34,7 +34,7 @@ final class QueryEventController extends Controller
         ]);
     }
 
-    #[Get('queries/analytics/{identifier}', name: 'environment.queries.ident-analytics')]
+    #[Get('/analytics/{identifier}', name: 'environment.queries.ident-analytics')]
     public function getIdentAnalytics(
         int                     $environmentId,
         string                  $identifier,
@@ -43,7 +43,7 @@ final class QueryEventController extends Controller
         return $service->handle($environmentId, $identifier);
     }
 
-    #[Get('queries/analytics', name: 'environment.queries.full-analytics')]
+    #[Get('/analytics', name: 'environment.queries.full-analytics')]
     public function getFullAnalytics(
         int                      $environmentId,
         QueryAnalyticsAction    $service,
@@ -52,7 +52,7 @@ final class QueryEventController extends Controller
     }
 
 
-    #[Get('queries/{identifier}', name: 'environment.queries.show')]
+    #[Get('/{identifier}', name: 'environment.queries.show')]
     public function show(
         string $environment,
         string $identifier,

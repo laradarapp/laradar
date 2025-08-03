@@ -13,10 +13,10 @@ use Inertia\Inertia;
 use Spatie\RouteAttributes\Attributes\Get;
 use Spatie\RouteAttributes\Attributes\Prefix;
 
-#[Prefix('/environment/{environment:id}/')]
+#[Prefix('/environment/{environment:id}/cache')]
 final class CacheEventController extends Controller
 {
-    #[Get('cache', name: 'environment.cache')]
+    #[Get('/', name: 'environment.cache')]
     public function index(
         Request $request,
         GetPaginatedCacheDataAction $dataAction
@@ -31,7 +31,7 @@ final class CacheEventController extends Controller
         ]);
     }
 
-    #[Get('cache/analytics', name: 'environment.cache.analytics')]
+    #[Get('/analytics', name: 'environment.cache.analytics')]
     public function getFullAnalytics(
         int                      $environmentId,
         CacheAnalyticsAction    $action,
