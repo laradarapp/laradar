@@ -25,12 +25,11 @@ class GetPaginatedRequestDataAction
             'method' => 'event_groupings.value_1',
             'route' => 'event_groupings.value_2',
             'total_count' => 'total_count',
-            '2xx' => 'twos',
-            '4xx' => 'fours',
-            '5xx' => 'fives',
-            'avg' => 'avg_duration',
-            'max' => 'max_duration',
-            'min' => 'min_duration',
+            'twos' => 'twos',
+            'fours' => 'fours',
+            'fives' => 'fives',
+            'avg_duration' => 'avg_duration',
+            'max_duration' => 'max_duration',
         ];
 
         $sortBy = $sortBy ?? 'route';
