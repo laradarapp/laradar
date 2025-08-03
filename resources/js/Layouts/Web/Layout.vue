@@ -1,4 +1,5 @@
 <template>
+    <Head :title="pageTitle" />
     <div class="min-h-screen">
         <Sidebar :extended-sidebar="extendedSidebar" />
         <div
@@ -32,7 +33,7 @@
 <script>
 import Logo from "@/Components/Logo.vue";
 import { Container, Cog, ChevronsUpDown, ChevronsRight, CircleArrowLeft } from 'lucide-vue-next';
-import {Link, usePage} from "@inertiajs/vue3";
+import {Head, Link, usePage} from "@inertiajs/vue3";
 import Sidebar from "@/Layouts/Web/Sidebars/Sidebar.vue";
 import { Toaster } from 'vue-sonner';
 import 'vue-sonner/style.css';
@@ -43,6 +44,7 @@ import { setConfirmationModalRef } from '@/Composables/useConfirmation';
 export default {
     name: "Layout",
     components: {
+        Head,
         ConfirmationModal, CircleArrowLeft,
         CreateEnvironmentDialog, Sidebar, Link, Logo, Container, Cog, ChevronsUpDown, ChevronsRight, Toaster},
     props: {
@@ -69,15 +71,24 @@ export default {
         setConfirmationModalRef(this.$refs.confirmationModal);
     },
     computed: {
-        getEnvironment() {
+        environment() {
             return usePage().props.currentEnvironment ?? null;
         },
         hasEnvironment() {
-            return this.getEnvironment !== null;
+            return this.environment !== null;
         },
         contentPositionClass() {
             let hasExtendedSidebar = this.hasEnvironment || this.extendedSidebar !== null;
             return hasExtendedSidebar ? 'left-64' : 'left-14';
+        },
+        pageTitle() {
+            let data = this.title;
+            if (this.environment) {
+                data += ` - ${this.environment.name} (${this.environment.classification})`
+            }
+
+            data += ' - Laradar';
+            return data;
         }
     }
 }

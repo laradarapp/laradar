@@ -1,5 +1,5 @@
 <template>
-    <Layout title="Environment Settings" max-width="max-w-2xl">
+    <Layout title="Settings" max-width="max-w-2xl">
         <div class="space-y-6">
             <form @submit.prevent="submit">
                 <Card inner-class="p-4 space-y-6" header="Basic Information">

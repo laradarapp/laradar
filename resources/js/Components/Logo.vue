@@ -38,7 +38,7 @@ export default {
         innerClass() {
             const innerSizes = {
                 sm: 'w-1.5 h-1.5 rounded-xs',
-                md: 'w-3 h-3 rounded-sm',
+                md: 'w-3.5 h-3.5 rounded-sm',
                 lg: 'w-9 h-9 rounded-lg'
             };
             return innerSizes[this.size] || innerSizes.md;
