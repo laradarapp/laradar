@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Web\Environment;
 
 use App\Actions\Activities\CacheEvents\GetPaginatedCacheDataAction;
-use App\Actions\Activities\RequestEvents\GetPaginatedRequestDataAction;
+use App\Actions\Activities\RequestEvents\GetPaginatedRequestsAction;
+use App\Actions\Activities\RequestEvents\GetPaginatedRoutesAction;
 use App\Actions\Analytics\Activities\CacheAnalyticsAction;
 use App\Actions\Analytics\Activities\QueryAnalyticsAction;
 use App\Actions\Analytics\Activities\RequestAnalyticsAction;
@@ -21,7 +22,7 @@ final class RequestEventController extends Controller
     #[Get('/', name: 'environment.requests')]
     public function index(
         Request $request,
-        GetPaginatedRequestDataAction $dataAction
+        GetPaginatedRoutesAction $dataAction
     ) {
         $requests = $dataAction->handle(
             sortBy: $request->get('sortBy') ?? null,
@@ -39,5 +40,33 @@ final class RequestEventController extends Controller
         RequestAnalyticsAction    $action,
     ) {
         return $action->handle($environmentId);
+    }
+
+    #[Get('/analytics/{identifier}', name: 'environment.requests.partial-analytics')]
+    public function getPartialAnalytics(
+        int                      $environmentId,
+        string $identifier,
+        RequestAnalyticsAction    $action,
+    ) {
+        return $action->handle($environmentId, $identifier);
+    }
+
+    #[Get('/{identifier}', name: 'environment.requests.show-requests')]
+    public function showRequests(
+        Request $request,
+        int $environment,
+        string $identifier,
+        GetPaginatedRequestsAction $dataAction
+    ) {
+        $requests = $dataAction->handle(
+            identifier: $identifier,
+            sortBy: $request->get('sortBy') ?? null,
+            sortDir: $request->get('sortDir') ?? null,
+        );
+
+        return Inertia::render('Environment/RequestEvent/ShowRequests', [
+            'requests' => $requests,
+            'identifier' => $identifier,
+        ]);
     }
 }

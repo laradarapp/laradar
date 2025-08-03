@@ -132,6 +132,7 @@
 <script>
 import { Link, router } from '@inertiajs/vue3'
 import { ChevronLeft, ChevronsLeft, ChevronRight, ChevronsRight, ChevronDown } from 'lucide-vue-next'
+import {useFormatter} from "@/Composables/useFormatter.js";
 
 export default {
     name: 'GenericTable',
@@ -209,12 +210,21 @@ export default {
         getNestedValue(obj, column) {
             let value = column.key.split('.').reduce((acc, part) => acc && acc[part], obj);
 
+            if (column.type === "route") {
+                const urlObj = new URL(value);
+                return urlObj.pathname;
+            }
+
+            if (column.type === "datetime") {
+                return this.formatDateTime(value, 'short');
+            }
+
             if (column.type === 'microseconds') {
                 if (value === undefined) {
                     value = 0;
                 }
 
-                return this.formatMicroseconds(parseInt(value));
+                return this.formatDuration(value);
             }
 
             if (column.type === 'number') {
@@ -222,7 +232,7 @@ export default {
                     value = 0;
                 }
 
-                return parseInt(value).toLocaleString('en-US');
+                return this.formatNumber(value);
             }
             return value;
         },
@@ -241,27 +251,6 @@ export default {
             return false;
         },
 
-        formatMicroseconds(microseconds) {
-            let value, unit;
-
-            if (microseconds < 1000) {
-                value = microseconds;
-                unit = 'μs';
-            } else if (microseconds < 1000000) {
-                value = microseconds / 1000;
-                unit = 'ms';
-            } else if (microseconds < 60000000) {
-                value = microseconds / 1000000;
-                unit = 's';
-            } else {
-                value = microseconds / 60000000;
-                unit = 'm';
-            }
-
-            const formatted = value.toFixed(2).replace(/\.?0+$/, '');
-            return `${formatted}${unit}`;
-        },
-
         navigateTo(url) {
             if (url) {
                 router.visit(url, {
@@ -270,6 +259,13 @@ export default {
                     only: [this.propName]
                 });
             }
+        }
+    },
+    setup() {
+        const { formatDuration, formatNumber, formatDateTime } = useFormatter();
+
+        return {
+            formatDuration, formatNumber, formatDateTime
         }
     }
 }

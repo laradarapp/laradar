@@ -105,7 +105,7 @@ export function useFormatter() {
         return 'just now';
     };
 
-    const formatDateTime = (dateString) => {
+    const formatDateTime = (dateString, type = 'long') => {
         if (!dateString) return '';
         const date = new Date(dateString);
 
@@ -119,12 +119,12 @@ export function useFormatter() {
             }
         };
 
-        const monthNames = [
-            'January', 'February', 'March', 'April', 'May', 'June',
-            'July', 'August', 'September', 'October', 'November', 'December'
-        ];
+        const monthNames = type === 'long'
+            ? [ 'January', 'February', 'March', 'April', 'May', 'June',
+                'July', 'August', 'September', 'October', 'November', 'December']
+            : [ 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec' ];
 
-        let displayDate, hours, minutes, timezoneLabel;
+        let displayDate, hours, minutes, seconds;
 
         if (timezone.value === 'UTC') {
             const day = date.getUTCDate();
@@ -132,19 +132,32 @@ export function useFormatter() {
             const year = date.getUTCFullYear();
             hours = date.getUTCHours();
             minutes = date.getUTCMinutes();
+            seconds = date.getUTCSeconds();
 
-            displayDate = `${day}${getOrdinalSuffix(day)} ${month} ${year}`;
+            let suffix = type === 'long'
+                ? getOrdinalSuffix(day)
+                : '';
+
+            displayDate = `${day}${suffix} ${month} ${year}`;
         } else {
             const day = date.getDate();
             const month = monthNames[date.getMonth()];
             const year = date.getFullYear();
             hours = date.getHours();
             minutes = date.getMinutes();
+            seconds = date.getSeconds();
 
-            displayDate = `${day}${getOrdinalSuffix(day)} ${month} ${year}`;
+            let suffix = type === 'long'
+                ? getOrdinalSuffix(day)
+                : '';
+
+            displayDate = `${day}${suffix} ${month} ${year}`;
         }
 
-        const formattedTime = `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}`;
+        let formattedTime = `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}`;
+        if (type !== 'long') {
+            formattedTime += `:${seconds.toString().padStart(2, '0')}`;
+        }
 
         return `${displayDate}\, ${formattedTime}`;
     };

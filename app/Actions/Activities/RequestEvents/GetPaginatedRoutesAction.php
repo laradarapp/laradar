@@ -9,7 +9,7 @@ use App\Models\OutgoingRequestEvent;
 use App\Models\RequestEvent;
 use DB;
 
-class GetPaginatedRequestDataAction
+class GetPaginatedRoutesAction
 {
     public function __construct(
         public GetReportingPeriodAction $datesAction,
