@@ -23,6 +23,6 @@ final class ProcessJsonJob implements ShouldQueue
     ): void {
         $jsonData = gzdecode(Storage::disk('local')->get($this->filePath));
         $action->handle($jsonData, $this->environmentId);
-        Storage::disk('local')->delete($this->filePath);
+        //Storage::disk('local')->delete($this->filePath);
     }
 }
