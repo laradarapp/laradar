@@ -33,7 +33,7 @@ final class GetPaginatedCacheDataAction
 
         $sortBy = $sortBy ?? array_key_first($validOrderByColumns);
         $sortDir = $sortDir ?? 'ASC';
-        $orderColumn = $validOrderByColumns[$sortBy] ?? $validOrderByColumns['sql'];
+        $orderColumn = $validOrderByColumns[$sortBy] ?? $validOrderByColumns['key'];
         $sortDirection = $sortDir === 'ASC' ? 'ASC' : 'DESC';
 
         $results = CacheEvent::query()

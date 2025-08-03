@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Web\Environment;
 
 use App\Actions\Activities\CacheEvents\GetPaginatedCacheDataAction;
+use App\Actions\Activities\OutgoingEvents\GetPaginatedOutgoingDataAction;
 use App\Actions\Analytics\Activities\CacheAnalyticsAction;
 use App\Actions\Analytics\Activities\OutgoingRequestAnalyticsAction;
 use App\Actions\Analytics\Activities\QueryAnalyticsAction;
@@ -20,7 +21,7 @@ final class OutgoingRequestEventController extends Controller
     #[Get('/', name: 'environment.outgoing-requests')]
     public function index(
         Request $request,
-        GetPaginatedCacheDataAction $dataAction
+        GetPaginatedOutgoingDataAction $dataAction
     ) {
         $caches = $dataAction->handle(
             sortBy: $request->get('sortBy') ?? null,
@@ -28,8 +29,17 @@ final class OutgoingRequestEventController extends Controller
         );
 
         return Inertia::render('Environment/OutgoingRequestEvent/Index', [
-            'caches' => $caches,
+            'outgoing_requests' => $caches,
         ]);
+    }
+
+    #[Get('/analytics/{identifier}', name: 'environment.outgoing-requests.analytics.identifier')]
+    public function getSingleAnalytics(
+        int                      $environmentId,
+        string $identifier,
+        OutgoingRequestAnalyticsAction    $action,
+    ) {
+        return $action->handle($environmentId, $identifier);
     }
 
     #[Get('/analytics', name: 'environment.outgoing-requests.analytics')]
@@ -38,5 +48,12 @@ final class OutgoingRequestEventController extends Controller
         OutgoingRequestAnalyticsAction    $action,
     ) {
         return $action->handle($environmentId);
+    }
+
+    #[Get('/{identifier}', name: 'environment.outgoing-requests')]
+    public function show(int $environmentId, string $identifier) {
+        return Inertia::render('Environment/OutgoingRequestEvent/Show', [
+            'identifier' => $identifier,
+        ]);
     }
 }

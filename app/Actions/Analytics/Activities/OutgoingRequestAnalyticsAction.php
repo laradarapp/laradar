@@ -12,7 +12,7 @@ class OutgoingRequestAnalyticsAction
         public EventAnalyticsService $analyticsService,
     ) {}
 
-    public function handle(int $environmentId): array
+    public function handle(int $environmentId, string $identifier = null): array
     {
         $statusCodes = [
             "2xx" => [
@@ -44,6 +44,10 @@ class OutgoingRequestAnalyticsAction
         }
 
         $filters = ['environment_id' => $environmentId];
+
+        if ($identifier) {
+            $filters['identifier'] = $identifier;
+        }
 
         $timeSeries = $this->analyticsService->getTimeSeries(
             OutgoingRequestEvent::class,
