@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Actions\Analytics\SyncEventGroupingsAction;
 use Illuminate\Console\Command;
 
 final class SyncEventGroupings extends Command
@@ -12,5 +13,9 @@ final class SyncEventGroupings extends Command
 
     protected $description = 'Syncs event groupings from newly created events.  Scheduled to run every minute.';
 
-    public function handle(): void {}
+    public function handle(
+        SyncEventGroupingsAction $syncEventGroupingsAction,
+    ): void {
+        $syncEventGroupingsAction->handle();
+    }
 }
