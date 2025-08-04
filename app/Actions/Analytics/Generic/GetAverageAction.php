@@ -1,0 +1,39 @@
+<?php
+
+namespace App\Actions\Analytics\Generic;
+
+use DB;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use InvalidArgumentException;
+
+class GetAverageAction
+{
+    public function handle(string $model, string $column): ?int
+    {
+        $this->ensureValidModel($model);
+        /** @var Builder $query */
+        $query = $model::query();
+
+        $result = $query
+            ->betweenAnalyticsDates()
+            ->whereCurrentEnvironment()
+            ->groupBy("environment_id")
+            ->select([
+                DB::raw("CEIL(AVG(" . $query->qualifyColumn($column) . ")) AS average")
+            ])
+            ->first();
+
+        return $result->average ?? null;
+    }
+
+    private function ensureValidModel($model): void {
+        if (!class_exists($model) || !is_subclass_of($model, Model::class)) {
+            throw new InvalidArgumentException("Invalid model class: {$model}");
+        }
+
+        if (!method_exists($model, 'whereCurrentEnvironment')) {
+            throw new InvalidArgumentException("Model {$model} needs EventQueryScopes trait");
+        }
+    }
+}

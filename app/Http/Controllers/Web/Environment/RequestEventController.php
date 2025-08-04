@@ -62,6 +62,7 @@ final class RequestEventController extends Controller
             identifier: $identifier,
             sortBy: $request->get('sortBy') ?? null,
             sortDir: $request->get('sortDir') ?? null,
+            filter: $request->get('filter') ?? null,
         );
 
         return Inertia::render('Environment/RequestEvent/ShowRequests', [

@@ -3,6 +3,7 @@
 namespace App\Actions\Activities\RequestEvents;
 
 use App\Actions\Activities\GetReportingPeriodAction;
+use App\Actions\Analytics\Generic\GetAverageAction;
 use App\Models\CacheEvent;
 use App\Models\Environment;
 use App\Models\OutgoingRequestEvent;
@@ -12,42 +13,36 @@ use DB;
 
 class GetPaginatedRequestsAction
 {
-    public function __construct(
-        public GetReportingPeriodAction $datesAction,
-    ) {}
-
-    public function handle(string $identifier, ?string $sortBy = null, ?string $sortDir = null, int $perPage = 10): array
+    public function handle(string $identifier, ?string $sortBy = null, ?string $sortDir = null, ?string $filter = null, int $perPage = 10): array
     {
-        /** @var Environment $environment */
-        $environment = app('current.environment');
-        [$startDate, $endDate] = $this->datesAction->handle();
-
-        $validOrderByColumns = [
-            'date' => 'timestamp',
-            'method' => 'method',
-            'route' => 'route',
-            'status_code' => 'status_code',
-            'duration' => 'duration',
-        ];
-
         $sortBy = $sortBy ?? 'date';
         $sortDir = $sortDir ?? 'DESC';
-        $orderColumn = $validOrderByColumns[$sortBy] ?? $validOrderByColumns['date'];
-        $sortDirection = $sortDir === 'ASC' ? 'ASC' : 'DESC';
 
-        $results = RequestEvent::query()
+        $query = RequestEvent::query()
             ->select([
-                "timestamp", "identifier", "method", "url", "status_code", "duration",
+                "timestamp as date", "identifier", "method", "url", "status_code", "duration",
             ])
-            ->where('environment_id', $environment->id)
+            ->whereCurrentEnvironment()
             ->where('identifier', $identifier)
-            ->whereBetween('timestamp', [$startDate->format('U.u'), $endDate->format('U.u')])
-            ->orderBy($orderColumn, $sortDirection)
+            ->betweenAnalyticsDates()
+            ->orderBy($sortBy, $sortDir);
+
+        $filter = $filter ? strtolower($filter) : 'all';
+        if ($filter && $filter !== "all") {
+            match ($filter) {
+                "2xx" => $query->whereBetween('status_code', [100, 399]),
+                "4xx" => $query->whereBetween('status_code', [400, 499]),
+                "5xx" => $query->whereBetween('status_code', [500, 599]),
+                ">avg" => $query->where('duration', '>', $this->getAvgDuration())
+            };
+        }
+
+        $results = $query
             ->paginate($perPage)
             ->withQueryString()
             ->through(function ($requestEvent) {
-                $time = Carbon::createFromTimestamp($requestEvent->timestamp);
-                $requestEvent->date = $time->toIso8601String();
+                $requestEvent->date = Carbon::createFromTimestamp($requestEvent->date)
+                    ->toIso8601String();
                 return $requestEvent;
             });
 
@@ -55,8 +50,15 @@ class GetPaginatedRequestsAction
             'data' => $results,
             'sort' => [
                 'column' => $sortBy,
-                'direction' => $sortDirection,
+                'direction' => $sortDir,
             ],
         ];
+    }
+
+    private function getAvgDuration(): int
+    {
+        /** @var GetAverageAction $action */
+        $action = app(GetAverageAction::class);
+        return $action->handle(RequestEvent::class, "duration") ?? 0;
     }
 }

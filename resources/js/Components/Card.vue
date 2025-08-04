@@ -5,9 +5,13 @@
     >
         <header
             v-if="$slots.header || header"
-            :class="headerClass"
+            :class="headerClasses"
         >
-            <slot name="header">{{ header }}</slot>
+            <div :class="{'flex flex-row justify-between items-center': $slots.actions}">
+                <div :class="{'px-3 py-3': $slots.actions}"><slot name="header">{{ header }}</slot></div>
+                <div v-if="$slots.actions" class="pb-1 pr-1"><slot name="actions" /></div>
+            </div>
+
         </header>
         <div v-if="columns" class="flex flex-row gap-1">
             <div
@@ -54,7 +58,7 @@ export default {
         },
         headerClass: {
             type: String,
-            default: 'text-gray-500 text-sm tracking-wide font-semibold uppercase px-3 py-3'
+            default: null
         },
         footerClass: {
             type: String,
@@ -69,5 +73,14 @@ export default {
             default: null,
         }
     },
+    computed: {
+        headerClasses() {
+            let defaultClasses = "text-gray-500 text-sm tracking-wide font-semibold uppercase px-3 py-3";
+            if (this.headerClass !== null) return this.headerClass;
+            if (!this.$slots.actions) return defaultClasses;
+
+            return "text-gray-500 text-sm tracking-wide font-semibold uppercase";
+        }
+    }
 }
 </script>

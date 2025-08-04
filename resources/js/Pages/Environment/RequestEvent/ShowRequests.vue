@@ -1,5 +1,5 @@
 <template>
-    <Layout title="Requests">
+    <Layout title="Route Requests" back="Requests" :back-path="`/environment/${environment.id}/requests`">
         <template #actions>
             <div class="flex items-center justify-between gap-3">
                 <TimezoneSelector />
@@ -13,14 +13,17 @@
                 :series="[['2xx_count', '4xx_count', '5xx_count'], ['avg_duration', 'max_duration']]"
                 :series-titles="[['1/2/3xx', '4xx', '5xx'], ['Average', 'Max']]"
                 :series-types="[['number', 'number', 'number'], ['duration', 'duration']]"
-                :sub-headers="[['2xx_count', '4xx_count', '5xx_count'], ['avg_duration']]"
-                :sub-header-titles="[['1/2/3xx', '4xx', '5xx'], ['Avg']]"
-                :sub-header-types="[['number', 'number', 'number'], ['duration']]"
+                :sub-headers="[['2xx_count', '4xx_count', '5xx_count'], ['avg_duration', 'max_duration']]"
+                :sub-header-titles="[['1/2/3xx', '4xx', '5xx'], ['Avg', 'Max']]"
+                :sub-header-types="[['number', 'number', 'number'], ['duration', 'duration']]"
                 :colors="[['rgb(16, 185, 129)', 'rgb(232,149,71)', 'rgb(220, 53, 69)'], ['rgb(16, 185, 129)', 'rgb(220, 53, 69)']]"
                 :header-titles="['Requests', 'Duration']"
                 :header-values="['total_count', 'sum_duration']"
                 :header-types="['number', 'duration']"
             />
+            <div class="flex flex-row justify-end pr-1">
+                <RequestFilters />
+            </div>
             <Card inner-class="p-0 text-xs" :header="requests.data.total + ' requests'">
                 <GenericTable
                     :columns="columns"
@@ -52,10 +55,11 @@ import ReportingPeriod from "@/Components/Analytics/ReportingPeriod.vue";
 import Card from "@/Components/Card.vue";
 import TimezoneSelector from "@/Components/Analytics/TimezoneSelector.vue";
 import {Eye} from "lucide-vue-next";
+import RequestFilters from "@/Components/Analytics/Events/RequestFilters.vue";
 
 export default {
     name: 'Index',
-    components: {Link, Eye, TimezoneSelector, Card, ReportingPeriod, Layout, GenericTable, EventsCharts},
+    components: {RequestFilters, Link, Eye, TimezoneSelector, Card, ReportingPeriod, Layout, GenericTable, EventsCharts},
     props: {
         requests: Object,
         identifier: String,

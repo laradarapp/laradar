@@ -14,7 +14,7 @@ final class SetReportingPeriod
     public function handle(Request $request, Closure $next): Response
     {
         if (! session()->has('reporting_period')) {
-            session(['reporting_period' => '1H']);
+            session(['reporting_period' => '24H']);
         }
 
         Inertia::share('auth.reportingPeriod', session('reporting_period'));

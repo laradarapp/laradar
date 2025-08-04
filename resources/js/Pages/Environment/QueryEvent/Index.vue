@@ -28,14 +28,8 @@
                     :pagination="queries.data"
                     :sort="queries.sort"
                     prop-name="queries"
+                    :link="(row) => `/environment/${environment.id}/queries/${row.identifier}`"
                 >
-                    <template #cell-actions="{row}">
-                        <div class="flex justify-end gap-2">
-                            <Link :href="'/environment/' + environment.id + '/queries/' + row.identifier" class="py-2 px-3 border border-gray-300 rounded-md inline-flex items-center" >
-                                <Eye class="text-gray-600 h-4 w-4" />
-                            </Link>
-                        </div>
-                    </template>
                     <template #empty>No queries found</template>
                 </GenericTable>
             </Card>
@@ -71,7 +65,6 @@ export default {
                 { key: 'count', label: 'Calls', class: 'w-24 whitespace-nowrap text-right ', type: 'number', sortable: true },
                 { key: 'total_duration', label: 'Total', class: 'w-28 whitespace-nowrap text-right hidden xl:table-cell', type: 'microseconds', sortable: true },
                 { key: 'avg_duration', label: 'Avg', class: 'w-28 whitespace-nowrap text-right', type: 'microseconds', sortable: true },
-                { key: 'actions', class: 'whitespace-nowrap w-24', label: ''}
             ]
         }
     },

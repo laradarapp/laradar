@@ -11,7 +11,7 @@
 </template>
 
 <script>
-import { useTimezone } from '@/Composables/useTimezone' // Adjust the path as needed
+import { useTimezone } from '@/Composables/useTimezone';
 
 export default {
     name: "TimezoneSelector",

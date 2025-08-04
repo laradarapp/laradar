@@ -17,25 +17,8 @@ class GetPaginatedRoutesAction
 
     public function handle(?string $sortBy = null, ?string $sortDir = null, int $perPage = 10): array
     {
-        /** @var Environment $environment */
-        $environment = app('current.environment');
-        [$startDate, $endDate] = $this->datesAction->handle();
-
-        $validOrderByColumns = [
-            'method' => 'event_groupings.value_1',
-            'route' => 'event_groupings.value_2',
-            'total_count' => 'total_count',
-            'twos' => 'twos',
-            'fours' => 'fours',
-            'fives' => 'fives',
-            'avg_duration' => 'avg_duration',
-            'max_duration' => 'max_duration',
-        ];
-
         $sortBy = $sortBy ?? 'route';
         $sortDir = $sortDir ?? 'ASC';
-        $orderColumn = $validOrderByColumns[$sortBy] ?? $validOrderByColumns['route'];
-        $sortDirection = $sortDir === 'ASC' ? 'ASC' : 'DESC';
 
         $results = RequestEvent::query()
             ->join('event_groupings', 'request_events.identifier', '=', 'event_groupings.identifier')
@@ -51,11 +34,11 @@ class GetPaginatedRoutesAction
                 DB::raw('MAX(duration) as max_duration'),
                 DB::raw('MIN(duration) as min_duration'),
             )
-            ->where('request_events.environment_id', $environment->id)
+            ->whereCurrentEnvironment()
             ->where('event_groupings.type', 'request')
-            ->whereBetween('request_events.timestamp', [$startDate->format('U.u'), $endDate->format('U.u')])
+            ->betweenAnalyticsDates()
             ->groupBy('request_events.identifier', 'event_groupings.value_1', 'event_groupings.value_2')
-            ->orderBy($orderColumn, $sortDirection)
+            ->orderBy($sortBy, $sortDir)
             ->paginate($perPage)
             ->withQueryString();
 
@@ -63,7 +46,7 @@ class GetPaginatedRoutesAction
             'data' => $results,
             'sort' => [
                 'column' => $sortBy,
-                'direction' => $sortDirection,
+                'direction' => $sortDir,
             ],
         ];
     }

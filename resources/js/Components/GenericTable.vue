@@ -1,5 +1,5 @@
 <template>
-    <div class="overflow-x-auto rounded-xl text-sm text-gray-600">
+    <div class="overflow-x-auto rounded-xl text-sm font-mono text-gray-600">
         <table class="w-full table-fixed">
             <thead class="bg-gray-50">
             <tr class="border-b border-gray-200 text-left">
@@ -24,7 +24,13 @@
 
             </thead>
             <tbody class="divide-y divide-gray-200">
-            <tr v-for="(row, rowIndex) in data" :key="rowIndex" class="hover:bg-gray-50 duration-150 transition-all w-fit">
+            <tr
+                v-for="(row, rowIndex) in data"
+                :key="rowIndex"
+                class="hover:bg-gray-50 duration-150 transition-all w-fit"
+                :class="{'cursor-pointer': link !== null}"
+                @click="link !== null ? navigateToFull(link(row)) : null"
+            >
                 <td
                     v-for="(column, colIndex) in columns"
                     :key="colIndex"
@@ -61,7 +67,7 @@
             </tr>
             </tbody>
         </table>
-        <div v-if="pagination && pagination.last_page > 1" class="px-6 py-3">
+        <div v-if="pagination && pagination.last_page > 1" class="px-6 py-3 font-sans">
             <div class="flex items-center justify-between">
                 <div class="hidden sm:flex-1 sm:flex sm:items-center sm:justify-between">
                     <div>
@@ -176,6 +182,11 @@ export default {
             type: Boolean,
             default: true
         },
+        link: {
+            type: Function,
+            required: false,
+            default: null,
+        }
     },
     computed: {
         data() {
@@ -257,6 +268,14 @@ export default {
                     preserveState: this.preserveState,
                     preserveScroll: this.preserveScroll,
                     only: [this.propName]
+                });
+            }
+        },
+        navigateToFull(url) {
+            if (url) {
+                router.visit(url, {
+                    preserveState: false,
+                    preserveScroll: false,
                 });
             }
         }
