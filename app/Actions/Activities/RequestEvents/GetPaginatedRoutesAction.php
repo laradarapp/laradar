@@ -28,7 +28,7 @@ class GetPaginatedRoutesAction
                 'event_groupings.value_2 as route',
                 DB::raw('COUNT(request_events.identifier) as total_count'),
                 DB::raw('SUM(CASE WHEN request_events.status_code BETWEEN 100 AND 399 THEN 1 ELSE 0 END) as twos'),
-                DB::raw('SUM(CASE WHEN request_events.status_code BETWEEN 400 AND 599 THEN 1 ELSE 0 END) as fours'),
+                DB::raw('SUM(CASE WHEN request_events.status_code BETWEEN 400 AND 499 THEN 1 ELSE 0 END) as fours'),
                 DB::raw('SUM(CASE WHEN request_events.status_code BETWEEN 500 AND 999 THEN 1 ELSE 0 END) as fives'),
                 DB::raw('CEIL(AVG(duration)) as avg_duration'),
                 DB::raw('MAX(duration) as max_duration'),
