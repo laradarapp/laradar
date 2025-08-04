@@ -20,9 +20,12 @@ class GetAverageAction
             ->whereCurrentEnvironment()
             ->groupBy("environment_id")
             ->select([
-                DB::raw("CEIL(AVG(" . $query->qualifyColumn($column) . ")) AS average")
+                DB::raw("CEIL(AVG(" . $query->qualifyColumn($column) . ")) AS average"),
+                DB::raw("COUNT(*) AS total_count"),
             ])
             ->first();
+
+        \Log::info("Data", $result->toArray());
 
         return $result->average ?? null;
     }
