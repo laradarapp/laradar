@@ -33,7 +33,7 @@ class GetPaginatedRequestsAction
                 "2xx" => $query->whereBetween('status_code', [100, 399]),
                 "4xx" => $query->whereBetween('status_code', [400, 499]),
                 "5xx" => $query->whereBetween('status_code', [500, 599]),
-                ">avg" => $query->where('duration', '>', $this->getAvgDuration())
+                ">avg" => $query->where('duration', '>', $this->getAvgDuration($identifier))
             };
         }
 
@@ -55,10 +55,10 @@ class GetPaginatedRequestsAction
         ];
     }
 
-    private function getAvgDuration(): int
+    private function getAvgDuration(string $identifier): int
     {
         /** @var GetAverageAction $action */
         $action = app(GetAverageAction::class);
-        return $action->handle(RequestEvent::class, "duration") ?? 0;
+        return $action->handle(RequestEvent::class, "duration", $identifier) ?? 0;
     }
 }

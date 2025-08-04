@@ -9,11 +9,15 @@ use InvalidArgumentException;
 
 class GetAverageAction
 {
-    public function handle(string $model, string $column): ?int
+    public function handle(string $model, string $column, string $identifier = null): ?int
     {
         $this->ensureValidModel($model);
         /** @var Builder $query */
         $query = $model::query();
+
+        if ($identifier) {
+            $query = $query->where($query->qualifyColumn('identifier'), $identifier);
+        }
 
         $result = $query
             ->betweenAnalyticsDates()
