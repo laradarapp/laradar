@@ -17,10 +17,11 @@
             <div
                 v-for="i in columns"
                 :key="i"
-                class="bg-white border border-gray-300 rounded-xl overflow-hidden flex-1"
-                :class="innerClass"
+                class="overflow-hidden flex-1"
+                :class="[innerClass, {'bg-white border border-gray-300 rounded-xl': hasColumnSlot(i)}]"
             >
-                <slot :name="`column-${i}`" />
+                <slot v-if="hasColumnSlot(i)" :name="`column-${i}`" />
+                <slot v-else :name="`column-none-${i}`" />
             </div>
         </div>
         <div
@@ -71,6 +72,11 @@ export default {
         columns: {
             type: Number,
             default: null,
+        }
+    },
+    methods: {
+        hasColumnSlot(columnNumber) {
+            return this.$slots[`column-${columnNumber}`] !== undefined
         }
     },
     computed: {

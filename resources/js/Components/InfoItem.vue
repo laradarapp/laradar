@@ -13,7 +13,10 @@ export default {
         title: String,
         information: String,
         class: String,
-        titleClass: String,
+        titleClass: {
+            type: String,
+            default: "uppercase",
+        },
         informationClass: String,
     }
 }

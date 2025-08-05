@@ -21,49 +21,24 @@
                 :header-values="['total_count', 'sum_duration']"
                 :header-types="['number', 'duration']"
             />
-            <Card :columns="2" header="Query Information">
-                <template #column-1>
-                    <div class="flex flex-col gap-4 font-mono">
-                        <InfoItem
-                            title="Total Time"
-                            class="text-sm"
-                            title-class="uppercase"
-                            :information="formatMicroseconds(queryInfo.total_duration)"
-                        />
-                        <InfoItem
-                            title="Avg Time"
-                            class="text-sm"
-                            title-class="uppercase"
-                            :information="avg_duration"
-                        />
-                        <InfoItem
-                            title="Min Time"
-                            class="text-sm"
-                            title-class="uppercase"
-                            :information="min_duration"
-                        />
-                        <InfoItem
-                            title="Max Time"
-                            class="text-sm"
-                            title-class="uppercase"
-                            :information="max_duration"
-                        />
-                        <InfoItem
-                            title="Calls"
-                            class="text-sm"
-                            title-class="uppercase"
-                            :information="queryInfo.count.toString()"
-                        />
-                        <InfoItem
-                            title="Connection"
-                            class="text-sm"
-                            title-class="uppercase"
-                            :information="queryInfo.connection"
-                        />
+            <Card :columns="2" inner-class="p-0 overflow-clip! max-h-64 scroll-auto">
+                <template #column-none-1>
+                    <div class="flex-1 flex flex-row h-full items-center">
+                        <div class="flex-1 flex flex-col gap-4 font-mono p-3 text-sm">
+                            <InfoItem title="Total Time" :information="formatDuration(queryInfo.sum_duration)" />
+                            <InfoItem title="Avg Time" :information="avg_duration" />
+                            <InfoItem title="Min Time" :information="min_duration" />
+                            <InfoItem title="Max Time" :information="max_duration" />
+                            <InfoItem title="Calls" :information="formatNumber(queryInfo.total_count)" />
+                            <InfoItem title="Connection" :information="queryInfo.connection" />
+                        </div>
                     </div>
+
                 </template>
                 <template #column-2>
-                    <div class="text-sm font-mono">{{ queryInfo.sql }}</div>
+                    <div class="max-h-full overflow-auto p-3">
+                        <pre class="text-sm"><code class="hljs language-sql p-0! " v-html="highlightedSql"></code></pre>
+                    </div>
                 </template>
             </Card>
         </div>
@@ -78,34 +53,23 @@ import ReportingPeriod from "@/Components/Analytics/ReportingPeriod.vue";
 import {usePage} from "@inertiajs/vue3";
 import TimezoneSelector from "@/Components/Analytics/TimezoneSelector.vue";
 import EventsCharts from "@/Components/Analytics/Events/EventsCharts.vue";
+import {useFormatter} from "@/Composables/useFormatter.js";
+import { format } from 'sql-formatter';
+import hljs from 'highlight.js/lib/core';
+import sql from 'highlight.js/lib/languages/sql';
+import 'highlight.js/styles/vs.css';
 
 export default {
     name: 'Show',
-    components: {EventsCharts, TimezoneSelector, ReportingPeriod, InfoItem, Card, Layout},
+    components: {EventsCharts, TimezoneSelector, ReportingPeriod, InfoItem, Card, Layout },
     props: {
         queryInfo: Object,
     },
-    methods: {
-        formatMicroseconds(microseconds) {
-            let value, unit;
+    setup() {
+        hljs.registerLanguage('sql', sql);
 
-            if (microseconds < 1000) {
-                value = microseconds;
-                unit = 'μs';
-            } else if (microseconds < 1000000) {
-                value = microseconds / 1000;
-                unit = 'ms';
-            } else if (microseconds < 60000000) {
-                value = microseconds / 1000000;
-                unit = 's';
-            } else {
-                value = microseconds / 60000000;
-                unit = 'm';
-            }
-
-            const formatted = value.toFixed(2).replace(/\.?0+$/, '');
-            return `${formatted}${unit}`;
-        },
+        const { formatDuration, formatNumber } = useFormatter();
+        return { formatDuration, formatNumber };
     },
     computed: {
         environment() {
@@ -113,18 +77,56 @@ export default {
         },
         avg_duration() {
             return this.queryInfo.avg_duration
-                ? this.formatMicroseconds(this.queryInfo.avg_duration)
+                ? this.formatDuration(this.queryInfo.avg_duration)
                 : 'N/A';
         },
         min_duration() {
             return this.queryInfo.min_duration
-                ? this.formatMicroseconds(this.queryInfo.min_duration)
+                ? this.formatDuration(this.queryInfo.min_duration)
                 : 'N/A';
         },
         max_duration() {
             return this.queryInfo.max_duration
-                ? this.formatMicroseconds(this.queryInfo.max_duration)
+                ? this.formatDuration(this.queryInfo.max_duration)
                 : 'N/A';
+        },
+        formattedSql() {
+            if (!this.queryInfo.sql) return '';
+            try {
+                return format(this.queryInfo.sql, {
+                    language: 'sql',
+                    tabWidth: 2,
+                    keywordCase: 'upper',
+                    linesBetweenQueries: 2,
+                });
+            } catch (error) {
+                console.error('SQL formatting error:', error);
+                return this.queryInfo.sql;
+            }
+        },
+        highlightedSql() {
+            const formatted = this.formattedSql;
+            if (!formatted) return '';
+
+            try {
+                const highlighted = hljs.highlight(formatted, { language: 'sql' });
+                return highlighted.value;
+            } catch (error) {
+                console.error('Syntax highlighting error:', error);
+                return this.escapeHtml(formatted);
+            }
+        }
+    },
+    methods: {
+        escapeHtml(text) {
+            const map = {
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#039;'
+            };
+            return text.replace(/[&<>"']/g, m => map[m]);
         }
     }
 }

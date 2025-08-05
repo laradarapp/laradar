@@ -8,49 +8,33 @@ use App\Actions\Activities\GetReportingPeriodAction;
 use App\Models\Environment;
 use App\Models\EventGrouping;
 use App\Models\QueryEvent;
+use App\Services\EventAnalyticsService;
 use DB;
 
 final class GetQueryDataAction
 {
     public function __construct(
-        public GetReportingPeriodAction $datesAction,
+        public EventAnalyticsService $analyticsService,
     ) {}
 
     public function handle(string $identifier)
     {
-        /** @var Environment $environment */
-        $environment = app('current.environment');
-        [$startDate, $endDate] = $this->datesAction->handle();
-
-        $eventGroup = EventGrouping::whereIdentifier($identifier)->first();
-
-        $result = QueryEvent::query()
-            ->select(
-                'identifier',
-                DB::raw('COUNT(*) as count'),
-                DB::raw('CAST(SUM(duration) AS UNSIGNED) as total_duration'),
-                DB::raw('CEIL(AVG(duration)) as avg_duration'),
-                DB::raw('MIN(duration) as min_duration'),
-                DB::raw('MAX(duration) as max_duration'),
-            )
+        $eventGroup = EventGrouping::query()
             ->where('identifier', $identifier)
-            ->where('environment_id', $environment->id)
-            ->whereBetween('timestamp', [$startDate->format('U.u'), $endDate->format('U.u')])
-            ->groupBy('identifier')
-            ->get()
-            ->map(function ($item) use ($eventGroup): QueryEvent {
-                $item->sql = $eventGroup->value_1;
-                $item->connection = $eventGroup->value_2;
-
-                return $item;
-            })
+            ->where("type", "query")
             ->first();
 
-        if (! $result) {
-            return (object) [
+        $summary = $this->analyticsService->getSummaryStats(
+            QueryEvent::class,
+            ["duration" => ["SUM", "AVG", "MIN", "MAX"]],
+            ["identifier" => $identifier]
+        );
+
+        if (! $summary) {
+            return [
                 'identifier' => $identifier,
-                'count' => 0,
-                'total_duration' => 0,
+                'total_count' => 0,
+                'sum_duration' => 0,
                 'avg_duration' => null,
                 'min_duration' => null,
                 'max_duration' => null,
@@ -59,6 +43,10 @@ final class GetQueryDataAction
             ];
         }
 
-        return $result;
+        $summary['identifier'] = $identifier;
+        $summary['sql'] = $eventGroup->value_1 ?? null;
+        $summary['connection'] = $eventGroup->value_2 ?? null;
+
+        return $summary;
     }
 }
