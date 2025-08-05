@@ -68,7 +68,7 @@ export default {
     data() {
         return {
             columns: [
-                { key: 'sql', label: 'SQL', class: "truncate", expand: true, sortable: true },
+                { key: 'sql', label: 'SQL', class: "text-xs truncate", expand: true, sortable: true },
                 { key: 'connection', label: 'Connection', class: 'w-34 whitespace-nowrap text-right hidden lg:table-cell', sortable: true },
                 { key: 'count', label: 'Calls', class: 'w-24 whitespace-nowrap text-right ', type: 'number', sortable: true },
                 { key: 'total_duration', label: 'Total', class: 'w-28 whitespace-nowrap text-right hidden xl:table-cell', type: 'microseconds', sortable: true },

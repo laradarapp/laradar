@@ -2,6 +2,7 @@
 
 namespace App\Actions\Activities\RequestEvents;
 
+use App\Models\CommandEvent;
 use App\Models\RequestEvent;
 use App\Services\EventAnalyticsService;
 use Carbon\Carbon;
@@ -54,7 +55,12 @@ class GetPaginatedRequestsAction
     {
         /** @var EventAnalyticsService $service */
         $service = app(EventAnalyticsService::class);
-        $data = $service->getSummaryStats(RequestEvent::class, ["duration" => ['AVG']]);
-        return $data['avg_duration'] ?? 0;
+        $data = $service->getSummaryStats(
+            model: RequestEvent::class,
+            aggregations: ["duration" => ['AVG']],
+            filters: ["identifier" => $identifier],
+        );
+
+        return (int)$data['avg_duration'] ?? 0;
     }
 }

@@ -14,7 +14,7 @@ class GetPaginatedOutgoingDataAction
         public GetReportingPeriodAction $datesAction,
     ) {}
 
-    public function handle(?string $sortBy = null, ?string $sortDir = null, int $perPage = 10): array
+    public function handle(?string $sortBy = null, ?string $sortDir = null, ?string $search = null, int $perPage = 10): array
     {
         /** @var Environment $environment */
         $environment = app('current.environment');
@@ -36,7 +36,7 @@ class GetPaginatedOutgoingDataAction
         $orderColumn = $validOrderByColumns[$sortBy] ?? $validOrderByColumns['key'];
         $sortDirection = $sortDir === 'ASC' ? 'ASC' : 'DESC';
 
-        $results = OutgoingRequestEvent::query()
+        $query = OutgoingRequestEvent::query()
             ->join('event_groupings', 'outgoing_request_events.identifier', '=', 'event_groupings.identifier')
             ->select(
                 'outgoing_request_events.identifier as identifier',
@@ -51,11 +51,18 @@ class GetPaginatedOutgoingDataAction
             )
             ->where('outgoing_request_events.environment_id', $environment->id)
             ->where('event_groupings.type', 'outgoing_request')
-            ->whereBetween('outgoing_request_events.timestamp', [$startDate->format('U.u'), $endDate->format('U.u')])
+            ->whereBetween('outgoing_request_events.timestamp', [$startDate->format('U.u'), $endDate->format('U.u')]);
+
+        if ($search) {
+            $query->whereLike('event_groupings.value_1', "%$search%");
+        }
+
+        $results = $query
             ->groupBy('outgoing_request_events.identifier', 'event_groupings.value_1')
             ->orderBy($orderColumn, $sortDirection)
             ->paginate($perPage)
             ->withQueryString();
+
 
         return [
             'data' => $results,

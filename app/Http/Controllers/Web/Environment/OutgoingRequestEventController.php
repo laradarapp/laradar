@@ -26,6 +26,7 @@ final class OutgoingRequestEventController extends Controller
         $caches = $dataAction->handle(
             sortBy: $request->get('sortBy') ?? null,
             sortDir: $request->get('sortDir') ?? null,
+            search: $request->get('search') ?? null,
         );
 
         return Inertia::render('Environment/OutgoingRequestEvent/Index', [
