@@ -17,7 +17,7 @@
                 :sub-header-titles="[['Successful', 'Unsuccessful'], ['Avg']]"
                 :sub-header-types="[['number', 'number', 'number'], ['duration']]"
                 :colors="[['rgb(16, 185, 129)', 'rgb(220, 53, 69)'], ['rgb(16, 185, 129)']]"
-                :header-titles="['Calls', 'Duration']"
+                :header-titles="['Executions', 'Duration']"
                 :header-values="['total_count', 'sum_duration']"
                 :header-types="['number', 'duration']"
             />
