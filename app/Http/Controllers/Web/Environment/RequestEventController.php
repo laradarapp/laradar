@@ -26,6 +26,7 @@ final class RequestEventController extends Controller
     ) {
         $requests = $dataAction->handle(
             sortBy: $request->get('sortBy') ?? null,
+            search: $request->get('search') ?? null,
             sortDir: $request->get('sortDir') ?? null,
         );
 
@@ -36,10 +37,9 @@ final class RequestEventController extends Controller
 
     #[Get('/analytics', name: 'environment.requests.full-analytics')]
     public function getFullAnalytics(
-        int                      $environmentId,
         RequestAnalyticsAction    $action,
     ) {
-        return $action->handle($environmentId);
+        return $action->handle();
     }
 
     #[Get('/analytics/{identifier}', name: 'environment.requests.partial-analytics')]
@@ -48,7 +48,7 @@ final class RequestEventController extends Controller
         string $identifier,
         RequestAnalyticsAction    $action,
     ) {
-        return $action->handle($environmentId, $identifier);
+        return $action->handle($identifier);
     }
 
     #[Get('/{identifier}', name: 'environment.requests.show-requests')]

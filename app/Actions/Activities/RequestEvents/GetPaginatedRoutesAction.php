@@ -15,12 +15,12 @@ class GetPaginatedRoutesAction
         public GetReportingPeriodAction $datesAction,
     ) {}
 
-    public function handle(?string $sortBy = null, ?string $sortDir = null, int $perPage = 10): array
+    public function handle(?string $sortBy = null, ?string $search = null, ?string $sortDir = null, int $perPage = 10): array
     {
         $sortBy = $sortBy ?? 'route';
         $sortDir = $sortDir ?? 'ASC';
 
-        $results = RequestEvent::query()
+        $query = RequestEvent::query()
             ->join('event_groupings', 'request_events.identifier', '=', 'event_groupings.identifier')
             ->select(
                 'request_events.identifier as identifier',
@@ -34,13 +34,20 @@ class GetPaginatedRoutesAction
                 DB::raw('MAX(duration) as max_duration'),
                 DB::raw('MIN(duration) as min_duration'),
             )
-            ->whereCurrentEnvironment()
             ->where('event_groupings.type', 'request')
-            ->betweenAnalyticsDates()
+            ->whereCurrentEnvironment()
+            ->betweenAnalyticsDates();
+
+        if ($search) {
+            $query->whereLike('event_groupings.value_2', "%$search%");
+        }
+
+        $results = $query
             ->groupBy('request_events.identifier', 'event_groupings.value_1', 'event_groupings.value_2')
             ->orderBy($sortBy, $sortDir)
             ->paginate($perPage)
             ->withQueryString();
+
 
         return [
             'data' => $results,

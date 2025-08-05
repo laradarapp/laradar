@@ -8,44 +8,34 @@ use App\Services\EventAnalyticsService;
 class CacheAnalyticsAction
 {
     public function __construct(
-        public EventAnalyticsService $analyticsService,
+        public GenericAnalyticsAction $analyticsAction,
     ) {}
 
-    public function handle(int $environmentId): array
+    public function handle(array $filters = []): array
     {
-        $cases = ["hit", "miss", "delete", "write"];
-
         $aggregations = [];
-        foreach ($cases as $case) {
-            $aggregations[] = [
-                'case' => [
-                    'type' => 'SUM',
-                    'alias' => $case . '_count',
-                    'conditions' => [
-                        ['when' => "type = '$case'", 'then' => 1],
-                    ],
-                    'else' => 0
-                ]
-            ];
+        foreach (["hit", "miss", "delete", "write"] as $case) {
+            $aggregations[] = $this->buildCaseStatement('type', $case);
         }
 
-        $filters = ['environment_id' => $environmentId];
-
-        $timeSeries = $this->analyticsService->getTimeSeries(
+        return $this->analyticsAction->handle(
             CacheEvent::class,
             $aggregations,
-            $filters
+            $filters,
         );
+    }
 
-        $summary = $this->analyticsService->getSummaryStats(
-            CacheEvent::class,
-            $aggregations,
-            $filters
-        );
-
+    public function buildCaseStatement(string $field, string $value): array
+    {
         return [
-            "time_series" => $timeSeries,
-            "summary" => $summary,
+            'case' => [
+                'type' => 'SUM',
+                'alias' => $value . '_count',
+                'conditions' => [
+                    ['when' => "$field = '$value'", 'then' => 1],
+                ],
+                'else' => 0
+            ]
         ];
     }
 }

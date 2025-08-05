@@ -22,7 +22,11 @@
                 :header-types="['number', 'duration']"
             />
             <div class="flex flex-row justify-end pr-1">
-                <RequestFilters />
+                <DataFilters
+                    :options="['all', '2xx', '4xx', '5xx', '>avg']"
+                    default-value="all"
+                    :only="['requests']"
+                />
             </div>
             <Card inner-class="p-0 text-xs" :header="requests.data.total + ' requests'">
                 <GenericTable
@@ -55,11 +59,11 @@ import ReportingPeriod from "@/Components/Analytics/ReportingPeriod.vue";
 import Card from "@/Components/Card.vue";
 import TimezoneSelector from "@/Components/Analytics/TimezoneSelector.vue";
 import {Eye} from "lucide-vue-next";
-import RequestFilters from "@/Components/Analytics/Events/RequestFilters.vue";
+import DataFilters from "@/Components/Analytics/Events/DataFilters.vue";
 
 export default {
     name: 'Index',
-    components: {RequestFilters, Link, Eye, TimezoneSelector, Card, ReportingPeriod, Layout, GenericTable, EventsCharts},
+    components: {DataFilters, Link, Eye, TimezoneSelector, Card, ReportingPeriod, Layout, GenericTable, EventsCharts},
     props: {
         requests: Object,
         identifier: String,
@@ -68,7 +72,7 @@ export default {
         return {
             columns: [
                 { key: 'date', label: 'Date', class: "w-50 font-mono text-xs", type: "datetime", sortable: true },
-                { key: 'method', label: 'Method', class: "w-24 font-mono text-xs", sortable: true },
+                { key: 'method', label: 'Method', class: "w-24 font-mono", sortable: true },
                 { key: 'url', label: 'Details', class: "truncate", sortable: true, type: 'route' },
                 { key: 'status_code', label: 'Status', class: "w-24 text-right", sortable: true },
                 { key: 'duration', label: 'Duration', class: "w-32 text-right", type: "microseconds", sortable: true },

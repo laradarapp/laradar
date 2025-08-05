@@ -39,7 +39,7 @@ final class OutgoingRequestEventController extends Controller
         string $identifier,
         OutgoingRequestAnalyticsAction    $action,
     ) {
-        return $action->handle($environmentId, $identifier);
+        return $action->handle($identifier);
     }
 
     #[Get('/analytics', name: 'environment.outgoing-requests.analytics')]
@@ -47,7 +47,7 @@ final class OutgoingRequestEventController extends Controller
         int                      $environmentId,
         OutgoingRequestAnalyticsAction    $action,
     ) {
-        return $action->handle($environmentId);
+        return $action->handle();
     }
 
     #[Get('/{identifier}', name: 'environment.outgoing-requests')]

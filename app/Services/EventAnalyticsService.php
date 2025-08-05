@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Actions\Activities\GetReportingPeriodAction;
+use App\Models\Environment;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -11,9 +12,15 @@ use Illuminate\Support\Facades\DB;
 
 class EventAnalyticsService
 {
+    private Environment $environment;
+
     public function __construct(
         public GetReportingPeriodAction $getReportingPeriodAction,
-    ) {}
+    ) {
+        /** @var Environment $environment */
+        $environment = app('current.environment');
+        $this->environment = $environment;
+    }
 
     /**
      * Get time series data for any model
@@ -33,6 +40,7 @@ class EventAnalyticsService
     {
         [$startDate, $endDate] = $this->getReportingPeriodAction->handle();
         $diffInHours = $startDate->diffInHours($endDate);
+        $filters["environment_id"] = $this->environment->id;
 
         $interval = $this->determineInterval($diffInHours);
 
@@ -50,6 +58,64 @@ class EventAnalyticsService
     }
 
     /**
+     * Get summary statistics for a date range
+     *
+     * @param string|Model $model
+     * @param array $aggregations
+     * @param array $filters
+     * @param string $timestampColumn
+     * @return array
+     */
+    public function getSummaryStats(
+        string|Model $model,
+        array $aggregations = [],
+        array $filters = [],
+        string $timestampColumn = 'timestamp'
+    ): array {
+        $query = is_string($model) ? $model::query() : $model->newQuery();
+
+        [$startDate, $endDate] = $this->getReportingPeriodAction->handle();
+        $query->whereBetween($timestampColumn, [
+            $startDate->timestamp,
+            $endDate->timestamp
+        ]);
+
+        $filters["environment_id"] = $this->environment->id;
+        $this->applyFilters($query, $filters);
+
+        $selectStatements = ['COUNT(*) as total_count'];
+
+        foreach ($aggregations as $key => $config) {
+            if (is_string($config)) {
+                $selectStatements[] = $config;
+            } elseif (is_array($config)) {
+                if (isset($config['raw'])) {
+                    $selectStatements[] = $config['raw'];
+                } elseif (isset($config['column']) && isset($config['functions'])) {
+                    foreach ($config['functions'] as $function) {
+                        $alias = strtolower($function) . '_' . $config['column'];
+                        $selectStatements[] = "$function({$config['column']}) as $alias";
+                    }
+                } elseif (isset($config['case'])) {
+                    $selectStatements[] = $this->buildCaseStatement($config['case']);
+                } else {
+                    // Legacy format
+                    $column = $key;
+                    foreach ($config as $function) {
+                        $alias = strtolower($function) . '_' . $column;
+                        $selectStatements[] = "$function($column) as $alias";
+                    }
+                }
+            }
+        }
+
+        return $query
+            ->selectRaw(implode(', ', $selectStatements))
+            ->first()
+            ->toArray();
+    }
+
+    /**
      * Determine the appropriate time interval based on the date range
      *
      * @param float $diffInHours
@@ -61,10 +127,12 @@ class EventAnalyticsService
             return ['interval' => 'minute', 'minutes' => 1];
         } elseif ($diffInHours <= 48) {
             return ['interval' => 'hour', 'minutes' => 60];
-        } elseif ($diffInHours <= 168) { // 7 days
-            return ['interval' => '4hours', 'minutes' => 240];
-        } else {
+        } elseif ($diffInHours <= 168) {
+            return ['interval' => '3hours', 'minutes' => 180];
+        } else if ($diffInHours <= 336) {
             return ['interval' => '6hours', 'minutes' => 360];
+        } else {
+            return ['interval' => 'day', 'minutes' => 1440];
         }
     }
 
@@ -270,71 +338,5 @@ class EventAnalyticsService
         }
 
         return $result;
-    }
-
-    /**
-     * Get summary statistics for a date range
-     *
-     * @param string|Model $model
-     * @param Carbon $startDate
-     * @param Carbon $endDate
-     * @param array $aggregations
-     * @param array $filters
-     * @param string $timestampColumn
-     * @return array
-     */
-    public function getSummaryStats(
-        string|Model $model,
-        array $aggregations = [],
-        array $filters = [],
-        string $timestampColumn = 'timestamp'
-    ): array {
-        $query = is_string($model) ? $model::query() : $model->newQuery();
-
-        [$startDate, $endDate] = $this->getReportingPeriodAction->handle();
-        $query->whereBetween($timestampColumn, [
-            $startDate->timestamp,
-            $endDate->timestamp
-        ]);
-
-        $this->applyFilters($query, $filters);
-
-        $selectStatements = ['COUNT(*) as total_count'];
-
-        foreach ($aggregations as $key => $config) {
-            if (is_string($config)) {
-                $selectStatements[] = $config;
-            } elseif (is_array($config)) {
-                if (isset($config['raw'])) {
-                    $selectStatements[] = $config['raw'];
-                } elseif (isset($config['column']) && isset($config['functions'])) {
-                    foreach ($config['functions'] as $function) {
-                        $alias = strtolower($function) . '_' . $config['column'];
-                        $selectStatements[] = "$function({$config['column']}) as $alias";
-                    }
-                    // Add standard deviation if we have AVG
-                    if (in_array('AVG', $config['functions'])) {
-                        $selectStatements[] = "STDDEV({$config['column']}) as stddev_{$config['column']}";
-                    }
-                } elseif (isset($config['case'])) {
-                    $selectStatements[] = $this->buildCaseStatement($config['case']);
-                } else {
-                    // Legacy format
-                    $column = $key;
-                    foreach ($config as $function) {
-                        $alias = strtolower($function) . '_' . $column;
-                        $selectStatements[] = "$function($column) as $alias";
-                    }
-                    if (in_array('AVG', $config)) {
-                        $selectStatements[] = "STDDEV($column) as stddev_$column";
-                    }
-                }
-            }
-        }
-
-        return $query
-            ->selectRaw(implode(', ', $selectStatements))
-            ->first()
-            ->toArray();
     }
 }

@@ -27,6 +27,7 @@ final class QueryEventController extends Controller
         $queries = $dataAction->handle(
             sortBy: $request->get('sortBy') ?? null,
             sortDir: $request->get('sortDir') ?? null,
+            search: $request->get('search') ?? null,
         );
 
         return Inertia::render('Environment/QueryEvent/Index', [
@@ -40,7 +41,7 @@ final class QueryEventController extends Controller
         string                  $identifier,
         QueryAnalyticsAction    $service,
     ) {
-        return $service->handle($environmentId, $identifier);
+        return $service->handle($identifier);
     }
 
     #[Get('/analytics', name: 'environment.queries.full-analytics')]
@@ -48,7 +49,7 @@ final class QueryEventController extends Controller
         int                      $environmentId,
         QueryAnalyticsAction    $service,
     ) {
-        return $service->handle($environmentId);
+        return $service->handle();
     }
 
 

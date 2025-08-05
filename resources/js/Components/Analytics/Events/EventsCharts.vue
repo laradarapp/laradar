@@ -5,7 +5,7 @@
                 <div class="flex flex-row justify-between">
                     <div class="pt-3 px-4 flex flex-col gap-1">
                         <span class="font-mono tracking-tight leading-tight text-gray-500 font-light uppercase text-xs">{{ this.headerTitles[0] }}</span>
-                        <span class="font-mono">{{ loading ? "0" : getHeaderValue(headerValues[0], headerTypes[0]) }}</span>
+                        <span class="font-mono">{{ loading || error != null ? "0" : getHeaderValue(headerValues[0], headerTypes[0]) }}</span>
                     </div>
                     <div class="flex flex-row gap-1">
                         <div class="pt-3 px-4 flex flex-col gap-1 text-right" v-for="(header, index) in subHeaders[0]">
@@ -13,12 +13,12 @@
                                 <div class="h-2.5 w-1 rounded-md" :style="`background-color: ${colors[0][index]}`"></div>
                                 <span class="font-mono tracking-tight leading-tighter text-gray-500 font-light uppercase text-xs">{{ subHeaderTitles[0][index] }}</span>
                             </div>
-                            <span class="font-mono">{{ loading ? "0" : getHeaderValue(header, subHeaderTypes[0][index]) }}</span>
+                            <span class="font-mono">{{ loading || error != null ? "0" : getHeaderValue(header, subHeaderTypes[0][index]) }}</span>
                         </div>
                     </div>
                 </div>
                 <div class="w-full h-full min-h-[220px] relative overflow-hidden">
-                    <div v-if="loading" class="absolute inset-0 flex items-center justify-center">
+                    <div v-if="loading && error == null" class="absolute inset-0 flex items-center justify-center">
                         <div class="text-gray-500">Loading chart data...</div>
                     </div>
 
@@ -31,7 +31,7 @@
                             ref="chart"
                             class="w-full h-full"
                             :option="chartOneData"
-                            :loading="loading"
+                            :loading="loading && error == null"
                             autoresize
                         />
                     </div>
@@ -43,7 +43,7 @@
                 <div class="flex flex-row justify-between">
                     <div class="pt-3 px-4 flex flex-col gap-1">
                         <span class="font-mono tracking-tight leading-tight text-gray-500 font-light uppercase text-xs">{{ this.headerTitles[1] }}</span>
-                        <span class="font-mono">{{ loading ? "0" : getHeaderValue(headerValues[1], headerTypes[1]) }}</span>
+                        <span class="font-mono">{{ loading || error != null ? "0" : getHeaderValue(headerValues[1], headerTypes[1]) }}</span>
                     </div>
                     <div class="flex flex-row gap-1">
                         <div class="pt-3 px-4 flex flex-col gap-1 text-right" v-for="(header, index) in subHeaders[1]">
@@ -51,12 +51,12 @@
                                 <div class="h-2.5 w-1 rounded-md" :style="`background-color: ${colors[1][index]}`"></div>
                                 <span class="font-mono tracking-tight leading-tighter text-gray-500 font-light uppercase text-xs">{{ subHeaderTitles[1][index] }}</span>
                             </div>
-                            <span class="font-mono">{{ loading ? "0" : getHeaderValue(header, subHeaderTypes[1][index]) }}</span>
+                            <span class="font-mono">{{ loading  || error != null ? "0" : getHeaderValue(header, subHeaderTypes[1][index]) }}</span>
                         </div>
                     </div>
                 </div>
                 <div class="w-full h-full min-h-[220px] relative overflow-hidden">
-                    <div v-if="loading" class="absolute inset-0 flex items-center justify-center">
+                    <div v-if="loading && error == null" class="absolute inset-0 flex items-center justify-center">
                         <div class="text-gray-500">Loading chart data...</div>
                     </div>
 
@@ -69,7 +69,7 @@
                             ref="chart"
                             class="w-full h-full"
                             :option="chartTwoData"
-                            :loading="loading"
+                            :loading="loading && error == null"
                             autoresize
                         />
                     </div>
@@ -151,12 +151,11 @@ export default {
                 this.chartData = response.data.time_series;
                 this.summaryData = response.data.summary;
                 this.dates = this.chartData.map(item => item.datetime);
-                this.loading = false
                 this.setChartData();
+
             }
             catch (err) {
-                this.error = err.response?.data?.message || 'Failed to load chart data'
-                console.error('Error fetching chart data:', err)
+                this.error = 'Failed to load chart data';
             }
             finally {
                 this.loading = false
@@ -201,7 +200,7 @@ export default {
             }
         },
         getChartConfig(id) {
-            if (this.loading) return null;
+            //if (this.loading) return null;
             let max = 0;
             let interval = 0;
 

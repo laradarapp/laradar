@@ -21,6 +21,12 @@
                 :header-values="['total_count', ['delete_count', 'write_count']]"
                 :header-types="['number', 'number']"
             />
+            <div class="flex flex-row justify-end pr-1">
+                <DataSearch
+                    placeholder="Search keys"
+                    :only="['caches']"
+                />
+            </div>
             <Card inner-class="p-0 text-xs" :header="caches.data.total + ' keys'">
                 <GenericTable
                     :columns="columns"
@@ -48,10 +54,12 @@ import GenericTable from "@/Components/GenericTable.vue";
 import {Link, usePage} from "@inertiajs/vue3";
 import TimezoneSelector from "@/Components/Analytics/TimezoneSelector.vue";
 import EventsCharts from "@/Components/Analytics/Events/EventsCharts.vue";
+import DataSearch from "@/Components/Analytics/Events/DataSearch.vue";
 
 export default {
     name: "CacheEventIndex",
     components: {
+        DataSearch,
         EventsCharts,
         TimezoneSelector, Link, GenericTable, Card, ReportingPeriod, Layout, Eye},
     props: {
@@ -78,6 +86,11 @@ export default {
             let misses = parseInt(row.misses ?? '0');
             let totalAttempts = hits + misses;
 
+            if (hits === 0)
+            {
+                return "0%";
+            }
+
             if (total === 0) {
                 return "N/A";
             }
@@ -87,7 +100,7 @@ export default {
             }
 
             let percent = (hits / totalAttempts) * 100;
-            return percent.toFixed(2).replace(/\.?0+$/, '') + "%";
+            return percent.toFixed(0) + "%";
         },
     },
     computed: {

@@ -67,11 +67,11 @@
             </tr>
             </tbody>
         </table>
-        <div v-if="pagination && pagination.last_page > 1" class="px-6 py-3 font-sans">
+        <div v-if="pagination && pagination.last_page > 1" class="px-6 py-3 font-sans bg-gray-50">
             <div class="flex items-center justify-between">
                 <div class="hidden sm:flex-1 sm:flex sm:items-center sm:justify-between">
                     <div>
-                        <p class="text-sm text-gray-400">
+                        <p class="text-sm text-gray-500">
                             Showing from
                             <span class="font-medium">{{ pagination.from }}</span>
                             to
@@ -105,7 +105,7 @@
                         >
                             <ChevronLeft class="h-4 w-4" />
                         </button>
-                        <span class="text-gray-800 text-sm font-medium tracking-tight px-1">Page {{ pagination.current_page}}</span>
+                        <span class="text-gray-500 text-sm font-medium tracking-tight px-1 upper">Page {{ pagination.current_page}}</span>
                         <button
                             @click="navigateTo(pagination.next_page_url)"
                             :disabled="pagination.current_page === pagination.last_page"

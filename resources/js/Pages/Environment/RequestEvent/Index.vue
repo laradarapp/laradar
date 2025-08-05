@@ -21,6 +21,12 @@
                 :header-values="['total_count', 'sum_duration']"
                 :header-types="['number', 'duration']"
             />
+            <div class="flex flex-row justify-end pr-1">
+                <DataSearch
+                    placeholder="Search routes"
+                    :only="['requests']"
+                />
+            </div>
             <Card inner-class="p-0 text-xs" :header="requests.data.total + ' routes'">
                 <GenericTable
                     :columns="columns"
@@ -46,10 +52,14 @@ import ReportingPeriod from "@/Components/Analytics/ReportingPeriod.vue";
 import Card from "@/Components/Card.vue";
 import TimezoneSelector from "@/Components/Analytics/TimezoneSelector.vue";
 import {Eye} from "lucide-vue-next";
+import DataFilters from "@/Components/Analytics/Events/DataFilters.vue";
+import DataSearch from "@/Components/Analytics/Events/DataSearch.vue";
 
 export default {
     name: 'Index',
-    components: {Link, Eye, TimezoneSelector, Card, ReportingPeriod, Layout, GenericTable, EventsCharts},
+    components: {
+        DataSearch,
+        DataFilters, Link, Eye, TimezoneSelector, Card, ReportingPeriod, Layout, GenericTable, EventsCharts},
     props: {
         requests: Object,
     },

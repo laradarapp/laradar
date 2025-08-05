@@ -2,14 +2,9 @@
 
 namespace App\Actions\Activities\RequestEvents;
 
-use App\Actions\Activities\GetReportingPeriodAction;
-use App\Actions\Analytics\Generic\GetAverageAction;
-use App\Models\CacheEvent;
-use App\Models\Environment;
-use App\Models\OutgoingRequestEvent;
 use App\Models\RequestEvent;
+use App\Services\EventAnalyticsService;
 use Carbon\Carbon;
-use DB;
 
 class GetPaginatedRequestsAction
 {
@@ -57,8 +52,9 @@ class GetPaginatedRequestsAction
 
     private function getAvgDuration(string $identifier): int
     {
-        /** @var GetAverageAction $action */
-        $action = app(GetAverageAction::class);
-        return $action->handle(RequestEvent::class, "duration", $identifier) ?? 0;
+        /** @var EventAnalyticsService $service */
+        $service = app(EventAnalyticsService::class);
+        $data = $service->getSummaryStats(RequestEvent::class, ["duration" => ['AVG']]);
+        return $data['avg_duration'] ?? 0;
     }
 }

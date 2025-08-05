@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Actions\Activities\QueryEvents;
 
 use App\Actions\Activities\GetReportingPeriodAction;
-use App\Models\Environment;
 use App\Models\QueryEvent;
 use DB;
 
@@ -15,28 +14,12 @@ final class GetPaginatedQueryDataAction
         public GetReportingPeriodAction $datesAction,
     ) {}
 
-    public function handle(?string $sortBy = null, ?string $sortDir = null, int $perPage = 10): array
+    public function handle(?string $sortBy = null, ?string $sortDir = null, ?string $search = null, int $perPage = 10): array
     {
-        /** @var Environment $environment */
-        $environment = app('current.environment');
-        [$startDate, $endDate] = $this->datesAction->handle();
-
-        $validOrderByColumns = [
-            'sql' => 'event_groupings.value_1',
-            'connection' => 'event_groupings.value_2',
-            'count' => 'count',
-            'total_duration' => 'total_duration',
-            'avg_duration' => 'avg_duration',
-            'min_duration' => 'min_duration',
-            'max_duration' => 'max_duration',
-        ];
-
         $sortBy = $sortBy ?? 'sql';
         $sortDir = $sortDir ?? 'ASC';
-        $orderColumn = $validOrderByColumns[$sortBy] ?? $validOrderByColumns['sql'];
-        $sortDirection = $sortDir === 'ASC' ? 'ASC' : 'DESC';
 
-        $paginator = QueryEvent::query()
+        $query = QueryEvent::query()
             ->join('event_groupings', 'query_events.identifier', '=', 'event_groupings.identifier')
             ->select(
                 'query_events.identifier as identifier',
@@ -48,19 +31,25 @@ final class GetPaginatedQueryDataAction
                 DB::raw('MIN(query_events.duration) as min_duration'),
                 DB::raw('MAX(query_events.duration) as max_duration'),
             )
-            ->where('query_events.environment_id', $environment->id)
-            ->where('event_groupings.type', 'query')
-            ->whereBetween('query_events.timestamp', [$startDate->format('U.u'), $endDate->format('U.u')])
+            ->whereCurrentEnvironment()
+            ->betweenAnalyticsDates()
+            ->where('event_groupings.type', 'query');
+
+        if ($search) {
+            $query->whereLike('event_groupings.value_1', "%$search%");
+        }
+
+        $results = $query
             ->groupBy('query_events.identifier', 'event_groupings.value_1', 'event_groupings.value_2')
-            ->orderBy($orderColumn, $sortDirection)
+            ->orderBy($sortBy, $sortDir)
             ->paginate($perPage)
             ->withQueryString();
 
         return [
-            'data' => $paginator,
+            'data' => $results,
             'sort' => [
                 'column' => $sortBy,
-                'direction' => $sortDirection,
+                'direction' => $sortDir,
             ],
         ];
     }

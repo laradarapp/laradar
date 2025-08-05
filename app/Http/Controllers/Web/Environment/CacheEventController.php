@@ -24,6 +24,7 @@ final class CacheEventController extends Controller
         $caches = $dataAction->handle(
             sortBy: $request->get('sortBy') ?? null,
             sortDir: $request->get('sortDir') ?? null,
+            search: $request->get('search') ?? null,
         );
 
         return Inertia::render('Environment/CacheEvent/Index', [
@@ -33,9 +34,8 @@ final class CacheEventController extends Controller
 
     #[Get('/analytics', name: 'environment.cache.analytics')]
     public function getFullAnalytics(
-        int                      $environmentId,
         CacheAnalyticsAction    $action,
     ) {
-        return $action->handle($environmentId);
+        return $action->handle();
     }
 }

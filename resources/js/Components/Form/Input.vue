@@ -66,7 +66,7 @@
                     <component :is="copied ? ClipboardCheck : Clipboard" class="w-5 h-5" />
                 </button>
             </div>
-            <div v-else-if="$slots['icon-right']" class="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
+            <div v-else-if="$slots['icon-right']" class="absolute inset-y-0 right-0 pr-3 flex items-center">
                 <slot name="icon-right" />
             </div>
         </div>

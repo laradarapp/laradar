@@ -9,60 +9,39 @@ use App\Services\EventAnalyticsService;
 class RequestAnalyticsAction
 {
     public function __construct(
-        public EventAnalyticsService $analyticsService,
+        public GenericAnalyticsAction $analyticsAction,
     ) {}
 
-    public function handle(int $environmentId, string $identifier = null): array
+    public function handle(string $identifier = null, array $filters = []): array
     {
-        $filters = ['environment_id' => $environmentId];
-        $aggregations = ['duration' => ['AVG', 'MAX', 'SUM']];
-        if ($identifier) {
-            $filters['identifier'] = $identifier;
-        }
-
         $statusCodes = [
-            "2xx" => [
-                "min" => "100",
-                "max" => "399"
-            ],
-            "4xx" => [
-                "min" => "400",
-                "max" => "499"
-            ],
-            "5xx" => [
-                "min" => "500",
-                "max" => "999"
-            ]
+            "2xx" => "status_code >= 100 AND status_code <= 399",
+            "4xx" => "status_code >= 400 AND status_code <= 499",
+            "5xx" => "status_code >= 500 AND status_code <= 999"
         ];
 
-        foreach ($statusCodes as $status => $config) {
+        $aggregations = ['duration' => ['AVG', 'MAX', 'SUM']];
+        foreach ($statusCodes as $status => $when) {
             $aggregations[] = [
                 'case' => [
                     'type' => 'SUM',
                     'alias' => $status . '_count',
                     'conditions' => [
-                        ['when' => "status_code >= {$config['min']} AND status_code <= {$config['max']}", 'then' => 1],
+                        ['when' => $when, 'then' => 1],
                     ],
                     'else' => 0
                 ]
             ];
         }
 
-        $timeSeries = $this->analyticsService->getTimeSeries(
+        if ($identifier) {
+            $filters['identifier'] = $identifier;
+        }
+
+        return $this->analyticsAction->handle(
             RequestEvent::class,
             $aggregations,
             $filters
         );
-
-        $summary = $this->analyticsService->getSummaryStats(
-            RequestEvent::class,
-            $aggregations,
-            $filters
-        );
-
-        return [
-            "time_series" => $timeSeries,
-            "summary" => $summary,
-        ];
     }
 }

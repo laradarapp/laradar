@@ -15,28 +15,12 @@ final class GetPaginatedCacheDataAction
         public GetReportingPeriodAction $datesAction,
     ) {}
 
-    public function handle(?string $sortBy = null, ?string $sortDir = null, int $perPage = 10): array
+    public function handle(?string $sortBy = null, ?string $sortDir = null, ?string $search = null, int $perPage = 10): array
     {
-        /** @var Environment $environment */
-        $environment = app('current.environment');
-        [$startDate, $endDate] = $this->datesAction->handle();
-
-        $validOrderByColumns = [
-            'key' => 'event_groupings.value_1',
-            'total_count' => 'total_count',
-            'hits' => 'hits',
-            'misses' => 'misses',
-            'writes' => 'writes',
-            'deletes' => 'deletes',
-            'failures' => 'failures',
-        ];
-
-        $sortBy = $sortBy ?? array_key_first($validOrderByColumns);
+        $sortBy = $sortBy ?? 'key';
         $sortDir = $sortDir ?? 'ASC';
-        $orderColumn = $validOrderByColumns[$sortBy] ?? $validOrderByColumns['key'];
-        $sortDirection = $sortDir === 'ASC' ? 'ASC' : 'DESC';
 
-        $results = CacheEvent::query()
+        $query = CacheEvent::query()
             ->join('event_groupings', 'cache_events.identifier', '=', 'event_groupings.identifier')
             ->select(
                 'cache_events.identifier as identifier',
@@ -48,11 +32,17 @@ final class GetPaginatedCacheDataAction
                 DB::raw('SUM(CASE WHEN cache_events.type = "delete" THEN 1 ELSE 0 END) as deletes'),
                 DB::raw('SUM(CASE WHEN cache_events.type = "failure" THEN 1 ELSE 0 END) as failures'),
             )
-            ->where('cache_events.environment_id', $environment->id)
-            ->where('event_groupings.type', 'cache')
-            ->whereBetween('cache_events.timestamp', [$startDate->format('U.u'), $endDate->format('U.u')])
+            ->whereCurrentEnvironment()
+            ->betweenAnalyticsDates()
+            ->where('event_groupings.type', 'cache');
+
+        if ($search) {
+            $query->whereLike('event_groupings.value_1', "%$search%");
+        }
+
+        $results = $query
             ->groupBy('cache_events.identifier', 'event_groupings.value_1')
-            ->orderBy($orderColumn, $sortDirection)
+            ->orderBy($sortBy, $sortDir)
             ->paginate($perPage)
             ->withQueryString();
 
@@ -60,7 +50,7 @@ final class GetPaginatedCacheDataAction
             'data' => $results,
             'sort' => [
                 'column' => $sortBy,
-                'direction' => $sortDirection,
+                'direction' => $sortDir,
             ],
         ];
     }

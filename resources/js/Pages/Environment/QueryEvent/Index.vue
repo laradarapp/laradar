@@ -21,6 +21,12 @@
                 :header-values="['total_count', 'sum_duration']"
                 :header-types="['number', 'duration']"
             />
+            <div class="flex flex-row justify-end pr-1">
+                <DataSearch
+                    placeholder="Search queries"
+                    :only="['queries']"
+                />
+            </div>
             <Card inner-class="p-0 text-xs" :header="queries.data.total + ' queries'">
                 <GenericTable
                     :columns="columns"
@@ -48,10 +54,12 @@ import {Link, usePage} from "@inertiajs/vue3";
 import {Eye} from "lucide-vue-next"
 import TimezoneSelector from "@/Components/Analytics/TimezoneSelector.vue";
 import EventsCharts from "@/Components/Analytics/Events/EventsCharts.vue";
+import DataSearch from "@/Components/Analytics/Events/DataSearch.vue";
 
 export default {
     name: "Index",
     components: {
+        DataSearch,
         EventsCharts,
         TimezoneSelector, Link, GenericTable, Card, Layout, ReportingPeriod, Eye},
     props: {
