@@ -13,7 +13,10 @@
             </div>
 
         </header>
-        <div v-if="columns" class="flex flex-row gap-1">
+        <div v-if="loading" class="bg-white border border-gray-300 rounded-xl overflow-hidden" :class="loadingClass">
+            <slot name="loading" />
+        </div>
+        <div v-else-if="columns" class="flex flex-row gap-1">
             <div
                 v-for="i in columns"
                 :key="i"
@@ -72,6 +75,14 @@ export default {
         columns: {
             type: Number,
             default: null,
+        },
+        loading: {
+            type: Boolean,
+            default: false
+        },
+        loadingClass: {
+            type: String,
+            default: 'p-3'
         }
     },
     methods: {
