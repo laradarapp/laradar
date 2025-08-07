@@ -15,6 +15,15 @@ final class GetPaginatedCommandDataAction
         public GetReportingPeriodAction $datesAction,
     ) {}
 
+    private array $columns = [
+        ['key' => 'name', 'label' => 'Command', 'class' => 'truncate', 'sortable' => true],
+        ['key' => 'success_count', 'label' => 'Success', 'class' => 'text-right w-26', 'type' => 'number', 'sortable' => true],
+        ['key' => 'failed_count', 'label' => 'Failed', 'class' => 'text-right w-26', 'type' => 'number', 'sortable' => true],
+        ['key' => 'total_count', 'label' => 'Total', 'class' => 'text-right w-26', 'type' => 'number', 'sortable' => true],
+        ['key' => 'avg_duration', 'label' => 'Avg', 'class' => 'text-right w-32 hidden 2xl:table-cell', 'type' => 'microseconds', 'sortable' => true],
+        ['key' => 'max_duration', 'label' => 'Max', 'class' => 'text-right w-32 hidden xl:table-cell', 'type' => 'microseconds', 'sortable' => true],
+    ];
+
     public function handle(?string $sortBy = null, ?string $sortDir = null, ?string $search = null, int $perPage = 10): array
     {
         $sortBy = $sortBy ?? 'name';
@@ -48,6 +57,7 @@ final class GetPaginatedCommandDataAction
 
         return [
             'data' => $results,
+            'columns' => $this->columns,
             'sort' => [
                 'column' => $sortBy,
                 'direction' => $sortDir,

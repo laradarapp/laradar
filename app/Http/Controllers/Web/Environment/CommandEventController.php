@@ -24,17 +24,19 @@ final class CommandEventController extends Controller
 {
     #[Get('/', name: 'environment.commands')]
     public function index(
+        string $environment,
         Request $request,
         GetPaginatedCommandDataAction $dataAction
     ) {
-        $requests = $dataAction->handle(
-            sortBy: $request->get('sortBy') ?? null,
-            sortDir: $request->get('sortDir') ?? null,
-            search: $request->get('search') ?? null,
-        );
-
-        return Inertia::render('Environment/CommandEvent/Index', [
-            'commands' => $requests,
+        return Inertia::render('Environment/Events/Index', [
+            'title' => 'Commands',
+            'analyticsUrl' => route('environment.commands.full-analytics', ['environment' => $environment]),
+            'objectPlural' => 'commands',
+            'tableData' => $dataAction->handle(
+                sortBy: $request->get('sortBy') ?? null,
+                sortDir: $request->get('sortDir') ?? null,
+                search: $request->get('search') ?? null,
+            )
         ]);
     }
 
