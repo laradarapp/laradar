@@ -20,17 +20,19 @@ final class OutgoingRequestEventController extends Controller
 {
     #[Get('/', name: 'environment.outgoing-requests')]
     public function index(
+        string $environment,
         Request $request,
         GetPaginatedOutgoingDataAction $dataAction
     ) {
-        $caches = $dataAction->handle(
-            sortBy: $request->get('sortBy') ?? null,
-            sortDir: $request->get('sortDir') ?? null,
-            search: $request->get('search') ?? null,
-        );
-
-        return Inertia::render('Environment/OutgoingRequestEvent/Index', [
-            'outgoing_requests' => $caches,
+        return Inertia::render('Environment/Events/Index', [
+            'title' => 'Outgoing Requests',
+            'analyticsUrl' => route('environment.outgoing-requests.analytics', ['environment' => $environment]),
+            'objectPlural' => 'requests',
+            'tableData' => $dataAction->handle(
+                sortBy: $request->get('sortBy') ?? null,
+                sortDir: $request->get('sortDir') ?? null,
+                search: $request->get('search') ?? null,
+            )
         ]);
     }
 

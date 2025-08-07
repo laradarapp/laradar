@@ -20,18 +20,19 @@ final class QueryEventController extends Controller
 {
     #[Get('/', name: 'environment.queries')]
     public function index(
+        string $environment,
         Request $request,
         GetPaginatedQueryDataAction $dataAction
     ) {
-
-        $queries = $dataAction->handle(
-            sortBy: $request->get('sortBy') ?? null,
-            sortDir: $request->get('sortDir') ?? null,
-            search: $request->get('search') ?? null,
-        );
-
-        return Inertia::render('Environment/QueryEvent/Index', [
-            'queries' => $queries,
+        return Inertia::render('Environment/Events/Index', [
+            'title' => 'Queries',
+            'analyticsUrl' => route('environment.queries.full-analytics', ['environment' => $environment]),
+            'objectPlural' => 'queries',
+            'tableData' => $dataAction->handle(
+                sortBy: $request->get('sortBy') ?? null,
+                sortDir: $request->get('sortDir') ?? null,
+                search: $request->get('search') ?? null,
+            ),
         ]);
     }
 

@@ -14,6 +14,14 @@ final class GetPaginatedQueryDataAction
         public GetReportingPeriodAction $datesAction,
     ) {}
 
+    private array $columns = [
+        ['key' => 'sql', 'label' => 'SQL', 'class' => 'text-xs truncate', 'expand' => true, 'sortable' => true],
+        ['key' => 'connection', 'label' => 'Connection', 'class' => 'w-34 whitespace-nowrap text-right hidden lg:table-cell', 'sortable' => true],
+        ['key' => 'count', 'label' => 'Calls', 'class' => 'w-24 whitespace-nowrap text-right', 'type' => 'number', 'sortable' => true],
+        ['key' => 'total_duration', 'label' => 'Total', 'class' => 'w-28 whitespace-nowrap text-right hidden xl:table-cell', 'type' => 'microseconds', 'sortable' => true],
+        ['key' => 'avg_duration', 'label' => 'Avg', 'class' => 'w-28 whitespace-nowrap text-right', 'type' => 'microseconds', 'sortable' => true],
+    ];
+
     public function handle(?string $sortBy = null, ?string $sortDir = null, ?string $search = null, int $perPage = 10): array
     {
         $sortBy = $sortBy ?? 'sql';
@@ -47,6 +55,7 @@ final class GetPaginatedQueryDataAction
 
         return [
             'data' => $results,
+            'columns' => $this->columns,
             'sort' => [
                 'column' => $sortBy,
                 'direction' => $sortDir,

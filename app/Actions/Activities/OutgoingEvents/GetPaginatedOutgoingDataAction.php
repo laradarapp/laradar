@@ -14,6 +14,17 @@ class GetPaginatedOutgoingDataAction
         public GetReportingPeriodAction $datesAction,
     ) {}
 
+    private array $columns = [
+        ['key' => 'key', 'label' => 'Host', 'class' => 'w-[25%] xl:w-[30%] 2xl:w-[35%] truncate', 'sortable' => true],
+        ['key' => 'twos', 'label' => '1/2/3XX', 'class' => 'text-right w-24', 'type' => 'number', 'sortable' => true],
+        ['key' => 'fours', 'label' => '4XX', 'class' => 'text-right w-22', 'type' => 'number', 'sortable' => true],
+        ['key' => 'fives', 'label' => '5XX', 'class' => 'text-right w-22', 'type' => 'number', 'sortable' => true],
+        ['key' => 'total_count', 'label' => 'Total', 'class' => 'text-right w-22', 'type' => 'number', 'sortable' => true],
+        ['key' => 'avg_duration', 'label' => 'Avg', 'class' => 'text-right w-28', 'type' => 'microseconds', 'sortable' => true],
+        ['key' => 'max_duration', 'label' => 'Max', 'class' => 'text-right w-28', 'type' => 'microseconds', 'sortable' => true],
+        ['key' => 'actions', 'label' => '', 'class' => 'whitespace-nowrap w-24'],
+    ];
+
     public function handle(?string $sortBy = null, ?string $sortDir = null, ?string $search = null, int $perPage = 10): array
     {
         /** @var Environment $environment */
@@ -66,6 +77,7 @@ class GetPaginatedOutgoingDataAction
 
         return [
             'data' => $results,
+            'columns' => $this->columns,
             'sort' => [
                 'column' => $sortBy,
                 'direction' => $sortDirection,

@@ -21,17 +21,19 @@ final class RequestEventController extends Controller
 {
     #[Get('/', name: 'environment.requests')]
     public function index(
+        string $environment,
         Request $request,
         GetPaginatedRoutesAction $dataAction
     ) {
-        $requests = $dataAction->handle(
-            sortBy: $request->get('sortBy') ?? null,
-            search: $request->get('search') ?? null,
-            sortDir: $request->get('sortDir') ?? null,
-        );
-
-        return Inertia::render('Environment/RequestEvent/Index', [
-            'requests' => $requests,
+        return Inertia::render('Environment/Events/Index', [
+            'title' => 'Requests',
+            'analyticsUrl' => route('environment.requests.full-analytics', ['environment' => $environment]),
+            'objectPlural' => 'routes',
+            'tableData' => $dataAction->handle(
+                sortBy: $request->get('sortBy') ?? null,
+                search: $request->get('search') ?? null,
+                sortDir: $request->get('sortDir') ?? null,
+            ),
         ]);
     }
 

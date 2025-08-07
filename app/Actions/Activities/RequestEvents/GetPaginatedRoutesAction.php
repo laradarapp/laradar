@@ -15,6 +15,17 @@ class GetPaginatedRoutesAction
         public GetReportingPeriodAction $datesAction,
     ) {}
 
+    private array $columns = [
+        ['key' => 'method', 'label' => 'Methods', 'class' => 'w-24 font-mono text-xs', 'sortable' => true],
+        ['key' => 'route', 'label' => 'Route', 'class' => 'truncate', 'sortable' => true],
+        ['key' => 'twos', 'label' => '1/2/3XX', 'class' => 'text-right w-24', 'type' => 'number', 'sortable' => true],
+        ['key' => 'fours', 'label' => '4XX', 'class' => 'text-right w-22', 'type' => 'number', 'sortable' => true],
+        ['key' => 'fives', 'label' => '5XX', 'class' => 'text-right w-22', 'type' => 'number', 'sortable' => true],
+        ['key' => 'total_count', 'label' => 'Total', 'class' => 'text-right w-22', 'type' => 'number', 'sortable' => true],
+        ['key' => 'avg_duration', 'label' => 'Avg', 'class' => 'text-right w-28 hidden 2xl:table-cell', 'type' => 'microseconds', 'sortable' => true],
+        ['key' => 'max_duration', 'label' => 'Max', 'class' => 'text-right w-28 hidden xl:table-cell', 'type' => 'microseconds', 'sortable' => true],
+    ];
+
     public function handle(?string $sortBy = null, ?string $search = null, ?string $sortDir = null, int $perPage = 10): array
     {
         $sortBy = $sortBy ?? 'route';
@@ -51,6 +62,7 @@ class GetPaginatedRoutesAction
 
         return [
             'data' => $results,
+            'columns' => $this->columns,
             'sort' => [
                 'column' => $sortBy,
                 'direction' => $sortDir,
