@@ -1,11 +1,11 @@
 <?php
 
-namespace App\Actions\Analytics\Activities;
+namespace App\Actions\Activities\Charts;
 
+use App\Actions\Analytics\Activities\GenericAnalyticsAction;
 use App\Models\CacheEvent;
-use App\Services\EventAnalyticsService;
 
-class CacheAnalyticsAction
+class CacheChartsAction
 {
     public function __construct(
         public GenericAnalyticsAction $analyticsAction,

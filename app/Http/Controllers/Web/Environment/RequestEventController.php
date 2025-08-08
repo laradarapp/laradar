@@ -4,12 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Web\Environment;
 
-use App\Actions\Activities\CacheEvents\GetPaginatedCacheDataAction;
-use App\Actions\Activities\RequestEvents\GetPaginatedRequestsAction;
-use App\Actions\Activities\RequestEvents\GetPaginatedRoutesAction;
-use App\Actions\Analytics\Activities\CacheAnalyticsAction;
-use App\Actions\Analytics\Activities\QueryAnalyticsAction;
-use App\Actions\Analytics\Activities\RequestAnalyticsAction;
+use App\Actions\Activities\Charts\RequestChartsAction;
+use App\Actions\Activities\old\GetPaginatedRequestsAction;
+use App\Actions\Activities\Tables\RoutesTableAction;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -23,7 +20,7 @@ final class RequestEventController extends Controller
     public function index(
         string $environment,
         Request $request,
-        GetPaginatedRoutesAction $dataAction
+        RoutesTableAction $dataAction
     ) {
         return Inertia::render('Environment/Events/Index', [
             'title' => 'Requests',
@@ -39,16 +36,16 @@ final class RequestEventController extends Controller
 
     #[Get('/analytics', name: 'environment.requests.full-analytics')]
     public function getFullAnalytics(
-        RequestAnalyticsAction    $action,
+        RequestChartsAction $action,
     ) {
         return $action->handle();
     }
 
     #[Get('/analytics/{identifier}', name: 'environment.requests.partial-analytics')]
     public function getPartialAnalytics(
-        int                      $environmentId,
-        string $identifier,
-        RequestAnalyticsAction    $action,
+        int                 $environmentId,
+        string              $identifier,
+        RequestChartsAction $action,
     ) {
         return $action->handle($identifier);
     }

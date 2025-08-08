@@ -1,14 +1,13 @@
 <?php
 
-namespace App\Actions\Activities\OutgoingEvents;
+namespace App\Actions\Activities\Tables;
 
 use App\Actions\Activities\GetReportingPeriodAction;
-use App\Models\CacheEvent;
 use App\Models\Environment;
 use App\Models\OutgoingRequestEvent;
 use DB;
 
-class GetPaginatedOutgoingDataAction
+class OutgoingHostsTableAction
 {
     public function __construct(
         public GetReportingPeriodAction $datesAction,

@@ -2,14 +2,13 @@
 
 declare(strict_types=1);
 
-namespace App\Actions\Activities\CommandEvents;
+namespace App\Actions\Activities\Tables;
 
 use App\Actions\Activities\GetReportingPeriodAction;
 use App\Models\CommandEvent;
-use App\Models\QueryEvent;
 use DB;
 
-final class GetPaginatedCommandDataAction
+final class CommandGroupsTableAction
 {
     public function __construct(
         public GetReportingPeriodAction $datesAction,
@@ -19,9 +18,9 @@ final class GetPaginatedCommandDataAction
         ['key' => 'name', 'label' => 'Command', 'class' => 'truncate', 'sortable' => true],
         ['key' => 'success_count', 'label' => 'Success', 'class' => 'text-right w-26', 'type' => 'number', 'sortable' => true],
         ['key' => 'failed_count', 'label' => 'Failed', 'class' => 'text-right w-26', 'type' => 'number', 'sortable' => true],
-        ['key' => 'total_count', 'label' => 'Total', 'class' => 'text-right w-26', 'type' => 'number', 'sortable' => true],
-        ['key' => 'avg_duration', 'label' => 'Avg', 'class' => 'text-right w-32 hidden 2xl:table-cell', 'type' => 'microseconds', 'sortable' => true],
-        ['key' => 'max_duration', 'label' => 'Max', 'class' => 'text-right w-32 hidden xl:table-cell', 'type' => 'microseconds', 'sortable' => true],
+        ['key' => 'count', 'label' => 'Total', 'class' => 'text-right w-26', 'type' => 'number', 'sortable' => true],
+        ['key' => 'avg_duration', 'label' => 'Avg', 'class' => 'text-right w-32 hidden xl:table-cell', 'type' => 'microseconds', 'sortable' => true],
+        ['key' => 'max_duration', 'label' => 'Max', 'class' => 'text-right w-32 hidden 2xl:table-cell', 'type' => 'microseconds', 'sortable' => true],
     ];
 
     public function handle(?string $sortBy = null, ?string $sortDir = null, ?string $search = null, int $perPage = 10): array

@@ -7,7 +7,7 @@ use App\Models\Environment;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 
-trait EventQueryScopes
+trait IsEventModel
 {
     #[Scope]
     public function betweenAnalyticsDates(Builder $query)

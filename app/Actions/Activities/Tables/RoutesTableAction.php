@@ -1,15 +1,12 @@
 <?php
 
-namespace App\Actions\Activities\RequestEvents;
+namespace App\Actions\Activities\Tables;
 
 use App\Actions\Activities\GetReportingPeriodAction;
-use App\Models\CacheEvent;
-use App\Models\Environment;
-use App\Models\OutgoingRequestEvent;
 use App\Models\RequestEvent;
 use DB;
 
-class GetPaginatedRoutesAction
+class RoutesTableAction
 {
     public function __construct(
         public GetReportingPeriodAction $datesAction,
@@ -22,8 +19,8 @@ class GetPaginatedRoutesAction
         ['key' => 'fours', 'label' => '4XX', 'class' => 'text-right w-22', 'type' => 'number', 'sortable' => true],
         ['key' => 'fives', 'label' => '5XX', 'class' => 'text-right w-22', 'type' => 'number', 'sortable' => true],
         ['key' => 'total_count', 'label' => 'Total', 'class' => 'text-right w-22', 'type' => 'number', 'sortable' => true],
-        ['key' => 'avg_duration', 'label' => 'Avg', 'class' => 'text-right w-28 hidden 2xl:table-cell', 'type' => 'microseconds', 'sortable' => true],
-        ['key' => 'max_duration', 'label' => 'Max', 'class' => 'text-right w-28 hidden xl:table-cell', 'type' => 'microseconds', 'sortable' => true],
+        ['key' => 'avg_duration', 'label' => 'Avg', 'class' => 'text-right w-28 hidden xl:table-cell', 'type' => 'microseconds', 'sortable' => true],
+        ['key' => 'max_duration', 'label' => 'Max', 'class' => 'text-right w-28 hidden 2xl:table-cell', 'type' => 'microseconds', 'sortable' => true],
     ];
 
     public function handle(?string $sortBy = null, ?string $search = null, ?string $sortDir = null, int $perPage = 10): array

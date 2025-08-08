@@ -4,15 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Web\Environment;
 
-use App\Actions\Activities\CacheEvents\GetPaginatedCacheDataAction;
-use App\Actions\Activities\CommandEvents\GetPaginatedCommandDataAction;
-use App\Actions\Activities\CommandEvents\GetPaginatedCommandRunsActions;
-use App\Actions\Activities\RequestEvents\GetPaginatedRequestsAction;
-use App\Actions\Activities\RequestEvents\GetPaginatedRoutesAction;
-use App\Actions\Analytics\Activities\CacheAnalyticsAction;
-use App\Actions\Analytics\Activities\CommandAnalyticsAction;
-use App\Actions\Analytics\Activities\QueryAnalyticsAction;
-use App\Actions\Analytics\Activities\RequestAnalyticsAction;
+use App\Actions\Activities\Charts\CommandChartsAction;
+use App\Actions\Activities\Tables\CommandGroupsTableAction;
+use App\Actions\Activities\Tables\CommandRunsTableAction;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -26,7 +20,7 @@ final class CommandEventController extends Controller
     public function index(
         string $environment,
         Request $request,
-        GetPaginatedCommandDataAction $dataAction
+        CommandGroupsTableAction $dataAction
     ) {
         return Inertia::render('Environment/Events/Index', [
             'title' => 'Commands',
@@ -42,16 +36,16 @@ final class CommandEventController extends Controller
 
     #[Get('/analytics', name: 'environment.commands.full-analytics')]
     public function getFullAnalytics(
-        CommandAnalyticsAction    $action,
+        CommandChartsAction $action,
     ) {
         return $action->handle();
     }
 
     #[Get('/analytics/{identifier}', name: 'environment.commands.partial-analytics')]
     public function getPartialAnalytics(
-        int                      $environmentId,
-        string $identifier,
-        CommandAnalyticsAction    $action,
+        int                 $environmentId,
+        string              $identifier,
+        CommandChartsAction $action,
     ) {
         return $action->handle($identifier);
     }
@@ -61,7 +55,7 @@ final class CommandEventController extends Controller
         Request $request,
         int $environment,
         string $identifier,
-        GetPaginatedCommandRunsActions $dataAction
+        CommandRunsTableAction $dataAction
     ) {
         $requests = $dataAction->handle(
             identifier: $identifier,

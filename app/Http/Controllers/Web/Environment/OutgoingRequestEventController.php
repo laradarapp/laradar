@@ -4,11 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Web\Environment;
 
-use App\Actions\Activities\CacheEvents\GetPaginatedCacheDataAction;
-use App\Actions\Activities\OutgoingEvents\GetPaginatedOutgoingDataAction;
-use App\Actions\Analytics\Activities\CacheAnalyticsAction;
-use App\Actions\Analytics\Activities\OutgoingRequestAnalyticsAction;
-use App\Actions\Analytics\Activities\QueryAnalyticsAction;
+use App\Actions\Activities\Charts\OutgoingRequestChartsAction;
+use App\Actions\Activities\Tables\OutgoingHostsTableAction;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -22,7 +19,7 @@ final class OutgoingRequestEventController extends Controller
     public function index(
         string $environment,
         Request $request,
-        GetPaginatedOutgoingDataAction $dataAction
+        OutgoingHostsTableAction $dataAction
     ) {
         return Inertia::render('Environment/Events/Index', [
             'title' => 'Outgoing Requests',
@@ -38,17 +35,17 @@ final class OutgoingRequestEventController extends Controller
 
     #[Get('/analytics/{identifier}', name: 'environment.outgoing-requests.analytics.identifier')]
     public function getSingleAnalytics(
-        int                      $environmentId,
-        string $identifier,
-        OutgoingRequestAnalyticsAction    $action,
+        int                         $environmentId,
+        string                      $identifier,
+        OutgoingRequestChartsAction $action,
     ) {
         return $action->handle($identifier);
     }
 
     #[Get('/analytics', name: 'environment.outgoing-requests.analytics')]
     public function getFullAnalytics(
-        int                      $environmentId,
-        OutgoingRequestAnalyticsAction    $action,
+        int                         $environmentId,
+        OutgoingRequestChartsAction $action,
     ) {
         return $action->handle();
     }

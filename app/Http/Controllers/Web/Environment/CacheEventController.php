@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Web\Environment;
 
-use App\Actions\Activities\CacheEvents\GetPaginatedCacheDataAction;
-use App\Actions\Analytics\Activities\CacheAnalyticsAction;
+use App\Actions\Activities\Charts\CacheChartsAction;
+use App\Actions\Activities\Tables\CacheKeysTableAction;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -19,7 +19,7 @@ final class CacheEventController extends Controller
     public function index(
         string $environment,
         Request $request,
-        GetPaginatedCacheDataAction $dataAction
+        CacheKeysTableAction $dataAction
     ) {
         return Inertia::render('Environment/Events/Index', [
             'title' => 'Cache',
@@ -35,7 +35,7 @@ final class CacheEventController extends Controller
 
     #[Get('/analytics', name: 'environment.cache.analytics')]
     public function getFullAnalytics(
-        CacheAnalyticsAction    $action,
+        CacheChartsAction $action,
     ) {
         return $action->handle();
     }

@@ -2,14 +2,11 @@
 
 declare(strict_types=1);
 
-namespace App\Actions\Activities\QueryEvents;
+namespace App\Actions\Activities\old;
 
-use App\Actions\Activities\GetReportingPeriodAction;
-use App\Models\Environment;
 use App\Models\EventGrouping;
 use App\Models\QueryEvent;
 use App\Services\EventAnalyticsService;
-use DB;
 
 final class GetQueryDataAction
 {

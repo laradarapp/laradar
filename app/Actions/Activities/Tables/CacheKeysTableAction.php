@@ -2,14 +2,13 @@
 
 declare(strict_types=1);
 
-namespace App\Actions\Activities\CacheEvents;
+namespace App\Actions\Activities\Tables;
 
 use App\Actions\Activities\GetReportingPeriodAction;
 use App\Models\CacheEvent;
-use App\Models\Environment;
 use DB;
 
-final class GetPaginatedCacheDataAction
+final class CacheKeysTableAction
 {
     public function __construct(
         public GetReportingPeriodAction $datesAction,

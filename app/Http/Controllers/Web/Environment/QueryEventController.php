@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Web\Environment;
 
-use App\Actions\Activities\GetReportingPeriodAction;
-use App\Actions\Activities\QueryEvents\GetPaginatedQueryDataAction;
-use App\Actions\Activities\QueryEvents\GetQueryDataAction;
-use App\Actions\Analytics\Activities\QueryAnalyticsAction;
+use App\Actions\Activities\Charts\QueryChartsAction;
+use App\Actions\Activities\old\GetQueryDataAction;
+use App\Actions\Activities\Tables\QueryGroupsTableAction;
 use App\Http\Controllers\Controller;
-use App\Services\EventAnalyticsService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Spatie\RouteAttributes\Attributes\Get;
@@ -22,7 +20,7 @@ final class QueryEventController extends Controller
     public function index(
         string $environment,
         Request $request,
-        GetPaginatedQueryDataAction $dataAction
+        QueryGroupsTableAction $dataAction
     ) {
         return Inertia::render('Environment/Events/Index', [
             'title' => 'Queries',
@@ -38,17 +36,17 @@ final class QueryEventController extends Controller
 
     #[Get('/analytics/{identifier}', name: 'environment.queries.ident-analytics')]
     public function getIdentAnalytics(
-        int                     $environmentId,
-        string                  $identifier,
-        QueryAnalyticsAction    $service,
+        int               $environmentId,
+        string            $identifier,
+        QueryChartsAction $service,
     ) {
         return $service->handle($identifier);
     }
 
     #[Get('/analytics', name: 'environment.queries.full-analytics')]
     public function getFullAnalytics(
-        int                      $environmentId,
-        QueryAnalyticsAction    $service,
+        int               $environmentId,
+        QueryChartsAction $service,
     ) {
         return $service->handle();
     }

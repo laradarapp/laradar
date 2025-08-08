@@ -1,46 +1,38 @@
 <?php
 
-declare(strict_types=1);
+namespace App\Actions\Activities\old;
 
-namespace App\Actions\Activities\CommandEvents;
-
-use App\Actions\Activities\GetReportingPeriodAction;
-use App\Models\CommandEvent;
-use App\Models\QueryEvent;
+use App\Models\RequestEvent;
 use App\Services\EventAnalyticsService;
 use Carbon\Carbon;
-use DB;
 
-final class GetPaginatedCommandRunsActions
+class GetPaginatedRequestsAction
 {
-    public function __construct(
-        public GetReportingPeriodAction $datesAction,
-    ) {}
-
-    public function handle(string $identifier, ?string $filter, ?string $sortBy = null, ?string $sortDir = null, int $perPage = 10): array
+    public function handle(string $identifier, ?string $sortBy = null, ?string $sortDir = null, ?string $filter = null, int $perPage = 10): array
     {
         $sortBy = $sortBy ?? 'date';
         $sortDir = $sortDir ?? 'DESC';
 
-        $query = CommandEvent::query()
+        $query = RequestEvent::query()
             ->select([
-                "timestamp as date", "identifier", "command", "exit_code", "duration",
+                "timestamp as date", "identifier", "method", "url", "status_code", "duration",
             ])
             ->whereCurrentEnvironment()
+            ->where('identifier', $identifier)
             ->betweenAnalyticsDates()
-            ->where('identifier', $identifier);
+            ->orderBy($sortBy, $sortDir);
 
         $filter = $filter ? strtolower($filter) : 'all';
         if ($filter && $filter !== "all") {
             match ($filter) {
-                "success" => $query->where('exit_code', 0),
-                "failure" => $query->where('exit_code', '>', 0),
+                "2xx" => $query->whereBetween('status_code', [100, 399]),
+                "4xx" => $query->whereBetween('status_code', [400, 499]),
+                "5xx" => $query->whereBetween('status_code', [500, 599]),
                 ">avg" => $query->where('duration', '>', $this->getAvgDuration($identifier))
             };
         }
 
         $results = $query
-            ->orderBy($sortBy, $sortDir)
             ->paginate($perPage)
             ->withQueryString()
             ->through(function ($requestEvent) {
@@ -63,7 +55,7 @@ final class GetPaginatedCommandRunsActions
         /** @var EventAnalyticsService $service */
         $service = app(EventAnalyticsService::class);
         $data = $service->getSummaryStats(
-            model: CommandEvent::class,
+            model: RequestEvent::class,
             aggregations: ["duration" => ['AVG']],
             filters: ["identifier" => $identifier],
         );

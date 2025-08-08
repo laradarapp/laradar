@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace App\Actions\Activities\QueryEvents;
+namespace App\Actions\Activities\Tables;
 
 use App\Actions\Activities\GetReportingPeriodAction;
 use App\Models\QueryEvent;
 use DB;
 
-final class GetPaginatedQueryDataAction
+final class QueryGroupsTableAction
 {
     public function __construct(
         public GetReportingPeriodAction $datesAction,
