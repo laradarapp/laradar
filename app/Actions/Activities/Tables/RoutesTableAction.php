@@ -8,10 +8,6 @@ use DB;
 
 class RoutesTableAction
 {
-    public function __construct(
-        public GetReportingPeriodAction $datesAction,
-    ) {}
-
     private array $columns = [
         ['key' => 'method', 'label' => 'Methods', 'class' => 'w-24 font-mono text-xs', 'sortable' => true],
         ['key' => 'route', 'label' => 'Route', 'class' => 'truncate', 'sortable' => true],
@@ -44,7 +40,7 @@ class RoutesTableAction
             )
             ->where('event_groupings.type', 'request')
             ->whereCurrentEnvironment()
-            ->betweenAnalyticsDates();
+            ->whereBetweenAnalyticsDates();
 
         if ($search) {
             $query->whereLike('event_groupings.value_2', "%$search%");

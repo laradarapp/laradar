@@ -11,10 +11,6 @@ use Carbon\Carbon;
 
 final class CommandRunsTableAction
 {
-    public function __construct(
-        public GetReportingPeriodAction $datesAction,
-    ) {}
-
     public function handle(string $identifier, ?string $filter, ?string $sortBy = null, ?string $sortDir = null, int $perPage = 10): array
     {
         $sortBy = $sortBy ?? 'date';
@@ -25,7 +21,7 @@ final class CommandRunsTableAction
                 "timestamp as date", "identifier", "command", "exit_code", "duration",
             ])
             ->whereCurrentEnvironment()
-            ->betweenAnalyticsDates()
+            ->whereBetweenAnalyticsDates()
             ->where('identifier', $identifier);
 
         $filter = $filter ? strtolower($filter) : 'all';

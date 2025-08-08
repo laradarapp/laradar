@@ -10,10 +10,6 @@ use DB;
 
 final class QueryGroupsTableAction
 {
-    public function __construct(
-        public GetReportingPeriodAction $datesAction,
-    ) {}
-
     private array $columns = [
         ['key' => 'sql', 'label' => 'SQL', 'class' => 'text-xs truncate', 'expand' => true, 'sortable' => true],
         ['key' => 'connection', 'label' => 'Connection', 'class' => 'w-34 whitespace-nowrap text-right hidden lg:table-cell', 'sortable' => true],
@@ -40,7 +36,7 @@ final class QueryGroupsTableAction
                 DB::raw('MAX(query_events.duration) as max_duration'),
             )
             ->whereCurrentEnvironment()
-            ->betweenAnalyticsDates()
+            ->whereBetweenAnalyticsDates()
             ->where('event_groupings.type', 'query');
 
         if ($search) {

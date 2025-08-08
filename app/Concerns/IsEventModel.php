@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Builder;
 trait IsEventModel
 {
     #[Scope]
-    public function betweenAnalyticsDates(Builder $query)
+    public function whereBetweenAnalyticsDates(Builder $query)
     {
         /** @var GetReportingPeriodAction $action */
         $action = app(GetReportingPeriodAction::class);

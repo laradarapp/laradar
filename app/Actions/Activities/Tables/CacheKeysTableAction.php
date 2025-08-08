@@ -10,19 +10,15 @@ use DB;
 
 final class CacheKeysTableAction
 {
-    public function __construct(
-        public GetReportingPeriodAction $datesAction,
-    ) {}
-
     private array $columns = [
-        ['key' => 'key', 'label' => 'Key', 'class' => 'w-[25%] xl:w-[30%] 2xl:w-[35%] truncate', 'sortable' => true],
-        ['key' => 'percentage', 'label' => 'Hit %', 'class' => 'text-right'],
-        ['key' => 'hits', 'label' => 'Hits', 'class' => 'text-right', 'type' => 'number', 'sortable' => true],
-        ['key' => 'misses', 'label' => 'Misses', 'class' => 'text-right', 'type' => 'number', 'sortable' => true],
-        ['key' => 'writes', 'label' => 'Writes', 'class' => 'text-right', 'type' => 'number', 'sortable' => true],
-        ['key' => 'deletes', 'label' => 'Deletes', 'class' => 'text-right', 'type' => 'number', 'sortable' => true],
-        ['key' => 'failures', 'label' => 'Failures', 'class' => 'text-right', 'type' => 'number', 'sortable' => true],
-        ['key' => 'total_count', 'label' => 'Total', 'class' => 'text-right', 'type' => 'number', 'sortable' => true],
+        ['key' => 'key', 'label' => 'Key', 'class' => 'truncate', 'sortable' => true],
+        ['key' => 'percentage', 'label' => 'Hit %', 'class' => 'text-right w-26'],
+        ['key' => 'hits', 'label' => 'Hits', 'class' => 'text-right w-26', 'type' => 'number', 'sortable' => true],
+        ['key' => 'misses', 'label' => 'Misses', 'class' => 'text-right w-26', 'type' => 'number', 'sortable' => true],
+        ['key' => 'writes', 'label' => 'Writes', 'class' => 'text-right w-26', 'type' => 'number', 'sortable' => true],
+        ['key' => 'deletes', 'label' => 'Deletes', 'class' => 'text-right w-26', 'type' => 'number', 'sortable' => true],
+        ['key' => 'failures', 'label' => 'Failures', 'class' => 'text-right w-26', 'type' => 'number', 'sortable' => true],
+        ['key' => 'total_count', 'label' => 'Total', 'class' => 'text-right w-26', 'type' => 'number', 'sortable' => true],
     ];
 
     public function handle(?string $sortBy = null, ?string $sortDir = null, ?string $search = null, int $perPage = 10): array
@@ -43,7 +39,7 @@ final class CacheKeysTableAction
                 DB::raw('SUM(CASE WHEN cache_events.type = "failure" THEN 1 ELSE 0 END) as failures'),
             )
             ->whereCurrentEnvironment()
-            ->betweenAnalyticsDates()
+            ->whereBetweenAnalyticsDates()
             ->where('event_groupings.type', 'cache');
 
         if ($search) {

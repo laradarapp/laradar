@@ -12,10 +12,6 @@ use DB;
 
 final class NotificationGroupsTableAction
 {
-    public function __construct(
-        public GetReportingPeriodAction $datesAction,
-    ) {}
-
     private array $columns = [
         ['key' => 'name', 'label' => 'Notification', 'class' => 'truncate', 'sortable' => true],
         ['key' => 'count', 'label' => 'Count', 'class' => 'text-right w-26', 'type' => 'number', 'sortable' => true],
@@ -39,7 +35,7 @@ final class NotificationGroupsTableAction
                 DB::raw('CEIL(AVG(notification_events.duration)) as avg_duration'),
             )
             ->whereCurrentEnvironment()
-            ->betweenAnalyticsDates()
+            ->whereBetweenAnalyticsDates()
             ->where('event_groupings.type', 'notification');
 
         if ($search) {

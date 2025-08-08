@@ -10,10 +10,6 @@ use DB;
 
 final class CommandGroupsTableAction
 {
-    public function __construct(
-        public GetReportingPeriodAction $datesAction,
-    ) {}
-
     private array $columns = [
         ['key' => 'name', 'label' => 'Command', 'class' => 'truncate', 'sortable' => true],
         ['key' => 'success_count', 'label' => 'Success', 'class' => 'text-right w-26', 'type' => 'number', 'sortable' => true],
@@ -41,7 +37,7 @@ final class CommandGroupsTableAction
                 DB::raw('CEIL(AVG(command_events.duration)) as avg_duration'),
             )
             ->whereCurrentEnvironment()
-            ->betweenAnalyticsDates()
+            ->whereBetweenAnalyticsDates()
             ->where('event_groupings.type', 'command');
 
         if ($search) {

@@ -19,7 +19,7 @@ class GetPaginatedRequestsAction
             ])
             ->whereCurrentEnvironment()
             ->where('identifier', $identifier)
-            ->betweenAnalyticsDates()
+            ->whereBetweenAnalyticsDates()
             ->orderBy($sortBy, $sortDir);
 
         $filter = $filter ? strtolower($filter) : 'all';

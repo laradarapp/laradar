@@ -11,10 +11,6 @@ use DB;
 
 final class MailGroupsTableAction
 {
-    public function __construct(
-        public GetReportingPeriodAction $datesAction,
-    ) {}
-
     private array $columns = [
         ['key' => 'name', 'label' => 'Mail', 'class' => 'truncate', 'sortable' => true],
         ['key' => 'count', 'label' => 'Count', 'class' => 'text-right w-26', 'type' => 'number', 'sortable' => true],
@@ -38,7 +34,7 @@ final class MailGroupsTableAction
                 DB::raw('CEIL(AVG(mail_events.duration)) as avg_duration'),
             )
             ->whereCurrentEnvironment()
-            ->betweenAnalyticsDates()
+            ->whereBetweenAnalyticsDates()
             ->where('event_groupings.type', 'mail');
 
         if ($search) {
