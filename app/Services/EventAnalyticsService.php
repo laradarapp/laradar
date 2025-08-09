@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services;
 
 use App\Actions\Activities\GetReportingPeriodAction;
@@ -10,9 +12,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
-class EventAnalyticsService
+final class EventAnalyticsService
 {
-    private Environment $environment;
+    private readonly Environment $environment;
 
     public function __construct(
         public GetReportingPeriodAction $getReportingPeriodAction,
@@ -25,22 +27,20 @@ class EventAnalyticsService
     /**
      * Get time series data for any model
      *
-     * @param string|Model $model Model class name or instance
-     * @param array $aggregations Array of aggregations - can be simple or complex
-     * @param array $filters Optional where clauses
-     * @param string $timestampColumn Name of the timestamp column (default: 'timestamp')
-     * @return Collection
+     * @param  string|Model  $model  Model class name or instance
+     * @param  array  $aggregations  Array of aggregations - can be simple or complex
+     * @param  array  $filters  Optional where clauses
+     * @param  string  $timestampColumn  Name of the timestamp column (default: 'timestamp')
      */
     public function getTimeSeries(
         string|Model $model,
         array $aggregations = [],
         array $filters = [],
         string $timestampColumn = 'timestamp'
-    ): Collection
-    {
+    ): Collection {
         [$startDate, $endDate] = $this->getReportingPeriodAction->handle();
         $diffInHours = $startDate->diffInHours($endDate);
-        $filters["environment_id"] = $this->environment->id;
+        $filters['environment_id'] = $this->environment->id;
 
         $interval = $this->determineInterval($diffInHours);
 
@@ -59,12 +59,6 @@ class EventAnalyticsService
 
     /**
      * Get summary statistics for a date range
-     *
-     * @param string|Model $model
-     * @param array $aggregations
-     * @param array $filters
-     * @param string $timestampColumn
-     * @return array
      */
     public function getSummaryStats(
         string|Model $model,
@@ -77,10 +71,10 @@ class EventAnalyticsService
         [$startDate, $endDate] = $this->getReportingPeriodAction->handle();
         $query->whereBetween($timestampColumn, [
             $startDate->timestamp,
-            $endDate->timestamp
+            $endDate->timestamp,
         ]);
 
-        $filters["environment_id"] = $this->environment->id;
+        $filters['environment_id'] = $this->environment->id;
         $this->applyFilters($query, $filters);
 
         $selectStatements = ['COUNT(*) as total_count'];
@@ -93,7 +87,7 @@ class EventAnalyticsService
                     $selectStatements[] = $config['raw'];
                 } elseif (isset($config['column']) && isset($config['functions'])) {
                     foreach ($config['functions'] as $function) {
-                        $alias = strtolower($function) . '_' . $config['column'];
+                        $alias = mb_strtolower((string) $function).'_'.$config['column'];
                         $selectStatements[] = "$function({$config['column']}) as $alias";
                     }
                 } elseif (isset($config['case'])) {
@@ -102,7 +96,7 @@ class EventAnalyticsService
                     // Legacy format
                     $column = $key;
                     foreach ($config as $function) {
-                        $alias = strtolower($function) . '_' . $column;
+                        $alias = mb_strtolower((string) $function).'_'.$column;
                         $selectStatements[] = "$function($column) as $alias";
                     }
                 }
@@ -117,36 +111,28 @@ class EventAnalyticsService
 
     /**
      * Determine the appropriate time interval based on the date range
-     *
-     * @param float $diffInHours
-     * @return array
      */
     public function determineInterval(float $diffInHours): array
     {
         if ($diffInHours <= 2) {
             return ['interval' => 'minute', 'minutes' => 1];
-        } elseif ($diffInHours <= 48) {
-            return ['interval' => 'hour', 'minutes' => 60];
-        } elseif ($diffInHours <= 168) {
-            return ['interval' => '3hours', 'minutes' => 180];
-        } else if ($diffInHours <= 336) {
-            return ['interval' => '6hours', 'minutes' => 360];
-        } else {
-            return ['interval' => 'day', 'minutes' => 1440];
         }
+        if ($diffInHours <= 48) {
+            return ['interval' => 'hour', 'minutes' => 60];
+        }
+        if ($diffInHours <= 168) {
+            return ['interval' => '3hours', 'minutes' => 180];
+        }
+        if ($diffInHours <= 336) {
+            return ['interval' => '6hours', 'minutes' => 360];
+        }
+
+        return ['interval' => 'day', 'minutes' => 1440];
+
     }
 
     /**
      * Fetch grouped data from the database
-     *
-     * @param string|Model $model
-     * @param Carbon $startDate
-     * @param Carbon $endDate
-     * @param array $interval
-     * @param array $aggregations
-     * @param array $filters
-     * @param string $timestampColumn
-     * @return Collection
      */
     private function fetchGroupedData(
         string|Model $model,
@@ -160,15 +146,15 @@ class EventAnalyticsService
         $query = is_string($model) ? $model::query() : $model->newQuery();
         $query->whereBetween($timestampColumn, [
             $startDate->timestamp,
-            $endDate->timestamp
+            $endDate->timestamp,
         ]);
 
         $this->applyFilters($query, $filters);
 
         $groupByExpression = $this->buildGroupByExpression($interval, $timestampColumn);
         $selectStatements = [
-            DB::raw($groupByExpression . ' as time_bucket'),
-            DB::raw('COUNT(*) as count')
+            DB::raw($groupByExpression.' as time_bucket'),
+            DB::raw('COUNT(*) as count'),
         ];
 
         foreach ($aggregations as $key => $config) {
@@ -179,7 +165,7 @@ class EventAnalyticsService
                     $selectStatements[] = DB::raw($config['raw']);
                 } elseif (isset($config['column']) && isset($config['functions'])) {
                     foreach ($config['functions'] as $function) {
-                        $alias = strtolower($function) . '_' . $config['column'];
+                        $alias = mb_strtolower((string) $function).'_'.$config['column'];
                         $selectStatements[] = DB::raw("$function({$config['column']}) as $alias");
                     }
                 } elseif (isset($config['case'])) {
@@ -188,7 +174,7 @@ class EventAnalyticsService
                 } else {
                     $column = $key;
                     foreach ($config as $function) {
-                        $alias = strtolower($function) . '_' . $column;
+                        $alias = mb_strtolower((string) $function).'_'.$column;
                         $selectStatements[] = DB::raw("$function($column) as $alias");
                     }
                 }
@@ -204,9 +190,6 @@ class EventAnalyticsService
 
     /**
      * Apply filters to the query
-     *
-     * @param Builder $query
-     * @param array $filters
      */
     private function applyFilters(Builder $query, array $filters): void
     {
@@ -221,7 +204,7 @@ class EventAnalyticsService
                 } else {
                     $query->where($key, $value);
                 }
-            } elseif (!is_null($value)) {
+            } elseif (! is_null($value)) {
                 $query->where($key, $value);
             }
         }
@@ -229,9 +212,6 @@ class EventAnalyticsService
 
     /**
      * Build a CASE statement from configuration
-     *
-     * @param array $config
-     * @return string
      */
     private function buildCaseStatement(array $config): string
     {
@@ -240,7 +220,7 @@ class EventAnalyticsService
         $alias = $config['alias'];
         $else = $config['else'] ?? 'NULL';
 
-        $caseSQL = "CASE";
+        $caseSQL = 'CASE';
         foreach ($conditions as $condition) {
             $when = $condition['when'];
             $then = $condition['then'] ?? 1;
@@ -253,10 +233,6 @@ class EventAnalyticsService
 
     /**
      * Build the GROUP BY expression based on the interval
-     *
-     * @param array $interval
-     * @param string $timestampColumn
-     * @return string
      */
     private function buildGroupByExpression(array $interval, string $timestampColumn): string
     {
@@ -271,13 +247,6 @@ class EventAnalyticsService
 
     /**
      * Fill in missing intervals with zero/null values
-     *
-     * @param Collection $data
-     * @param Carbon $startDate
-     * @param Carbon $endDate
-     * @param array $interval
-     * @param array $aggregations
-     * @return Collection
      */
     private function fillMissingIntervals(
         Collection $data,
@@ -299,12 +268,13 @@ class EventAnalyticsService
         foreach ($aggregations as $key => $config) {
             if (is_string($config)) {
                 continue;
-            } elseif (is_array($config)) {
-                if (isset($config['raw']) && preg_match('/as\s+(\w+)$/i', $config['raw'], $matches)) {
+            }
+            if (is_array($config)) {
+                if (isset($config['raw']) && preg_match('/as\s+(\w+)$/i', (string) $config['raw'], $matches)) {
                     $defaultValues[$matches[1]] = null;
                 } elseif (isset($config['column']) && isset($config['functions'])) {
                     foreach ($config['functions'] as $function) {
-                        $alias = strtolower($function) . '_' . $config['column'];
+                        $alias = mb_strtolower((string) $function).'_'.$config['column'];
                         $defaultValues[$alias] = null;
                     }
                 } elseif (isset($config['case'])) {
@@ -312,7 +282,7 @@ class EventAnalyticsService
                 } else {
                     $column = $key;
                     foreach ($config as $function) {
-                        $alias = strtolower($function) . '_' . $column;
+                        $alias = mb_strtolower((string) $function).'_'.$column;
                         $defaultValues[$alias] = null;
                     }
                 }

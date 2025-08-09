@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Web\Environment;
 
 use App\Actions\Activities\Charts\CommandChartsAction;
+use App\Actions\Activities\old\CommandRunsTableAction;
 use App\Actions\Activities\Tables\CommandGroupsTableAction;
-use App\Actions\Activities\Tables\CommandRunsTableAction;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -30,23 +30,23 @@ final class CommandEventController extends Controller
                 sortBy: $request->get('sortBy') ?? null,
                 sortDir: $request->get('sortDir') ?? null,
                 search: $request->get('search') ?? null,
-            )
+            ),
         ]);
     }
 
     #[Get('/analytics', name: 'environment.commands.full-analytics')]
     public function getFullAnalytics(
         CommandChartsAction $action,
-    ) {
+    ): array {
         return $action->handle();
     }
 
     #[Get('/analytics/{identifier}', name: 'environment.commands.partial-analytics')]
     public function getPartialAnalytics(
-        int                 $environmentId,
-        string              $identifier,
+        int $environmentId,
+        string $identifier,
         CommandChartsAction $action,
-    ) {
+    ): array {
         return $action->handle($identifier);
     }
 

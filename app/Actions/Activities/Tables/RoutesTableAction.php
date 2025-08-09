@@ -1,12 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Actions\Activities\Tables;
 
-use App\Actions\Activities\GetReportingPeriodAction;
 use App\Models\RequestEvent;
 use DB;
 
-class RoutesTableAction
+final class RoutesTableAction
 {
     private array $columns = [
         ['key' => 'method', 'label' => 'Methods', 'class' => 'w-24 font-mono text-xs', 'sortable' => true],
@@ -21,8 +22,8 @@ class RoutesTableAction
 
     public function handle(?string $sortBy = null, ?string $search = null, ?string $sortDir = null, int $perPage = 10): array
     {
-        $sortBy = $sortBy ?? 'route';
-        $sortDir = $sortDir ?? 'ASC';
+        $sortBy ??= 'route';
+        $sortDir ??= 'ASC';
 
         $query = RequestEvent::query()
             ->join('event_groupings', 'request_events.identifier', '=', 'event_groupings.identifier')
@@ -42,7 +43,7 @@ class RoutesTableAction
             ->whereCurrentEnvironment()
             ->whereBetweenAnalyticsDates();
 
-        if ($search) {
+        if ($search !== null && $search !== '' && $search !== '0') {
             $query->whereLike('event_groupings.value_2', "%$search%");
         }
 
@@ -51,7 +52,6 @@ class RoutesTableAction
             ->orderBy($sortBy, $sortDir)
             ->paginate($perPage)
             ->withQueryString();
-
 
         return [
             'data' => $results,

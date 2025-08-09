@@ -36,7 +36,7 @@ final class CacheEventController extends Controller
     #[Get('/analytics', name: 'environment.cache.analytics')]
     public function getFullAnalytics(
         CacheChartsAction $action,
-    ) {
+    ): array {
         return $action->handle();
     }
 }

@@ -36,21 +36,20 @@ final class QueryEventController extends Controller
 
     #[Get('/analytics/{identifier}', name: 'environment.queries.ident-analytics')]
     public function getIdentAnalytics(
-        int               $environmentId,
-        string            $identifier,
+        int $environmentId,
+        string $identifier,
         QueryChartsAction $service,
-    ) {
+    ): array {
         return $service->handle($identifier);
     }
 
     #[Get('/analytics', name: 'environment.queries.full-analytics')]
     public function getFullAnalytics(
-        int               $environmentId,
+        int $environmentId,
         QueryChartsAction $service,
-    ) {
+    ): array {
         return $service->handle();
     }
-
 
     #[Get('/{identifier}', name: 'environment.queries.show')]
     public function show(

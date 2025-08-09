@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Concerns;
 
 use App\Actions\Activities\GetReportingPeriodAction;
@@ -16,6 +18,7 @@ trait IsEventModel
         $action = app(GetReportingPeriodAction::class);
 
         [$startDate, $endDate] = $action->handle();
+
         return $query->whereBetween(
             $query->qualifyColumn('timestamp'),
             [$startDate->timestamp, $endDate->timestamp]
@@ -27,6 +30,7 @@ trait IsEventModel
     {
         /** @var Environment $environment */
         $environment = app('current.environment');
+
         return $query->where($query->qualifyColumn('environment_id'), $environment->id);
     }
 }

@@ -1,15 +1,18 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Actions\Activities\Charts;
 
 use App\Concerns\Charts\IsChart;
 use App\Models\CommandEvent;
 
-class CommandChartsAction
+final class CommandChartsAction
 {
     use IsChart;
 
-    public function __construct() {
+    public function __construct()
+    {
         $this->setModel(CommandEvent::class);
         $this->setChartConfig([
             [
@@ -46,10 +49,10 @@ class CommandChartsAction
         $aggregations = [
             'duration' => ['AVG', 'SUM'],
             $this->buildCaseStatement('success', 'command_events.exit_code = 0'),
-            $this->buildCaseStatement('failed', 'command_events.exit_code > 0')
+            $this->buildCaseStatement('failed', 'command_events.exit_code > 0'),
         ];
 
-        if ($identifier) {
+        if ($identifier !== null && $identifier !== '' && $identifier !== '0') {
             $filters['identifier'] = $identifier;
         }
 

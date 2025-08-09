@@ -1,11 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Actions\Activities\Charts;
 
 use App\Concerns\Charts\IsChart;
 use App\Models\RequestEvent;
 
-class RequestChartsAction
+final class RequestChartsAction
 {
     use IsChart;
 
@@ -42,14 +44,14 @@ class RequestChartsAction
         ]);
     }
 
-    public function handle(string $identifier = null, array $filters = []): array
+    public function handle(?string $identifier = null, array $filters = []): array
     {
         $aggregations = [
             ...$this->statusCodeAggregations(),
-            'duration' => ['AVG', 'MAX', 'SUM']
+            'duration' => ['AVG', 'MAX', 'SUM'],
         ];
 
-        if ($identifier) {
+        if ($identifier !== null && $identifier !== '' && $identifier !== '0') {
             $filters['identifier'] = $identifier;
         }
 

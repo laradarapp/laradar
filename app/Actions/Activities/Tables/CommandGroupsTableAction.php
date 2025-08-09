@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Actions\Activities\Tables;
 
-use App\Actions\Activities\GetReportingPeriodAction;
 use App\Models\CommandEvent;
 use DB;
 
@@ -21,8 +20,8 @@ final class CommandGroupsTableAction
 
     public function handle(?string $sortBy = null, ?string $sortDir = null, ?string $search = null, int $perPage = 10): array
     {
-        $sortBy = $sortBy ?? 'name';
-        $sortDir = $sortDir ?? 'ASC';
+        $sortBy ??= 'name';
+        $sortDir ??= 'ASC';
 
         $query = CommandEvent::query()
             ->join('event_groupings', 'command_events.identifier', '=', 'event_groupings.identifier')
@@ -30,8 +29,8 @@ final class CommandGroupsTableAction
                 'command_events.identifier as identifier',
                 'event_groupings.value_1 as name',
                 DB::raw('COUNT(command_events.identifier) as count'),
-                DB::raw("SUM(CASE WHEN command_events.exit_code = 0 THEN 1 ELSE 0 END) as success_count"),
-                DB::raw("SUM(CASE WHEN command_events.exit_code > 0 THEN 1 ELSE 0 END) as failed_count"),
+                DB::raw('SUM(CASE WHEN command_events.exit_code = 0 THEN 1 ELSE 0 END) as success_count'),
+                DB::raw('SUM(CASE WHEN command_events.exit_code > 0 THEN 1 ELSE 0 END) as failed_count'),
                 DB::raw('CAST(SUM(command_events.duration) AS UNSIGNED) as total_duration'),
                 DB::raw('MAX(command_events.duration) as max_duration'),
                 DB::raw('CEIL(AVG(command_events.duration)) as avg_duration'),
@@ -40,7 +39,7 @@ final class CommandGroupsTableAction
             ->whereBetweenAnalyticsDates()
             ->where('event_groupings.type', 'command');
 
-        if ($search) {
+        if ($search !== null && $search !== '' && $search !== '0') {
             $query->whereLike('event_groupings.value_1', "%$search%");
         }
 

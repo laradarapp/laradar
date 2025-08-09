@@ -23,6 +23,10 @@
                     :sort="tableData.sort"
                 >
                     <template #empty>No {{ objectPlural }} found</template>
+                    <template #cell-user="{ row }" >
+                        <span class="mr-8">{{ row.user }}</span>
+                        <span class="text-gray-500">{{ row.username }}</span>
+                    </template>
                 </GenericTable>
             </Card>
         </div>

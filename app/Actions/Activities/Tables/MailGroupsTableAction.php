@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Actions\Activities\Tables;
 
-use App\Actions\Activities\GetReportingPeriodAction;
-use App\Models\CommandEvent;
 use App\Models\MailEvent;
 use DB;
 
@@ -20,8 +18,8 @@ final class MailGroupsTableAction
 
     public function handle(?string $sortBy = null, ?string $sortDir = null, ?string $search = null, int $perPage = 10): array
     {
-        $sortBy = $sortBy ?? 'name';
-        $sortDir = $sortDir ?? 'ASC';
+        $sortBy ??= 'name';
+        $sortDir ??= 'ASC';
 
         $query = MailEvent::query()
             ->join('event_groupings', 'mail_events.identifier', '=', 'event_groupings.identifier')
@@ -37,7 +35,7 @@ final class MailGroupsTableAction
             ->whereBetweenAnalyticsDates()
             ->where('event_groupings.type', 'mail');
 
-        if ($search) {
+        if ($search !== null && $search !== '' && $search !== '0') {
             $query->whereLike('event_groupings.value_1', "%$search%");
         }
 

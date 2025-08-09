@@ -29,29 +29,30 @@ final class OutgoingRequestEventController extends Controller
                 sortBy: $request->get('sortBy') ?? null,
                 sortDir: $request->get('sortDir') ?? null,
                 search: $request->get('search') ?? null,
-            )
+            ),
         ]);
     }
 
     #[Get('/analytics/{identifier}', name: 'environment.outgoing-requests.analytics.identifier')]
     public function getSingleAnalytics(
-        int                         $environmentId,
-        string                      $identifier,
+        int $environmentId,
+        string $identifier,
         OutgoingRequestChartsAction $action,
-    ) {
+    ): array {
         return $action->handle($identifier);
     }
 
     #[Get('/analytics', name: 'environment.outgoing-requests.analytics')]
     public function getFullAnalytics(
-        int                         $environmentId,
+        int $environmentId,
         OutgoingRequestChartsAction $action,
-    ) {
+    ): array {
         return $action->handle();
     }
 
     #[Get('/{identifier}', name: 'environment.outgoing-requests')]
-    public function show(int $environmentId, string $identifier) {
+    public function show(int $environmentId, string $identifier)
+    {
         return Inertia::render('Environment/OutgoingRequestEvent/Show', [
             'identifier' => $identifier,
         ]);

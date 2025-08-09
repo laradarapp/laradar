@@ -37,16 +37,16 @@ final class RequestEventController extends Controller
     #[Get('/analytics', name: 'environment.requests.full-analytics')]
     public function getFullAnalytics(
         RequestChartsAction $action,
-    ) {
+    ): array {
         return $action->handle();
     }
 
     #[Get('/analytics/{identifier}', name: 'environment.requests.partial-analytics')]
     public function getPartialAnalytics(
-        int                 $environmentId,
-        string              $identifier,
+        int $environmentId,
+        string $identifier,
         RequestChartsAction $action,
-    ) {
+    ): array {
         return $action->handle($identifier);
     }
 

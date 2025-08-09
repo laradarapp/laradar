@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace App\Actions\Activities\Tables;
 
-use App\Actions\Activities\GetReportingPeriodAction;
-use App\Models\CommandEvent;
-use App\Models\MailEvent;
 use App\Models\NotificationEvent;
 use DB;
 
@@ -21,8 +18,8 @@ final class NotificationGroupsTableAction
 
     public function handle(?string $sortBy = null, ?string $sortDir = null, ?string $search = null, int $perPage = 10): array
     {
-        $sortBy = $sortBy ?? 'name';
-        $sortDir = $sortDir ?? 'ASC';
+        $sortBy ??= 'name';
+        $sortDir ??= 'ASC';
 
         $query = NotificationEvent::query()
             ->join('event_groupings', 'notification_events.identifier', '=', 'event_groupings.identifier')
@@ -38,7 +35,7 @@ final class NotificationGroupsTableAction
             ->whereBetweenAnalyticsDates()
             ->where('event_groupings.type', 'notification');
 
-        if ($search) {
+        if ($search !== null && $search !== '' && $search !== '0') {
             $query->whereLike('event_groupings.value_1', "%$search%");
         }
 

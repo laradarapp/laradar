@@ -1,16 +1,18 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Actions\Activities\Charts;
 
 use App\Concerns\Charts\IsChart;
-use App\Models\CommandEvent;
 use App\Models\MailEvent;
 
-class MailChartsAction
+final class MailChartsAction
 {
     use IsChart;
 
-    public function __construct() {
+    public function __construct()
+    {
         $this->setModel(MailEvent::class);
         $this->setChartConfig([
             [
@@ -48,7 +50,7 @@ class MailChartsAction
             'duration' => ['AVG', 'SUM'],
         ];
 
-        if ($identifier) {
+        if ($identifier !== null && $identifier !== '' && $identifier !== '0') {
             $filters['identifier'] = $identifier;
         }
 

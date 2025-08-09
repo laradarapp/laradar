@@ -59,6 +59,11 @@ final class SyncEventGroupingsAction
                 'value1' => 'host',
                 'value2' => null,
             ],
+            'user_events' => [
+                'type' => 'user',
+                'value1' => 'user_id',
+                'value2' => null,
+            ],
         ];
 
         foreach ($tables as $table => $options) {
@@ -106,8 +111,8 @@ final class SyncEventGroupingsAction
             $this->createEventGrouping(
                 $record,
                 $options['type'],
-                ($value1 !== null && !empty($record->$value1)) ? $record->$value1 : ($options['value1_default'] ?? null),
-                ($value2 !== null && !empty($record->$value2)) ? $record->$value2 : ($options['value2_default'] ?? null),
+                ($value1 !== null && ! empty($record->$value1)) ? $record->$value1 : ($options['value1_default'] ?? null),
+                ($value2 !== null && ! empty($record->$value2)) ? $record->$value2 : ($options['value2_default'] ?? null),
             );
         }
     }

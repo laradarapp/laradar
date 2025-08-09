@@ -4,13 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Web\Environment;
 
-use App\Actions\Activities\Charts\MailChartsAction;
 use App\Actions\Activities\Charts\NotificationChartsAction;
-use App\Actions\Activities\Charts\RequestChartsAction;
-use App\Actions\Activities\old\GetPaginatedRequestsAction;
-use App\Actions\Activities\Tables\MailGroupsTableAction;
 use App\Actions\Activities\Tables\NotificationGroupsTableAction;
-use App\Actions\Activities\Tables\RoutesTableAction;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -41,7 +36,7 @@ final class NotificationEventController extends Controller
     #[Get('/analytics', name: 'environment.notifications.full-analytics')]
     public function getFullAnalytics(
         NotificationChartsAction $action,
-    ) {
+    ): array {
         return $action->handle();
     }
 }

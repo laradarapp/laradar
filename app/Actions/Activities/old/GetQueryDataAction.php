@@ -14,20 +14,23 @@ final class GetQueryDataAction
         public EventAnalyticsService $analyticsService,
     ) {}
 
-    public function handle(string $identifier)
+    /**
+     * @return mixed[]
+     */
+    public function handle(string $identifier): array
     {
         $eventGroup = EventGrouping::query()
             ->where('identifier', $identifier)
-            ->where("type", "query")
+            ->where('type', 'query')
             ->first();
 
         $summary = $this->analyticsService->getSummaryStats(
             QueryEvent::class,
-            ["duration" => ["SUM", "AVG", "MIN", "MAX"]],
-            ["identifier" => $identifier]
+            ['duration' => ['SUM', 'AVG', 'MIN', 'MAX']],
+            ['identifier' => $identifier]
         );
 
-        if (! $summary) {
+        if ($summary === []) {
             return [
                 'identifier' => $identifier,
                 'total_count' => 0,

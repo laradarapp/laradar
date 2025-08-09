@@ -1,16 +1,14 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Actions\Activities\Charts;
 
 use App\Actions\Analytics\Activities\GenericAnalyticsAction;
 use App\Models\CacheEvent;
 
-class CacheChartsAction
+final class CacheChartsAction
 {
-    public function __construct(
-        public GenericAnalyticsAction $analyticsAction,
-    ) {}
-
     private array $chartData = [
         [
             'chartType' => 'bar',
@@ -40,10 +38,14 @@ class CacheChartsAction
         ],
     ];
 
+    public function __construct(
+        public GenericAnalyticsAction $analyticsAction,
+    ) {}
+
     public function handle(array $filters = []): array
     {
         $aggregations = [];
-        foreach (["hit", "miss", "delete", "write"] as $case) {
+        foreach (['hit', 'miss', 'delete', 'write'] as $case) {
             $aggregations[] = $this->buildCaseStatement('type', $case);
         }
 
@@ -53,7 +55,7 @@ class CacheChartsAction
                 $aggregations,
                 $filters,
             ),
-            'config' => $this->chartData
+            'config' => $this->chartData,
         ];
     }
 
@@ -62,12 +64,12 @@ class CacheChartsAction
         return [
             'case' => [
                 'type' => 'SUM',
-                'alias' => $value . '_count',
+                'alias' => $value.'_count',
                 'conditions' => [
                     ['when' => "$field = '$value'", 'then' => 1],
                 ],
-                'else' => 0
-            ]
+                'else' => 0,
+            ],
         ];
     }
 }

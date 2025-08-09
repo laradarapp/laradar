@@ -1,15 +1,18 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Actions\Activities\Charts;
 
 use App\Concerns\Charts\IsChart;
 use App\Models\QueryEvent;
 
-class QueryChartsAction
+final class QueryChartsAction
 {
     use IsChart;
 
-    public function __construct() {
+    public function __construct()
+    {
         $this->setModel(QueryEvent::class);
         $this->setChartConfig([
             [
@@ -41,10 +44,10 @@ class QueryChartsAction
         ]);
     }
 
-    public function handle(string $identifier = null, array $filters = []): array
+    public function handle(?string $identifier = null, array $filters = []): array
     {
         $aggregations = ['duration' => ['AVG', 'MIN', 'MAX', 'SUM']];
-        if ($identifier) {
+        if ($identifier !== null && $identifier !== '' && $identifier !== '0') {
             $filters['identifier'] = $identifier;
         }
 

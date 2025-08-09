@@ -1,13 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Actions\Activities\Tables;
 
-use App\Actions\Activities\GetReportingPeriodAction;
-use App\Models\Environment;
 use App\Models\OutgoingRequestEvent;
 use DB;
 
-class OutgoingHostsTableAction
+final class OutgoingHostsTableAction
 {
     private array $columns = [
         ['key' => 'host', 'label' => 'Host', 'class' => 'truncate', 'sortable' => true],
@@ -21,8 +21,8 @@ class OutgoingHostsTableAction
 
     public function handle(?string $sortBy = null, ?string $sortDir = null, ?string $search = null, int $perPage = 10): array
     {
-        $sortBy = $sortBy ?? 'host';
-        $sortDir = $sortDir ?? 'ASC';
+        $sortBy ??= 'host';
+        $sortDir ??= 'ASC';
 
         $query = OutgoingRequestEvent::query()
             ->join('event_groupings', 'outgoing_request_events.identifier', '=', 'event_groupings.identifier')
@@ -41,7 +41,7 @@ class OutgoingHostsTableAction
             ->whereBetweenAnalyticsDates()
             ->where('event_groupings.type', 'outgoing_request');
 
-        if ($search) {
+        if ($search !== null && $search !== '' && $search !== '0') {
             $query->whereLike('event_groupings.value_1', "%$search%");
         }
 
@@ -50,7 +50,6 @@ class OutgoingHostsTableAction
             ->orderBy($sortBy, $sortDir)
             ->paginate($perPage)
             ->withQueryString();
-
 
         return [
             'data' => $results,

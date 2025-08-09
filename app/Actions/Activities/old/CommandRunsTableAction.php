@@ -2,9 +2,8 @@
 
 declare(strict_types=1);
 
-namespace App\Actions\Activities\Tables;
+namespace App\Actions\Activities\old;
 
-use App\Actions\Activities\GetReportingPeriodAction;
 use App\Models\CommandEvent;
 use App\Services\EventAnalyticsService;
 use Carbon\Carbon;
@@ -13,23 +12,23 @@ final class CommandRunsTableAction
 {
     public function handle(string $identifier, ?string $filter, ?string $sortBy = null, ?string $sortDir = null, int $perPage = 10): array
     {
-        $sortBy = $sortBy ?? 'date';
-        $sortDir = $sortDir ?? 'DESC';
+        $sortBy ??= 'date';
+        $sortDir ??= 'DESC';
 
         $query = CommandEvent::query()
             ->select([
-                "timestamp as date", "identifier", "command", "exit_code", "duration",
+                'timestamp as date', 'identifier', 'command', 'exit_code', 'duration',
             ])
             ->whereCurrentEnvironment()
             ->whereBetweenAnalyticsDates()
             ->where('identifier', $identifier);
 
-        $filter = $filter ? strtolower($filter) : 'all';
-        if ($filter && $filter !== "all") {
+        $filter = $filter !== null && $filter !== '' && $filter !== '0' ? mb_strtolower($filter) : 'all';
+        if ($filter && $filter !== 'all') {
             match ($filter) {
-                "success" => $query->where('exit_code', 0),
-                "failure" => $query->where('exit_code', '>', 0),
-                ">avg" => $query->where('duration', '>', $this->getAvgDuration($identifier))
+                'success' => $query->where('exit_code', 0),
+                'failure' => $query->where('exit_code', '>', 0),
+                '>avg' => $query->where('duration', '>', $this->getAvgDuration($identifier))
             };
         }
 
@@ -40,6 +39,7 @@ final class CommandRunsTableAction
             ->through(function ($requestEvent) {
                 $requestEvent->date = Carbon::createFromTimestamp($requestEvent->date)
                     ->toIso8601String();
+
                 return $requestEvent;
             });
 
@@ -58,10 +58,10 @@ final class CommandRunsTableAction
         $service = app(EventAnalyticsService::class);
         $data = $service->getSummaryStats(
             model: CommandEvent::class,
-            aggregations: ["duration" => ['AVG']],
-            filters: ["identifier" => $identifier],
+            aggregations: ['duration' => ['AVG']],
+            filters: ['identifier' => $identifier],
         );
 
-        return (int)$data['avg_duration'] ?? 0;
+        return (int) $data['avg_duration'] ?? 0;
     }
 }

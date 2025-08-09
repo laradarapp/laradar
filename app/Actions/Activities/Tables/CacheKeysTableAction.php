@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Actions\Activities\Tables;
 
-use App\Actions\Activities\GetReportingPeriodAction;
 use App\Models\CacheEvent;
 use DB;
 
@@ -23,8 +22,8 @@ final class CacheKeysTableAction
 
     public function handle(?string $sortBy = null, ?string $sortDir = null, ?string $search = null, int $perPage = 10): array
     {
-        $sortBy = $sortBy ?? 'key';
-        $sortDir = $sortDir ?? 'ASC';
+        $sortBy ??= 'key';
+        $sortDir ??= 'ASC';
 
         $query = CacheEvent::query()
             ->join('event_groupings', 'cache_events.identifier', '=', 'event_groupings.identifier')
@@ -42,7 +41,7 @@ final class CacheKeysTableAction
             ->whereBetweenAnalyticsDates()
             ->where('event_groupings.type', 'cache');
 
-        if ($search) {
+        if ($search !== null && $search !== '' && $search !== '0') {
             $query->whereLike('event_groupings.value_1', "%$search%");
         }
 
@@ -52,15 +51,15 @@ final class CacheKeysTableAction
             ->paginate($perPage)
             ->withQueryString()
             ->through(function ($item) {
-                $hits = intval($item->hits ?? 0);
-                $misses = intval($item->misses ?? 0);
+                $hits = (int) ($item->hits ?? 0);
+                $misses = (int) ($item->misses ?? 0);
                 $totalAttempts = $hits + $misses;
 
                 if ($totalAttempts === 0) {
-                    return "0%";
+                    return '0%';
                 }
 
-                $item->percentage = round(($hits / $totalAttempts) * 100) . "%";
+                $item->percentage = round(($hits / $totalAttempts) * 100).'%';
 
                 return $item;
             });
