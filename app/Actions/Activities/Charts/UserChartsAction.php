@@ -38,7 +38,7 @@ final class UserChartsAction
                 'subHeaders' => ['authenticated_count', 'unauthenticated_count'],
                 'subHeaderTitles' => ['Authenticated', 'Guest'],
                 'subHeaderTypes' => ['number', 'number'],
-                'colors' => ['rgb(16, 185, 129)', 'rgb(255, 211, 0)'],
+                'colors' => ['rgb(16, 185, 129)', 'rgb(255, 191, 0)'],
                 'headerTitle' => 'Requests',
                 'headerValue' => 'total_requests',
                 'headerType' => 'number',

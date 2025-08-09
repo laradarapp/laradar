@@ -126,6 +126,9 @@ final class EventAnalyticsService
         if ($diffInHours <= 336) {
             return ['interval' => '6hours', 'minutes' => 360];
         }
+        if ($diffInHours <= 500) {
+            return ['interval' => '12hours', 'minutes' => 720];
+        }
 
         return ['interval' => 'day', 'minutes' => 1440];
 
