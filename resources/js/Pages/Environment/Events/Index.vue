@@ -7,7 +7,7 @@
             </div>
         </template>
         <div class="space-y-3">
-            <NewEventsCharts :analytics-url="analyticsUrl" />
+            <NewEventsCharts v-if="hasCharts" :analytics-url="analyticsUrl" />
             <div class="flex flex-row justify-end pr-1">
                 <DataSearch
                     :placeholder="`Search ${objectPlural}`"
@@ -27,6 +27,26 @@
                         <span class="mr-8">{{ row.user }}</span>
                         <span class="text-gray-500">{{ row.username }}</span>
                     </template>
+                    <template #cell-exception="{ row }" >
+                        <div class="inline-flex items-center min-w-0 text-xs">
+                            <span class="mr-4">{{ row.class }}</span>
+                            <Tooltip position="top" :delay="800" :text="row.exception">
+                                <div class="truncate text-gray-500 text-xs">
+                                    {{ row.exception }}
+                                </div>
+                            </Tooltip>
+                        </div>
+                    </template>
+                    <template #cell-source="{ row }" >
+                        <div class="inline-flex items-center min-w-0">
+                            <span class="p-1 border-gray-300 border uppercase rounded-lg text-xs mr-2">{{ row.source }}</span>
+                                <Tooltip position="top" :delay="800" :text="row.source_preview">
+                                    <div class="truncate text-gray-500 text-xs">
+                                        {{ row.source_preview }}
+                                    </div>
+                                </Tooltip>
+                        </div>
+                    </template>
                 </GenericTable>
             </Card>
         </div>
@@ -41,15 +61,20 @@ import TimezoneSelector from "@/Components/Analytics/TimezoneSelector.vue";
 import ReportingPeriod from "@/Components/Analytics/ReportingPeriod.vue";
 import DataSearch from "@/Components/Analytics/Events/DataSearch.vue";
 import Card from "@/Components/Card.vue";
+import Tooltip from "@/Components/Tooltip.vue";
 
 export default {
     name: "Index",
-    components: {Card, DataSearch, ReportingPeriod, TimezoneSelector, NewEventsCharts, Layout, GenericTable},
+    components: {Tooltip, Card, DataSearch, ReportingPeriod, TimezoneSelector, NewEventsCharts, Layout, GenericTable},
     props: {
         title: String,
         analyticsUrl: String,
         objectPlural: String,
         tableData: Object,
+        hasCharts: {
+            type: Boolean,
+            default: true,
+        }
     }
 }
 </script>

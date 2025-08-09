@@ -12,6 +12,7 @@ final class ExceptionEventDto
 
     public function __construct(
         public float $timestamp,
+        public string $identifier,
         public ?string $deploy,
         public string $server,
         public string $_group,
@@ -36,6 +37,9 @@ final class ExceptionEventDto
     {
         return new self(
             timestamp: (float) $input['timestamp'],
+            identifier: md5(
+                $input['class'] . '|' . $input['message'] . "|" . $input['file'] . ":" . $input['line']
+            ),
             deploy: $input['deploy'] ?? null,
             server: $input['server'],
             _group: $input['_group'],
