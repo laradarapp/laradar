@@ -24,14 +24,6 @@ final class EventAnalyticsService
         $this->environment = $environment;
     }
 
-    /**
-     * Get time series data for any model
-     *
-     * @param  string|Model  $model  Model class name or instance
-     * @param  array  $aggregations  Array of aggregations - can be simple or complex
-     * @param  array  $filters  Optional where clauses
-     * @param  string  $timestampColumn  Name of the timestamp column (default: 'timestamp')
-     */
     public function getTimeSeries(
         string|Model $model,
         array $aggregations = [],
@@ -57,9 +49,6 @@ final class EventAnalyticsService
         return $this->fillMissingIntervals($data, $startDate, $endDate, $interval, $aggregations);
     }
 
-    /**
-     * Get summary statistics for a date range
-     */
     public function getSummaryStats(
         string|Model $model,
         array $aggregations = [],
@@ -109,9 +98,6 @@ final class EventAnalyticsService
             ->toArray();
     }
 
-    /**
-     * Determine the appropriate time interval based on the date range
-     */
     public function determineInterval(float $diffInHours): array
     {
         if ($diffInHours <= 2) {
@@ -134,9 +120,6 @@ final class EventAnalyticsService
 
     }
 
-    /**
-     * Fetch grouped data from the database
-     */
     private function fetchGroupedData(
         string|Model $model,
         Carbon $startDate,
@@ -191,9 +174,6 @@ final class EventAnalyticsService
             ->get();
     }
 
-    /**
-     * Apply filters to the query
-     */
     private function applyFilters(Builder $query, array $filters): void
     {
         foreach ($filters as $key => $value) {
@@ -213,9 +193,6 @@ final class EventAnalyticsService
         }
     }
 
-    /**
-     * Build a CASE statement from configuration
-     */
     private function buildCaseStatement(array $config): string
     {
         $type = $config['type'] ?? 'SUM';
@@ -234,9 +211,6 @@ final class EventAnalyticsService
         return "$type($caseSQL) as $alias";
     }
 
-    /**
-     * Build the GROUP BY expression based on the interval
-     */
     private function buildGroupByExpression(array $interval, string $timestampColumn): string
     {
         $minutes = $interval['minutes'];
@@ -248,9 +222,6 @@ final class EventAnalyticsService
         };
     }
 
-    /**
-     * Fill in missing intervals with zero/null values
-     */
     private function fillMissingIntervals(
         Collection $data,
         Carbon $startDate,
