@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Web\Environment;
 
-use App\Actions\Activities\Charts\NotificationChartsAction;
 use App\Actions\Activities\Tables\NotificationGroupsTableAction;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;

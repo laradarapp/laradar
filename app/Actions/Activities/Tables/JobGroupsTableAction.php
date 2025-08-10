@@ -82,7 +82,7 @@ final class JobGroupsTableAction
                 $endDate->timestamp,
                 $environmentId,
                 $startDate->timestamp,
-                $endDate->timestamp
+                $endDate->timestamp,
             ]);
 
         // Apply search filter

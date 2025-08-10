@@ -16,6 +16,7 @@ final class SettingsController extends Controller
     public function __invoke()
     {
         $environment = app('current.environment');
+
         return Inertia::render('Environment/Settings', ['token' => $environment->token]);
     }
 }

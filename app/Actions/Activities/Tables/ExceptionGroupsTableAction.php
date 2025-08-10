@@ -54,7 +54,7 @@ final class ExceptionGroupsTableAction
             ->through(function ($item) {
                 $item->last_seen = Carbon::createFromTimestamp($item->last_seen)->diffForHumans();
                 $item->fullClass = $item->class;
-                $item->class = last(explode('\\', $item->fullClass));
+                $item->class = last(explode('\\', (string) $item->fullClass));
 
                 return $item;
             });

@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
-use App\Actions\Analytics\SyncEventGroupingsAction;
-use App\Models\EventGrouping;
 use App\Models\ExceptionEvent;
 use Illuminate\Console\Command;
 
@@ -15,7 +13,8 @@ final class FixExceptions extends Command
 
     protected $description = 'Fixes the exceptions table';
 
-    public function handle(): void {
+    public function handle(): void
+    {
 
         $events = ExceptionEvent::all();
         foreach ($events as $event) {
@@ -28,7 +27,7 @@ final class FixExceptions extends Command
     private function generateIdentifier(ExceptionEvent $event): string
     {
         return md5(
-            $event->class . '|' . $event->message . '|' . $event->file . ':' . $event->line
+            $event->class.'|'.$event->message.'|'.$event->file.':'.$event->line
         );
     }
 }

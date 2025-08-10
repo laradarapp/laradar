@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Console\Commands;
 
 use App\Actions\Analytics\SyncEventGroupingsAction;
-use App\Models\EventGrouping;
 use Illuminate\Console\Command;
 
 final class SyncEventGroupings extends Command

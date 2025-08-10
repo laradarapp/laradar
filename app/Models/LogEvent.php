@@ -7,6 +7,7 @@ namespace App\Models;
 use App\Concerns\IsEventModel;
 use Illuminate\Database\Eloquent\Model;
 
-final class LogEvent extends Model {
+final class LogEvent extends Model
+{
     use IsEventModel;
 }

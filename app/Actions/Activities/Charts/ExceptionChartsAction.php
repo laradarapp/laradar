@@ -6,7 +6,6 @@ namespace App\Actions\Activities\Charts;
 
 use App\Concerns\Charts\IsChart;
 use App\Models\ExceptionEvent;
-use App\Models\MailEvent;
 
 final class ExceptionChartsAction
 {
@@ -48,10 +47,10 @@ final class ExceptionChartsAction
     public function handle(?string $identifier = null, array $filters = []): array
     {
         $aggregates = [
-            $this->buildCaseStatement("handled", "handled = 1"),
-            $this->buildCaseStatement("unhandled", "handled = 0"),
-            $this->buildCaseStatement("users", "user != ''"),
-            $this->buildCaseStatement("guests", "user = ''"),
+            $this->buildCaseStatement('handled', 'handled = 1'),
+            $this->buildCaseStatement('unhandled', 'handled = 0'),
+            $this->buildCaseStatement('users', "user != ''"),
+            $this->buildCaseStatement('guests', "user = ''"),
         ];
 
         if ($identifier !== null && $identifier !== '' && $identifier !== '0') {

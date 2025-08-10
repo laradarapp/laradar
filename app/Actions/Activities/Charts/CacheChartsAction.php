@@ -11,7 +11,8 @@ final class CacheChartsAction
 {
     use IsChart;
 
-    public function __construct() {
+    public function __construct()
+    {
         $this->setModel(CacheEvent::class);
         $this->setChartConfig([
             [

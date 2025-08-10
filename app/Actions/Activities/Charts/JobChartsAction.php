@@ -6,7 +6,6 @@ namespace App\Actions\Activities\Charts;
 
 use App\Concerns\Charts\IsChart;
 use App\Models\JobAttemptEvent;
-use App\Models\MailEvent;
 
 final class JobChartsAction
 {
@@ -49,9 +48,9 @@ final class JobChartsAction
     {
         $aggregations = [
             'duration' => ['AVG', 'SUM'],
-            $this->buildCaseStatement("failed", "status = 'failed'"),
-            $this->buildCaseStatement("processed", "status = 'processed'"),
-            $this->buildCaseStatement("released", "status = 'released'"),
+            $this->buildCaseStatement('failed', "status = 'failed'"),
+            $this->buildCaseStatement('processed', "status = 'processed'"),
+            $this->buildCaseStatement('released', "status = 'released'"),
         ];
 
         if ($identifier !== null && $identifier !== '' && $identifier !== '0') {

@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions\Activities\Tables;
 
-use App\Models\ExceptionEvent;
 use App\Models\ScheduledTaskEvent;
-use Carbon\Carbon;
 use DB;
 use Lorisleiva\CronTranslator\CronTranslator;
 
@@ -50,8 +48,8 @@ final class TasksTableAction
             ->withQueryString();
 
         $identifiers = $results->pluck('identifier')->toarray();
-        if (!empty($identifiers)) {
-            $lastCron = SCheduledTaskEvent::query()
+        if (! empty($identifiers)) {
+            $lastCron = ScheduledTaskEvent::query()
                 ->whereIn('identifier', $identifiers)
                 ->whereCurrentEnvironment()
                 ->whereBetweenAnalyticsDates()
@@ -59,13 +57,12 @@ final class TasksTableAction
                 ->orderBy('created_at', 'desc')
                 ->get()
                 ->groupBy('identifier')
-                ->map(function ($group) {
-                    return $group->first()->cron;
-                });
+                ->map(fn($group) => $group->first()->cron);
 
             $results->through(function ($row) use ($lastCron) {
                 $row->cron = $lastCron[$row->identifier] ?? '';
                 $row->readableCron = CronTranslator::translate($row->cron);
+
                 return $row;
             });
         }

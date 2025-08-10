@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace App\Actions\Activities\Charts;
 
 use App\Concerns\Charts\IsChart;
-use App\Models\JobAttemptEvent;
-use App\Models\MailEvent;
 use App\Models\ScheduledTaskEvent;
 
 final class TaskChartsAction
@@ -50,9 +48,9 @@ final class TaskChartsAction
     {
         $aggregations = [
             'duration' => ['AVG', 'SUM'],
-            $this->buildCaseStatement("failed", "status = 'failed'"),
-            $this->buildCaseStatement("processed", "status = 'processed'"),
-            $this->buildCaseStatement("skipped", "status = 'skipped'"),
+            $this->buildCaseStatement('failed', "status = 'failed'"),
+            $this->buildCaseStatement('processed', "status = 'processed'"),
+            $this->buildCaseStatement('skipped', "status = 'skipped'"),
         ];
 
         if ($identifier !== null && $identifier !== '' && $identifier !== '0') {

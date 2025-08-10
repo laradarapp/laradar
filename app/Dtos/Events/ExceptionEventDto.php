@@ -38,7 +38,7 @@ final class ExceptionEventDto
         return new self(
             timestamp: (float) $input['timestamp'],
             identifier: md5(
-                $input['class'] . '|' . $input['message'] . "|" . $input['file'] . ":" . $input['line']
+                $input['class'].'|'.$input['message'].'|'.$input['file'].':'.$input['line']
             ),
             deploy: $input['deploy'] ?? null,
             server: $input['server'],

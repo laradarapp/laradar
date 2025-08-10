@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Web\Environment;
 
-use App\Actions\Activities\Charts\JobChartsAction;
 use App\Actions\Activities\Tables\JobGroupsTableAction;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;

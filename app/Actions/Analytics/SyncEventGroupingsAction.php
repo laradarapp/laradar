@@ -6,8 +6,6 @@ namespace App\Actions\Analytics;
 
 use App\Models\EventGrouping;
 use DB;
-use Illuminate\Database\Eloquent\Model;
-use function PHPUnit\Framework\isNull;
 
 final class SyncEventGroupingsAction
 {
@@ -81,7 +79,7 @@ final class SyncEventGroupingsAction
                 'value1' => 'class',
                 'value2' => 'message',
                 'value3' => ['file', 'line'],
-            ]
+            ],
         ];
 
         foreach ($tables as $table => $options) {
@@ -104,6 +102,49 @@ final class SyncEventGroupingsAction
 
             $this->createGrouping($data, $table, $options);
         }
+    }
+
+    public function getValueFromModel(mixed $model, null|string|array $attributes, ?string $default): ?string
+    {
+        $data = [];
+        if (is_null($attributes)) {
+            $data[] = null;
+        } elseif (is_array($attributes)) {
+            foreach ($attributes as $attribute) {
+                $data[] = $model->$attribute;
+            }
+        } else {
+            $data[] = $model->$attributes;
+        }
+
+        $data = implode(':', $data);
+        if (($data === '' || $data === '0') && $default !== null) {
+            $data = $default;
+        } elseif ($data === '' || $data === '0') {
+            $data = null;
+        }
+
+        return $data;
+
+    }
+
+    public function extractColumns($data): array
+    {
+        $columns = [];
+
+        if ($data === null) {
+            return $columns;
+        }
+
+        if (is_array($data)) {
+            foreach ($data as $column) {
+                $columns[] = $column;
+            }
+        } else {
+            $columns[] = $data;
+        }
+
+        return $columns;
     }
 
     private function createGrouping(array $data, string $table, array $options): void
@@ -134,50 +175,7 @@ final class SyncEventGroupingsAction
         }
     }
 
-    public function getValueFromModel(mixed $model, null|string|array $attributes, ?string $default): ?string
-    {
-        $data = [];
-        if (is_null($attributes)) {
-            $data[] = null;
-        }
-        else if (is_array($attributes)) {
-            foreach ($attributes as $attribute) {
-                $data[] = $model->$attribute;
-            }
-        } else {
-            $data[] = $model->$attributes;
-        }
-
-        $data = implode(":", $data);
-        if (empty($data) && $default !== null) {
-            $data = $default;
-        } else if (empty($data)) {
-            $data = null;
-        }
-
-        return $data;
-
-    }
-
-    public function extractColumns($data): array {
-        $columns = [];
-
-        if ($data === null) {
-            return $columns;
-        }
-
-        if (is_array($data)) {
-            foreach ($data as $column) {
-                $columns[] = $column;
-            }
-        } else {
-            $columns[] = $data;
-        }
-
-        return $columns;
-    }
-
-    private function createEventGrouping($record, $type, $value1, $value2 = null, $value3 = null): void
+    private function createEventGrouping($record, $type, ?string $value1, ?string $value2 = null, ?string $value3 = null): void
     {
         EventGrouping::createOrFirst([
             'identifier' => $record->identifier,

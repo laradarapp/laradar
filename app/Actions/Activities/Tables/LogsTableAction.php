@@ -4,10 +4,8 @@ declare(strict_types=1);
 
 namespace App\Actions\Activities\Tables;
 
-use App\Models\CacheEvent;
 use App\Models\LogEvent;
 use Carbon\Carbon;
-use DB;
 use Str;
 
 final class LogsTableAction
@@ -31,7 +29,7 @@ final class LogsTableAction
                 'execution_source as source',
                 'execution_id as source_id',
                 'execution_preview as source_preview',
-                'message'
+                'message',
             ])
             ->whereCurrentEnvironment()
             ->whereBetweenAnalyticsDates();
@@ -47,6 +45,7 @@ final class LogsTableAction
             ->through(function ($item) {
                 $item->date = Carbon::createFromTimestamp($item->date)->toIso8601String();
                 $item->message = Str::limit($item->message, 500);
+
                 return $item;
             });
 

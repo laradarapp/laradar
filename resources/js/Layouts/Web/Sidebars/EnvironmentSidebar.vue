@@ -67,13 +67,13 @@ export default {
                     route: 'environment.dashboard',
                     href: '/dashboard'
                 },
-                {
-                    name: 'issues',
-                    label: 'Issues',
-                    icon: 'ShieldX',
-                    route: 'environment.issues*',
-                    href: '/issues'
-                },
+                // {
+                //     name: 'issues',
+                //     label: 'Issues',
+                //     icon: 'ShieldX',
+                //     route: 'environment.issues*',
+                //     href: '/issues'
+                // },
                 {
                     name: 'requests',
                     label: 'Requests',

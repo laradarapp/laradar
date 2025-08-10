@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Web\Environment;
 
-use App\Actions\Activities\Charts\OutgoingRequestChartsAction;
 use App\Actions\Activities\Tables\OutgoingHostsTableAction;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
@@ -34,11 +33,11 @@ final class OutgoingHostsController extends Controller
         ]);
     }
 
-//    #[Get('/{identifier}', name: 'environment.outgoing-requests')]
-//    public function show(int $environmentId, string $identifier)
-//    {
-//        return Inertia::render('Environment/OutgoingRequestEvent/Show', [
-//            'identifier' => $identifier,
-//        ]);
-//    }
+    //    #[Get('/{identifier}', name: 'environment.outgoing-requests')]
+    //    public function show(int $environmentId, string $identifier)
+    //    {
+    //        return Inertia::render('Environment/OutgoingRequestEvent/Show', [
+    //            'identifier' => $identifier,
+    //        ]);
+    //    }
 }
