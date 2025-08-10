@@ -18,6 +18,7 @@ final class UserChartsAction
         $this->setModel(UserEvent::class);
         $this->setChartConfig([
             [
+                'type' => 'chart',
                 'chartType' => 'bar',
                 'series' => ['unique_users'],
                 'seriesTitles' => ['Unique Users'],
@@ -31,6 +32,7 @@ final class UserChartsAction
                 'headerType' => 'number',
             ],
             [
+                'type' => 'chart',
                 'chartType' => 'bar',
                 'series' => ['authenticated_count', 'unauthenticated_count'],
                 'seriesTitles' => ['Authenticated', 'Guest'],
