@@ -14,15 +14,21 @@ final class GetReportingPeriodAction
         $endDate = Carbon::now('UTC')->endOfHour();
         $startDate = $endDate->copy();
 
+        $textPeriod = "";
+        $value = 0;
+
         if (preg_match('/^(\d+)([hd])$/i', $period, $matches)) {
             $value = (int) $matches[1];
             $unit = mb_strtolower($matches[2]);
 
             switch (mb_strtolower($unit)) {
                 case 'h':
-                    $startDate->subHours($value)->startOfHour();
+                    $textPeriod = "hour";
+                    $startDate->subHours($value);
+                    if ($value !== 1) { $startDate->startOfHour();}
                     break;
                 case 'd':
+                    $textPeriod = "day";
                     $startDate->subDays($value)->startOfDay();
                     break;
             }
@@ -31,6 +37,7 @@ final class GetReportingPeriodAction
         return [
             $startDate,
             $endDate,
+            "{$value} {$textPeriod}" . ($value !== 1 ? 's' : ''),
         ];
     }
 }

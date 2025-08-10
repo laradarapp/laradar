@@ -16,6 +16,7 @@ final class JobChartsAction
         $this->setModel(JobAttemptEvent::class);
         $this->setChartConfig([
             [
+                'type' => 'chart',
                 'chartType' => 'bar',
                 'series' => ['failed_count', 'processed_count', 'released_count'],
                 'seriesTitles' => ['Failed', 'Processed', 'Released'],
@@ -29,6 +30,7 @@ final class JobChartsAction
                 'headerType' => 'number',
             ],
             [
+                'type' => 'chart',
                 'chartType' => 'line',
                 'series' => ['avg_duration'],
                 'seriesTitles' => ['Average'],

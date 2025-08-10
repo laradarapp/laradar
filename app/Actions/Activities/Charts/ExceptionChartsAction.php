@@ -16,6 +16,7 @@ final class ExceptionChartsAction
         $this->setModel(ExceptionEvent::class);
         $this->setChartConfig([
             [
+                'type' => 'chart',
                 'chartType' => 'bar',
                 'series' => ['handled_count', 'unhandled_count'],
                 'seriesTitles' => ['Handled', 'Unhandled'],
@@ -29,6 +30,7 @@ final class ExceptionChartsAction
                 'headerType' => 'number',
             ],
             [
+                'type' => 'chart',
                 'chartType' => 'bar',
                 'series' => ['guests_count', 'users_count'],
                 'seriesTitles' => ['Guests', 'Users'],

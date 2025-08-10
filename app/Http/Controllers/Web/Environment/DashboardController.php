@@ -16,7 +16,7 @@ final class DashboardController extends Controller
     public function __invoke(string $environment)
     {
         return Inertia::render('Environment/Dashboard', [
-            'activityChartsUrl' => route('environment.charts.requests', ['environment' => $environment]),
+            'activityChartsUrl' => route('environment.charts.dashboard.activity', ['environment' => $environment]),
         ]);
     }
 }

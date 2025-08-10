@@ -16,6 +16,7 @@ final class CommandChartsAction
         $this->setModel(CommandEvent::class);
         $this->setChartConfig([
             [
+                'type' => 'chart',
                 'chartType' => 'bar',
                 'series' => ['success_count', 'failed_count'],
                 'seriesTitles' => ['Successful', 'Unsuccessful'],
@@ -29,6 +30,7 @@ final class CommandChartsAction
                 'headerType' => 'number',
             ],
             [
+                'type' => 'chart',
                 'chartType' => 'line',
                 'series' => ['avg_duration'],
                 'seriesTitles' => ['Average'],

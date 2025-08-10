@@ -20,7 +20,7 @@ final class UserChartsAction
             [
                 'chartType' => 'bar',
                 'series' => ['unique_users'],
-                'seriesTitles' => ['Authenticated Users'],
+                'seriesTitles' => ['Unique Users'],
                 'seriesTypes' => ['number'],
                 'subHeaders' => [],
                 'subHeaderTitles' => [],

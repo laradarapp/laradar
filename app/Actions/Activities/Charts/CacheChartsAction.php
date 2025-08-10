@@ -16,6 +16,7 @@ final class CacheChartsAction
         $this->setModel(CacheEvent::class);
         $this->setChartConfig([
             [
+                'type' => 'chart',
                 'chartType' => 'bar',
                 'series' => ['hit_count', 'miss_count', ['delete_count', 'write_count']],
                 'seriesTitles' => ['Hits', 'Misses', 'Others'],
@@ -29,6 +30,7 @@ final class CacheChartsAction
                 'headerType' => 'number',
             ],
             [
+                'type' => 'chart',
                 'chartType' => 'bar',
                 'series' => ['write_count', 'delete_count'],
                 'seriesTitles' => ['Writes', 'Deletes'],

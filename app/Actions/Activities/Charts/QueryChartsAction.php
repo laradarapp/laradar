@@ -16,6 +16,7 @@ final class QueryChartsAction
         $this->setModel(QueryEvent::class);
         $this->setChartConfig([
             [
+                'type' => 'chart',
                 'chartType' => 'bar',
                 'series' => ['count'],
                 'seriesTitles' => ['Count'],
@@ -29,6 +30,7 @@ final class QueryChartsAction
                 'headerType' => 'number',
             ],
             [
+                'type' => 'chart',
                 'chartType' => 'line',
                 'series' => ['avg_duration', 'max_duration'],
                 'seriesTitles' => ['Average', 'Max'],

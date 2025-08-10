@@ -22,6 +22,11 @@ trait IsChart
         $this->chartConfig = $config;
     }
 
+    public function getChartConfig(): array
+    {
+        return $this->chartConfig;
+    }
+
     public function prepareChartData($aggregations = [], $filters = []): array
     {
         /** @var EventAnalyticsService $analyticsService */

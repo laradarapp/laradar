@@ -57,7 +57,7 @@ final class EventAnalyticsService
     ): array {
         $query = is_string($model) ? $model::query() : $model->newQuery();
 
-        [$startDate, $endDate] = $this->getReportingPeriodAction->handle();
+        [$startDate, $endDate, $textPeriod] = $this->getReportingPeriodAction->handle();
         $query->whereBetween($timestampColumn, [
             $startDate->timestamp,
             $endDate->timestamp,
@@ -92,10 +92,13 @@ final class EventAnalyticsService
             }
         }
 
-        return $query
-            ->selectRaw(implode(', ', $selectStatements))
-            ->first()
-            ->toArray();
+        return [
+            ...$query
+                ->selectRaw(implode(', ', $selectStatements))
+                ->first()
+                ->toArray(),
+            'period' => $textPeriod,
+        ];
     }
 
     public function determineInterval(float $diffInHours): array

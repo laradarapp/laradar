@@ -16,6 +16,7 @@ final class NotificationChartsAction
         $this->setModel(MailEvent::class);
         $this->setChartConfig([
             [
+                'type' => 'chart',
                 'chartType' => 'bar',
                 'series' => ['count'],
                 'seriesTitles' => ['Calls'],
@@ -29,6 +30,7 @@ final class NotificationChartsAction
                 'headerType' => 'number',
             ],
             [
+                'type' => 'chart',
                 'chartType' => 'line',
                 'series' => ['avg_duration'],
                 'seriesTitles' => ['Average'],

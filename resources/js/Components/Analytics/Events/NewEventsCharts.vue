@@ -6,7 +6,7 @@
             </div>
         </template>
         <template v-for="n in chartCount" :key="n" #[`column-${n}`]>
-            <div class="flex flex-col gap-2" v-if="!loading && error == null">
+            <div class="flex flex-col gap-2" v-if="!loading && error == null && chartConfig[n - 1]['type'] === 'chart'">
                 <div class="flex flex-row justify-between">
                     <div class="pt-3 px-4 flex flex-col gap-1">
                         <span class="font-mono tracking-tight leading-tight text-gray-500 font-light uppercase text-xs">{{ chartConfig[n - 1]['headerTitle'] }}</span>
@@ -42,6 +42,25 @@
                     </div>
                 </div>
             </div>
+            <div class="flex flex-col gap-2 h-full" v-if="!loading && error == null && chartConfig[n - 1]['type'] !== 'chart'">
+                <div class="flex-1">
+                    <div class="flex flex-col items-center justify-between h-full text-center p-6 ">
+                        <span class="text-sm font-mono tracking-tight leading-tight text-gray-500 font-light uppercase">
+                            {{ summaryData[chartConfig[n - 1]['data']] < 1 ? 'No' : summaryData[chartConfig[n - 1]['data']] }} {{ chartConfig[n-1]['text'] }} {{ summaryData['period'] }}
+                        </span>
+                        <component
+                            :is="summaryData[chartConfig[n - 1]['data']] > 0 ? 'XCircle' : 'CheckCircle'"
+                            :class="summaryData[chartConfig[n - 1]['data']] > 0 ? 'text-red-500' : 'text-primary'"
+                            class="size-24 mb-3"
+                        />
+                        <div class="text-right">
+                            <Link :href="chartConfig[n - 1]['viewUrl']" class="px-4 text-sm py-2 border border-gray-300 text-gray-600 rounded-md cursor-pointer hover:border-primary transition-all duration-300">
+                                View
+                            </Link>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </template>
     </Card>
 
@@ -63,7 +82,8 @@ import {
     ToolboxComponent,
     TooltipComponent
 } from "echarts/components";
-import {Loader2} from 'lucide-vue-next';
+import {Loader2, CheckCircle, XCircle} from 'lucide-vue-next';
+import {Link} from "@inertiajs/vue3";
 
 use([
     CanvasRenderer,
@@ -79,7 +99,7 @@ use([
 
 export default {
     name: "NewEventsCharts",
-    components: {Card, VChart, Loader2},
+    components: {Link, Card, VChart, Loader2, CheckCircle, XCircle},
     props: {
         title: {
             type: String,
@@ -131,6 +151,7 @@ export default {
             let data = [];
             for (let i = 0; i < this.chartConfig.length; i++) {
                 data.push([]);
+                if (this.chartConfig[i]['type'] !== 'chart') continue;
                 for (let j = 0; j < this.chartConfig[i]['series'].length; j++) {
                     let item = this.chartConfig[i]['series'][j];
                     let seriesData = [];
@@ -153,6 +174,10 @@ export default {
             this.chartSeries = data;
             this.chartData = [];
             for (let i = 0; i < this.chartConfig.length; i++) {
+                if (this.chartConfig[i]['type'] !== 'chart') {
+                    this.chartOptions.push(null);
+                    continue;
+                }
                 let config = this.getChartConfig(i);
                 this.chartOptions.push(config);
             }

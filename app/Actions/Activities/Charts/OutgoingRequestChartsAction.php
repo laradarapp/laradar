@@ -16,6 +16,7 @@ final class OutgoingRequestChartsAction
         $this->setModel(OutgoingRequestEvent::class);
         $this->setChartConfig([
             [
+                'type' => 'chart',
                 'chartType' => 'bar',
                 'series' => ['2xx_count', '4xx_count', '5xx_count'],
                 'seriesTitles' => ['1/2/3xx', '4xx', '5xx'],
@@ -29,6 +30,7 @@ final class OutgoingRequestChartsAction
                 'headerType' => 'number',
             ],
             [
+                'type' => 'chart',
                 'chartType' => 'line',
                 'series' => ['avg_duration', 'max_duration'],
                 'seriesTitles' => ['Average', 'Max'],

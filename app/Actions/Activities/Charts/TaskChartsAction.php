@@ -16,6 +16,7 @@ final class TaskChartsAction
         $this->setModel(ScheduledTaskEvent::class);
         $this->setChartConfig([
             [
+                'type' => 'chart',
                 'chartType' => 'bar',
                 'series' => ['failed_count', 'processed_count', 'skipped_count'],
                 'seriesTitles' => ['Failed', 'Processed', 'Skipped'],
@@ -29,6 +30,7 @@ final class TaskChartsAction
                 'headerType' => 'number',
             ],
             [
+                'type' => 'chart',
                 'chartType' => 'line',
                 'series' => ['avg_duration'],
                 'seriesTitles' => ['Average'],
