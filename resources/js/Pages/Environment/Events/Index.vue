@@ -9,15 +9,15 @@
         <div class="space-y-6">
             <NewEventsCharts v-if="hasCharts" :analytics-url="analyticsUrl" />
             <InlineTable
-                :title="`${tableData.data.total} ${objectPlural}`"
+                :title="`${tableData.data.total} ` + ((tableData.data.total === 1) ? nameSingular : namePlural)"
                 :columns="tableData.columns"
                 :rows="tableData.data"
-                :plural="objectPlural"
+                :plural="namePlural"
                 :pagination="tableData.data"
                 prop-name="tableData"
                 :sort="tableData.sort"
             >
-                <template #empty>No {{ objectPlural }} found</template>
+                <template #empty>No {{ namePlural }} found</template>
                 <template #cell-user="{ row }" >
                     <span class="mr-8">{{ row.user }}</span>
                     <span class="text-gray-500">{{ row.username }}</span>
@@ -72,7 +72,8 @@ export default {
     props: {
         title: String,
         analyticsUrl: String,
-        objectPlural: String,
+        nameSingular: String,
+        namePlural: String,
         tableData: Object,
         hasCharts: {
             type: Boolean,

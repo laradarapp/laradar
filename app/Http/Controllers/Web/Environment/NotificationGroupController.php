@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Http\Controllers\Web\Environment\Old;
+namespace App\Http\Controllers\Web\Environment;
 
 use App\Actions\Activities\Charts\NotificationChartsAction;
 use App\Actions\Activities\Tables\NotificationGroupsTableAction;
@@ -13,30 +13,24 @@ use Spatie\RouteAttributes\Attributes\Get;
 use Spatie\RouteAttributes\Attributes\Prefix;
 
 #[Prefix('/environment/{environment:id}/notifications')]
-final class NotificationEventController extends Controller
+final class NotificationGroupController extends Controller
 {
     #[Get('/', name: 'environment.notifications')]
-    public function index(
+    public function __invoke(
         string $environment,
         Request $request,
         NotificationGroupsTableAction $dataAction
     ) {
         return Inertia::render('Environment/Events/Index', [
             'title' => 'Notifications',
-            'analyticsUrl' => route('environment.notifications.full-analytics', ['environment' => $environment]),
-            'objectPlural' => 'notifications',
+            'analyticsUrl' => route('environment.charts.notifications', ['environment' => $environment]),
+            'namePlural' => 'notifications',
+            'nameSingular' => 'notification',
             'tableData' => $dataAction->handle(
                 sortBy: $request->get('sortBy') ?? null,
                 sortDir: $request->get('sortDir') ?? null,
                 search: $request->get('search') ?? null,
             ),
         ]);
-    }
-
-    #[Get('/analytics', name: 'environment.notifications.full-analytics')]
-    public function getFullAnalytics(
-        NotificationChartsAction $action,
-    ): array {
-        return $action->handle();
     }
 }

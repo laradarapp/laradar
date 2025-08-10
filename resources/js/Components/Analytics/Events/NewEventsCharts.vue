@@ -1,5 +1,5 @@
 <template>
-    <Card :columns="chartCount" inner-class="p-0" :loading="loading" loading-class="min-h-[286px] flex flex-col">
+    <Card :columns="chartCount" inner-class="p-0" :loading="loading" loading-class="min-h-[286px] flex flex-col" :header="title">
         <template #loading>
             <div class="flex-1 flex items-center justify-center">
                 <Loader2 class="animate-spin text-primary size-18" />
@@ -81,6 +81,10 @@ export default {
     name: "NewEventsCharts",
     components: {Card, VChart, Loader2},
     props: {
+        title: {
+            type: String,
+            default: null,
+        },
         analyticsUrl: {
             type: String,
             required: true,

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Http\Controllers\Web\Environment\Old;
+namespace App\Http\Controllers\Web\Environment;
 
 use App\Actions\Activities\Charts\ExceptionChartsAction;
 use App\Actions\Activities\Tables\ExceptionGroupsTableAction;
@@ -13,30 +13,24 @@ use Spatie\RouteAttributes\Attributes\Get;
 use Spatie\RouteAttributes\Attributes\Prefix;
 
 #[Prefix('/environment/{environment:id}/exceptions')]
-final class ExceptionEventController extends Controller
+final class ExceptionGroupController extends Controller
 {
     #[Get('/', name: 'environment.exceptions')]
-    public function index(
+    public function __invoke(
         string $environment,
         Request $request,
         ExceptionGroupsTableAction $dataAction
     ) {
         return Inertia::render('Environment/Events/Index', [
             'title' => 'Exceptions',
-            'objectPlural' => 'exceptions',
-            'analyticsUrl' => route('environment.exceptions.full-analytics', ['environment' => $environment]),
+            'analyticsUrl' => route('environment.charts.exceptions', ['environment' => $environment]),
+            'namePlural' => 'exceptions',
+            'nameSingular' => 'exception',
             'tableData' => $dataAction->handle(
                 sortBy: $request->get('sortBy') ?? null,
                 sortDir: $request->get('sortDir') ?? null,
                 search: $request->get('search') ?? null,
             ),
         ]);
-    }
-
-    #[Get('/analytics', name: 'environment.exceptions.full-analytics')]
-    public function getFullAnalytics(
-        ExceptionChartsAction $action,
-    ): array {
-        return $action->handle();
     }
 }

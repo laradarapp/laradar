@@ -7,10 +7,10 @@ use App\Http\Controllers\Controller;
 use Spatie\RouteAttributes\Attributes\Get;
 use Spatie\RouteAttributes\Attributes\Prefix;
 
-#[Prefix('/environment/{environment:id}/charts')]
+#[Prefix('/environment/{environment:id}/charts/requests')]
 class RequestChartsController extends Controller
 {
-    #[Get('/requests/{identifier?}', name: 'environment.charts.requests')]
+    #[Get('/{identifier?}', name: 'environment.charts.requests')]
     public function __invoke(
         RequestChartsAction $action,
         int $environmentId,

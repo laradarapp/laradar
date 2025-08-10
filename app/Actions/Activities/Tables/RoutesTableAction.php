@@ -20,7 +20,7 @@ final class RoutesTableAction
         ['key' => 'max_duration', 'label' => 'Max', 'class' => 'text-right w-28 hidden 2xl:table-cell', 'type' => 'microseconds', 'sortable' => true],
     ];
 
-    public function handle(?string $sortBy = null, ?string $search = null, ?string $sortDir = null, int $perPage = 10): array
+    public function handle(?string $sortBy = null, ?string $sortDir = null, ?string $search = null, int $perPage = 10): array
     {
         $sortBy ??= 'route';
         $sortDir ??= 'ASC';

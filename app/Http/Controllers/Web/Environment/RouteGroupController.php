@@ -25,11 +25,12 @@ final class RouteGroupController extends Controller
         return Inertia::render('Environment/Events/Index', [
             'title' => 'Requests',
             'analyticsUrl' => route('environment.charts.requests', ['environment' => $environment]),
-            'objectPlural' => 'routes',
+            'namePlural' => 'routes',
+            'nameSingular' => 'route',
             'tableData' => $dataAction->handle(
                 sortBy: $request->get('sortBy') ?? null,
-                search: $request->get('search') ?? null,
                 sortDir: $request->get('sortDir') ?? null,
+                search: $request->get('search') ?? null,
             ),
         ]);
     }
