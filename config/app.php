@@ -125,4 +125,16 @@ return [
         'store' => env('APP_MAINTENANCE_STORE', 'database'),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Laradar Configuration
+    |--------------------------------------------------------------------------
+    |
+    | These values apply directly to Laradar, and it's associated functionality,
+    | this includes enabling a demo mode, which stops users from adding or
+    | changing too much, which would stop the demo from working.
+    |
+     */
+
+    'demo_mode' => env('APP_DEMO_MODE', false),
 ];
