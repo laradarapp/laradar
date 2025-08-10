@@ -42,8 +42,11 @@
                     </div>
                 </div>
             </div>
-            <div class="flex flex-col gap-2 h-full" v-if="!loading && error == null && chartConfig[n - 1]['type'] !== 'chart'">
-                <div class="flex-1">
+            <div class="flex flex-col gap-2 h-full" v-if="chartConfig[n - 1]['type'] === 'warning'">
+                <div
+                    class="flex-1"
+                    :class="summaryData[chartConfig[n - 1]['data']] < 1 ? 'bg-primary/5' : 'bg-red-500/5'"
+                >
                     <div class="flex flex-col items-center justify-between h-full text-center p-6 ">
                         <span class="text-sm font-mono tracking-tight leading-tight text-gray-500 font-light uppercase">
                             {{ summaryData[chartConfig[n - 1]['data']] < 1 ? 'No' : summaryData[chartConfig[n - 1]['data']] }} {{ chartConfig[n-1]['text'] }} {{ summaryData['period'] }}
@@ -53,11 +56,12 @@
                             :class="summaryData[chartConfig[n - 1]['data']] > 0 ? 'text-red-500' : 'text-primary'"
                             class="size-24 mb-3"
                         />
-                        <div class="text-right">
-                            <Link :href="chartConfig[n - 1]['viewUrl']" class="px-4 text-sm py-2 border border-gray-300 text-gray-600 rounded-md cursor-pointer hover:border-primary transition-all duration-300">
-                                View
-                            </Link>
-                        </div>
+                        <Link
+                            :href="chartConfig[n - 1]['viewUrl']"
+                            class="px-4 text-sm py-2 border bg-white border-gray-300 text-gray-600 rounded-md cursor-pointer hover:border-primary transition-all duration-300"
+                        >
+                            View
+                        </Link>
                     </div>
                 </div>
             </div>

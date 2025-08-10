@@ -15,7 +15,6 @@ final class ActivityChartsController extends Controller
     #[Get('/', name: 'environment.charts.dashboard.activity')]
     public function __invoke(
         ActivityChartsAction $action,
-        int $environmentId,
     ): array {
         return $action->handle();
     }

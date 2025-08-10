@@ -15,8 +15,13 @@ final class DashboardController extends Controller
     #[Get('dashboard', name: 'environment.dashboard')]
     public function __invoke(string $environment)
     {
+        $links = ['environment' => $environment];
         return Inertia::render('Environment/Dashboard', [
-            'activityChartsUrl' => route('environment.charts.dashboard.activity', ['environment' => $environment]),
+            'charts' => [
+                ['title' => 'Activity', 'url' => route('environment.charts.dashboard.activity', $links)],
+                ['title' => 'Jobs', 'url' => route('environment.charts.dashboard.jobs', $links)],
+                ['title' => 'Application', 'url' => route('environment.charts.dashboard.exceptions', $links)],
+            ]
         ]);
     }
 }

@@ -3,7 +3,15 @@
         <template #actions>
             <ReportingPeriod />
         </template>
-        <NewEventsCharts title="Activity" :analytics-url="activityChartsUrl" />
+        <div class="space-y-6">
+            <NewEventsCharts
+                v-for="(chart, index) in charts"
+                :key="index"
+                :title="chart['title']"
+                :analytics-url="chart['url']"
+            />
+        </div>
+
     </Layout>
 </template>
 
@@ -17,7 +25,7 @@ export default defineComponent({
     name: "Dashboard",
     components: {NewEventsCharts, ReportingPeriod, Layout},
     props: {
-        activityChartsUrl: String
+        charts: Array
     }
 })
 </script>
