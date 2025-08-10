@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Actions\Activities\Tables;
 
-use App\Models\CacheEvent;
 use App\Models\ExceptionEvent;
 use Carbon\Carbon;
 use DB;
@@ -53,8 +52,9 @@ final class ExceptionGroupsTableAction
             ->paginate($perPage)
             ->withQueryString()
             ->through(function ($item) {
-                $item->last_seen = Carbon::createFromTimestamp($item->last_seen)
-                    ->diffForHumans();
+                $item->last_seen = Carbon::createFromTimestamp($item->last_seen)->diffForHumans();
+                $item->fullClass = $item->class;
+                $item->class = last(explode('\\', $item->fullClass));
 
                 return $item;
             });

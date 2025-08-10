@@ -41,7 +41,8 @@ import {
     Archive,
     ExternalLink,
     ChevronsUpDown,
-    Users
+    Users,
+    Workflow
 } from 'lucide-vue-next';
 import {Link, router, usePage} from "@inertiajs/vue3";
 import EnvironmentDropdown from "@/Layouts/Web/Components/EnvironmentDropdown.vue";
@@ -52,7 +53,7 @@ export default {
         Link,
         EnvironmentDropdown,
         ChevronsUpDown,
-        LayoutDashboard, ShieldX, ScrollText, FolderCog, Bug, Activity, Terminal, Clock, Database, Bell, Mail, Archive, ExternalLink, Users},
+        LayoutDashboard, ShieldX, ScrollText, FolderCog, Bug, Activity, Terminal, Clock, Database, Bell, Mail, Archive, ExternalLink, Users, Workflow},
     props: {
         environment: Object,
     },
@@ -79,6 +80,13 @@ export default {
                     icon: 'Activity',
                     route: 'environment.requests*',
                     href: '/requests'
+                },
+                {
+                    name: 'jobs',
+                    label: 'Jobs',
+                    icon: 'Workflow',
+                    route: 'environment.jobs*',
+                    href: '/jobs'
                 },
                 {
                     name: 'commands',

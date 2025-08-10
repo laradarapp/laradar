@@ -27,6 +27,15 @@
                         <span class="mr-8">{{ row.user }}</span>
                         <span class="text-gray-500">{{ row.username }}</span>
                     </template>
+                    <template #cell-cron="{ row }" >
+                        <div class="inline-flex items-center min-w-0 text-xs">
+                            <Tooltip position="top" :delay="200" :text="row.readableCron">
+                                <div class="truncate text-gray-500 text-xs">
+                                    {{ row.cron }}
+                                </div>
+                            </Tooltip>
+                        </div>
+                    </template>
                     <template #cell-exception="{ row }" >
                         <div class="inline-flex items-center min-w-0 text-xs">
                             <span class="mr-4">{{ row.class }}</span>

@@ -134,10 +134,13 @@ final class SyncEventGroupingsAction
         }
     }
 
-    public function getValueFromModel(mixed $model, string|array $attributes, ?string $default): ?string
+    public function getValueFromModel(mixed $model, null|string|array $attributes, ?string $default): ?string
     {
         $data = [];
-        if (is_array($attributes)) {
+        if (is_null($attributes)) {
+            $data[] = null;
+        }
+        else if (is_array($attributes)) {
             foreach ($attributes as $attribute) {
                 $data[] = $model->$attribute;
             }
