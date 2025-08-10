@@ -13,7 +13,7 @@ use Lorisleiva\CronTranslator\CronTranslator;
 final class TasksTableAction
 {
     private array $columns = [
-        ['key' => 'name', 'label' => 'Task', 'class' => 'truncate', 'sortable' => true],
+        ['key' => 'name', 'label' => 'Task', 'class' => 'truncate w-full', 'sortable' => true],
         ['key' => 'cron', 'label' => 'Schedule', 'class' => 'text-right truncate w-52', 'sortable' => false],
         ['key' => 'total_count', 'label' => 'Calls', 'class' => 'text-right w-26', 'sortable' => true],
         ['key' => 'avg_duration', 'label' => 'Avg', 'class' => 'text-right w-26', 'type' => 'microseconds', 'sortable' => true],

@@ -2,11 +2,9 @@
 
 declare(strict_types=1);
 
-namespace App\Http\Controllers\Web\Environment;
+namespace App\Http\Controllers\Web\Environment\Old;
 
-use App\Actions\Activities\Charts\CommandChartsAction;
 use App\Actions\Activities\Charts\UserChartsAction;
-use App\Actions\Activities\old\CommandRunsTableAction;
 use App\Actions\Activities\Tables\UsersTableAction;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Http\Controllers\Web\Environment;
+namespace App\Http\Controllers\Web\Environment\Old;
 
 use App\Actions\Activities\Charts\OutgoingRequestChartsAction;
 use App\Actions\Activities\Tables\OutgoingHostsTableAction;

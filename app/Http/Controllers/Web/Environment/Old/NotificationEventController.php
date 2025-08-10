@@ -2,29 +2,29 @@
 
 declare(strict_types=1);
 
-namespace App\Http\Controllers\Web\Environment;
+namespace App\Http\Controllers\Web\Environment\Old;
 
-use App\Actions\Activities\Charts\CacheChartsAction;
-use App\Actions\Activities\Tables\CacheKeysTableAction;
+use App\Actions\Activities\Charts\NotificationChartsAction;
+use App\Actions\Activities\Tables\NotificationGroupsTableAction;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Spatie\RouteAttributes\Attributes\Get;
 use Spatie\RouteAttributes\Attributes\Prefix;
 
-#[Prefix('/environment/{environment:id}/cache')]
-final class CacheEventController extends Controller
+#[Prefix('/environment/{environment:id}/notifications')]
+final class NotificationEventController extends Controller
 {
-    #[Get('/', name: 'environment.cache')]
+    #[Get('/', name: 'environment.notifications')]
     public function index(
         string $environment,
         Request $request,
-        CacheKeysTableAction $dataAction
+        NotificationGroupsTableAction $dataAction
     ) {
         return Inertia::render('Environment/Events/Index', [
-            'title' => 'Cache',
-            'analyticsUrl' => route('environment.cache.analytics', ['environment' => $environment]),
-            'objectPlural' => 'keys',
+            'title' => 'Notifications',
+            'analyticsUrl' => route('environment.notifications.full-analytics', ['environment' => $environment]),
+            'objectPlural' => 'notifications',
             'tableData' => $dataAction->handle(
                 sortBy: $request->get('sortBy') ?? null,
                 sortDir: $request->get('sortDir') ?? null,
@@ -33,9 +33,9 @@ final class CacheEventController extends Controller
         ]);
     }
 
-    #[Get('/analytics', name: 'environment.cache.analytics')]
+    #[Get('/analytics', name: 'environment.notifications.full-analytics')]
     public function getFullAnalytics(
-        CacheChartsAction $action,
+        NotificationChartsAction $action,
     ): array {
         return $action->handle();
     }

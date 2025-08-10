@@ -10,7 +10,7 @@ use DB;
 final class CommandGroupsTableAction
 {
     private array $columns = [
-        ['key' => 'name', 'label' => 'Command', 'class' => 'truncate', 'sortable' => true],
+        ['key' => 'name', 'label' => 'Command', 'class' => 'truncate w-full', 'sortable' => true],
         ['key' => 'success_count', 'label' => 'Success', 'class' => 'text-right w-26', 'type' => 'number', 'sortable' => true],
         ['key' => 'failed_count', 'label' => 'Failed', 'class' => 'text-right w-26', 'type' => 'number', 'sortable' => true],
         ['key' => 'count', 'label' => 'Total', 'class' => 'text-right w-26', 'type' => 'number', 'sortable' => true],

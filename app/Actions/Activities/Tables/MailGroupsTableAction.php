@@ -10,7 +10,7 @@ use DB;
 final class MailGroupsTableAction
 {
     private array $columns = [
-        ['key' => 'name', 'label' => 'Mail', 'class' => 'truncate', 'sortable' => true],
+        ['key' => 'name', 'label' => 'Mail', 'class' => 'truncate w-full', 'sortable' => true],
         ['key' => 'count', 'label' => 'Count', 'class' => 'text-right w-26', 'type' => 'number', 'sortable' => true],
         ['key' => 'avg_duration', 'label' => 'Avg', 'class' => 'text-right w-32 hidden xl:table-cell', 'type' => 'microseconds', 'sortable' => true],
         ['key' => 'max_duration', 'label' => 'Max', 'class' => 'text-right w-32 hidden 2xl:table-cell', 'type' => 'microseconds', 'sortable' => true],

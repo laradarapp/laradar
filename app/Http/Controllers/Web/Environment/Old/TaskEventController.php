@@ -2,14 +2,9 @@
 
 declare(strict_types=1);
 
-namespace App\Http\Controllers\Web\Environment;
+namespace App\Http\Controllers\Web\Environment\Old;
 
-use App\Actions\Activities\Charts\JobChartsAction;
-use App\Actions\Activities\Charts\QueryChartsAction;
 use App\Actions\Activities\Charts\TaskChartsAction;
-use App\Actions\Activities\old\GetQueryDataAction;
-use App\Actions\Activities\Tables\JobGroupsTableAction;
-use App\Actions\Activities\Tables\QueryGroupsTableAction;
 use App\Actions\Activities\Tables\TasksTableAction;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;

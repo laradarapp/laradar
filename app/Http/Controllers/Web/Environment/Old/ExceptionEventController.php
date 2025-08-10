@@ -2,14 +2,10 @@
 
 declare(strict_types=1);
 
-namespace App\Http\Controllers\Web\Environment;
+namespace App\Http\Controllers\Web\Environment\Old;
 
-use App\Actions\Activities\Charts\CacheChartsAction;
 use App\Actions\Activities\Charts\ExceptionChartsAction;
-use App\Actions\Activities\Charts\MailChartsAction;
-use App\Actions\Activities\Tables\CacheKeysTableAction;
 use App\Actions\Activities\Tables\ExceptionGroupsTableAction;
-use App\Actions\Activities\Tables\LogsTableAction;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Inertia\Inertia;

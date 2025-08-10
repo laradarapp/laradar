@@ -2,29 +2,29 @@
 
 declare(strict_types=1);
 
-namespace App\Http\Controllers\Web\Environment;
+namespace App\Http\Controllers\Web\Environment\Old;
 
-use App\Actions\Activities\Charts\NotificationChartsAction;
-use App\Actions\Activities\Tables\NotificationGroupsTableAction;
+use App\Actions\Activities\Charts\MailChartsAction;
+use App\Actions\Activities\Tables\MailGroupsTableAction;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Spatie\RouteAttributes\Attributes\Get;
 use Spatie\RouteAttributes\Attributes\Prefix;
 
-#[Prefix('/environment/{environment:id}/notifications')]
-final class NotificationEventController extends Controller
+#[Prefix('/environment/{environment:id}/mail')]
+final class MailEventController extends Controller
 {
-    #[Get('/', name: 'environment.notifications')]
+    #[Get('/', name: 'environment.mail')]
     public function index(
         string $environment,
         Request $request,
-        NotificationGroupsTableAction $dataAction
+        MailGroupsTableAction $dataAction
     ) {
         return Inertia::render('Environment/Events/Index', [
-            'title' => 'Notifications',
-            'analyticsUrl' => route('environment.notifications.full-analytics', ['environment' => $environment]),
-            'objectPlural' => 'notifications',
+            'title' => 'Mail',
+            'analyticsUrl' => route('environment.mail.full-analytics', ['environment' => $environment]),
+            'objectPlural' => 'mail',
             'tableData' => $dataAction->handle(
                 sortBy: $request->get('sortBy') ?? null,
                 sortDir: $request->get('sortDir') ?? null,
@@ -33,9 +33,9 @@ final class NotificationEventController extends Controller
         ]);
     }
 
-    #[Get('/analytics', name: 'environment.notifications.full-analytics')]
+    #[Get('/analytics', name: 'environment.mail.full-analytics')]
     public function getFullAnalytics(
-        NotificationChartsAction $action,
+        MailChartsAction $action,
     ): array {
         return $action->handle();
     }

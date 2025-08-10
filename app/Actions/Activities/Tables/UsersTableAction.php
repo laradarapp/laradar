@@ -22,7 +22,7 @@ final class UsersTableAction
 
     public function handle(?string $sortBy = null, ?string $search = null, ?string $sortDir = null, int $perPage = 10): array
     {
-        $sortBy ??= 'name';
+        $sortBy ??= 'user';
         $sortDir ??= 'ASC';
 
         /** @var GetReportingPeriodAction $action */

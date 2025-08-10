@@ -11,7 +11,7 @@ final class RoutesTableAction
 {
     private array $columns = [
         ['key' => 'method', 'label' => 'Methods', 'class' => 'w-24 font-mono text-xs', 'sortable' => true],
-        ['key' => 'route', 'label' => 'Route', 'class' => 'truncate', 'sortable' => true],
+        ['key' => 'route', 'label' => 'Route', 'class' => 'truncate w-full', 'sortable' => true],
         ['key' => 'twos', 'label' => '1/2/3XX', 'class' => 'text-right w-24', 'type' => 'number', 'sortable' => true],
         ['key' => 'fours', 'label' => '4XX', 'class' => 'text-right w-22', 'type' => 'number', 'sortable' => true],
         ['key' => 'fives', 'label' => '5XX', 'class' => 'text-right w-22', 'type' => 'number', 'sortable' => true],
