@@ -55,3 +55,24 @@ it('stores rows a day apart in two partitions', function (): void {
         ['partition' => '20261229', 'timestamp' => '2026-12-29 00:00:00.000000'],
     ]);
 });
+
+it('stores rows of more than 100 days once when the same insert is sent twice', function (): void {
+    $environmentUuid = (string) Str::uuid();
+    $token = Str::uuid7().':request_events';
+    $rows = array_map(fn (int $day): array => [
+        'environment_uuid' => $environmentUuid,
+        'group_hash' => hash('xxh128', ''),
+        'timestamp' => gmdate('Y-m-d H:i:s', 1_790_000_000 + $day * 86_400),
+    ], range(1, 120));
+
+    $stored = fn (): array => $this->clickHouseRows(<<<SQL
+        SELECT toUInt32(count()) AS rows, toUInt32(uniqExact(_partition_id)) AS days
+        FROM request_events WHERE environment_uuid = '{$environmentUuid}'
+        SQL);
+
+    app(ClickHouse::class)->insert('request_events', $rows, $token);
+    expect($stored())->toBe([['rows' => 120, 'days' => 120]]);
+
+    app(ClickHouse::class)->insert('request_events', $rows, $token);
+    expect($stored())->toBe([['rows' => 120, 'days' => 120]]);
+});

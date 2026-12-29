@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Services\ClickHouse\ClickHouse;
 use App\Services\Spool\Spool;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
@@ -88,6 +89,27 @@ it('stores records whose numbers do not fit their columns, together with the res
         ['path' => '/c', 'status' => 0, 'duration' => (string) PHP_INT_MAX, 'timestamp' => '2149-06-06 23:59:59.999999', 'day' => '2149-06-06'],
     ])
         ->and(($this->storedPaths)($environmentUuid))->toBe(['/a', '/b', '/c'])
+        ->and($this->spoolFiles('*'))->toBe([]);
+});
+
+it('stores a backlog of more than 100 days, and only once when it is drained again', function (): void {
+    $environmentUuid = ($this->accept)(gzencode(implode("\n", array_map(
+        fn (int $day): string => ($this->record)("/{$day}", ['timestamp' => (1_790_000_000 + $day * 86_400) * 1_000_000]),
+        range(1, 120),
+    ))));
+    $sealed = app(Spool::class)->seal();
+    File::copyDirectory($sealed, $this->spoolPath('copy'));
+
+    $this->artisan('laradar:drain --once')->assertSuccessful();
+
+    expect(($this->storedPaths)($environmentUuid))->toHaveCount(120)
+        ->and($this->spoolFiles('sealed'))->toBe([]);
+
+    // As after a crash between the insert and the deletion.
+    rename($this->spoolPath('copy'), $sealed);
+    $this->artisan('laradar:drain --once')->assertSuccessful();
+
+    expect(($this->storedPaths)($environmentUuid))->toHaveCount(120)
         ->and($this->spoolFiles('*'))->toBe([]);
 });
 

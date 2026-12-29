@@ -71,7 +71,9 @@ final readonly class ClickHouse
 
         // The rows travel as the request body. The client's writeWithParams() would put them in the URL.
         $sql = "INSERT INTO {$table} SETTINGS insert_deduplication_token = '{$deduplicationToken}', "
-            .'async_insert = 0, deduplicate_blocks_in_dependent_materialized_views = 1 FORMAT JSONEachRow';
+            .'async_insert = 0, deduplicate_blocks_in_dependent_materialized_views = 1, '
+            // A backlog may span more days, and so partitions, than the default limit of 100.
+            .'max_partitions_per_insert_block = 0 FORMAT JSONEachRow';
 
         try {
             $this->client->streamWrite(new StreamWrite($stream), $sql);
