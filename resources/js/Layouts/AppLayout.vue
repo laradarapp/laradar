@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue';
-import { usePage } from '@inertiajs/vue3';
-import { Settings } from 'lucide-vue-next';
+import { Link, usePage } from '@inertiajs/vue3';
+import { Server, Settings } from 'lucide-vue-next';
 import AppBadge from '@/Components/AppBadge.vue';
 import AppLogo from '@/Components/AppLogo.vue';
 import AppNavItem from '@/Components/AppNavItem.vue';
@@ -18,7 +18,13 @@ const environment = computed(() => page.props.environment);
                 <AppLogo class="[--logo-beam:var(--topbar-accent)]" />
                 <span class="h-5 w-px bg-topbar-line" />
                 <div class="flex items-center gap-2">
-                    <span :class="environment ? 'text-topbar-muted' : 'font-medium'">{{ team.name }}</span>
+                    <Link
+                        :href="`/teams/${team.id}/environments`"
+                        class="hover:text-topbar-ink"
+                        :class="environment ? 'text-topbar-muted' : 'font-medium'"
+                    >
+                        {{ team.name }}
+                    </Link>
                     <template v-if="environment">
                         <span class="text-topbar-line" aria-hidden="true">/</span>
                         <span class="font-medium">{{ environment.name }}</span>
@@ -40,6 +46,14 @@ const environment = computed(() => page.props.environment);
                         Settings
                     </AppNavItem>
                 </template>
+                <AppNavItem
+                    v-else
+                    :href="`/teams/${team.id}/environments`"
+                    :icon="Server"
+                    :active="page.component === 'Environments/Index'"
+                >
+                    Environments
+                </AppNavItem>
             </nav>
             <main class="flex min-w-0 flex-1 flex-col gap-4 px-8 py-6">
                 <slot />
