@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use App\Models\Environment;
 use App\Services\Spool\Spool;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Exceptions;
 
 beforeEach(function (): void {
     $this->environment = Environment::factory()->create();
@@ -120,6 +122,7 @@ it('does not confirm a batch when the spool cannot be written', function (): voi
 });
 
 it('does not blame the token when PostgreSQL is down', function (): void {
+    Exceptions::fake();
     $default = config('database.default');
     config([
         'database.connections.unreachable' => [...config("database.connections.{$default}"), 'port' => 1],
@@ -130,5 +133,6 @@ it('does not blame the token when PostgreSQL is down', function (): void {
 
     config(['database.default' => $default]);
 
-    expect($status)->toBe(500)->and(($this->stored)())->toBe([]);
+    expect($status)->toBe(503)->and(($this->stored)())->toBe([]);
+    Exceptions::assertReported(QueryException::class);
 });

@@ -6,12 +6,13 @@ namespace App\Http\Middleware;
 
 use App\Models\Environment;
 use Closure;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Finds the environment by its ingest token. A database failure is deliberately not caught: answering 401
- * would send the operator after a token that is fine.
+ * Finds the environment by its ingest token. A database failure is answered with 503, never 401, which would
+ * send the operator after a token that is fine.
  */
 final class AuthenticateIngestToken
 {
@@ -19,9 +20,14 @@ final class AuthenticateIngestToken
     {
         $token = (string) $request->bearerToken();
 
-        $environment = $token === ''
-            ? null
-            : Environment::query()->where('token_hash', hash('sha256', $token))->first();
+        try {
+            $environment = $token === ''
+                ? null
+                : Environment::query()->where('token_hash', hash('sha256', $token))->first();
+        } catch (QueryException $exception) {
+            report($exception);
+            abort(503, 'Laradar cannot check the ingest token for now.');
+        }
 
         abort_if($environment === null, 401, 'The ingest token is missing or unknown.');
 
