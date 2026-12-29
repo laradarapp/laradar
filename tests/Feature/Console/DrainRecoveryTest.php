@@ -315,9 +315,12 @@ it('recognises a replayed insert until 1,000 newer blocks have reached its table
             'received' => 1, 'receipts' => 1,
         ]);
     } finally {
-        // In this worker's own test database. So many partitions would slow every later change of a TTL.
-        app(ClickHouse::class)->statement("TRUNCATE TABLE {$table}");
-        app(ClickHouse::class)->statement('TRUNCATE TABLE event_rollups');
+        // In this worker's own test database. So many partitions would slow every later change of a TTL, and the
+        // files of dropped ones, which ClickHouse keeps for eight minutes, slow every run within that time.
+        foreach ([$table, 'event_rollups'] as $filled) {
+            app(ClickHouse::class)->statement("ALTER TABLE {$filled} MODIFY SETTING old_parts_lifetime = 1");
+            app(ClickHouse::class)->statement("TRUNCATE TABLE {$filled}");
+        }
     }
 
     expect($this->clickHouseRows(

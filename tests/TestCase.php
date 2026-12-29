@@ -222,10 +222,14 @@ abstract class TestCase extends BaseTestCase
     {
         $config ??= config('laradar.clickhouse');
 
-        return new Client(
+        $client = new Client(
             ['host' => $config['host'], 'port' => $config['port'], 'username' => $config['username'], 'password' => $config['password']],
             ['database' => $database],
         );
+        // Emptying the tables of an earlier run can wait for its merges longer than the client's 20 seconds.
+        $client->setTimeout(120);
+
+        return $client;
     }
 
     private function guardDatabaseName(string $server, string $name): void
