@@ -19,7 +19,8 @@ it('partitions by day and orders by environment, group and time', function (): v
         ->toContain('ttl_only_drop_parts = 1')
         ->toContain('non_replicated_deduplication_window = 1000')
         ->toContain('fsync_after_insert = 1')
-        ->toContain('fsync_part_directory = 1');
+        ->toContain('fsync_part_directory = 1')
+        ->toContain('materialize_ttl_recalculate_only = 1');
 });
 
 it('stores rows a day apart in two partitions', function (): void {
