@@ -1,0 +1,78 @@
+@import 'tailwindcss';
+@import '@fontsource/ibm-plex-sans/400.css';
+@import '@fontsource/ibm-plex-sans/500.css';
+@import '@fontsource/ibm-plex-sans/600.css';
+@import '@fontsource/ibm-plex-mono/400.css';
+@import '@fontsource/ibm-plex-mono/500.css';
+@import '@fontsource/ibm-plex-mono/600.css';
+
+/*
+ * Design tokens. Every colour utility built from them, such as bg-surface or text-ink-muted, covers
+ * both colour schemes, so components need no dark: variants for these colours.
+ */
+:root {
+    color-scheme: light dark;
+
+    --page: #eef2f4;
+    --surface: #ffffff;
+    --sidebar: #f7f9fa;
+    --sunken: #f4f7f9;
+    --line: #d8e0e5;
+    --ink: #0f2230;
+    --ink-secondary: #33485a;
+    --ink-muted: #5a6e7d;
+    --ink-faint: #8597a3;
+    --accent: #0a8fa6;
+    --accent-ink: #087489;
+    --nav-active: #e3eef2;
+    --chart-bar: #9db4c2;
+    --ok: #2e9e6b;
+    --warning: #d9892b;
+    --error: #d43f4f;
+    --topbar: #0f2230;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --page: #0a1720;
+        --surface: #10222e;
+        --sidebar: #0c1b26;
+        --sunken: #0c1b26;
+        --line: #1e3442;
+        --ink: #e4edf2;
+        --ink-secondary: #b9c9d3;
+        --ink-muted: #8aa0ae;
+        --ink-faint: #5f7686;
+        --accent: #35c4da;
+        --accent-ink: #4fd1e3;
+        --nav-active: #14303d;
+        --chart-bar: #3a586b;
+        --ok: #3dbb82;
+        --warning: #e7a13f;
+        --error: #f0616f;
+        --topbar: #06111a;
+    }
+}
+
+@theme inline {
+    --font-sans: 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif;
+    --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+
+    --color-page: var(--page);
+    --color-surface: var(--surface);
+    --color-sidebar: var(--sidebar);
+    --color-sunken: var(--sunken);
+    --color-line: var(--line);
+    --color-ink: var(--ink);
+    --color-ink-secondary: var(--ink-secondary);
+    --color-ink-muted: var(--ink-muted);
+    --color-ink-faint: var(--ink-faint);
+    --color-accent: var(--accent);
+    --color-accent-ink: var(--accent-ink);
+    --color-nav-active: var(--nav-active);
+    --color-chart-bar: var(--chart-bar);
+    --color-ok: var(--ok);
+    --color-warning: var(--warning);
+    --color-error: var(--error);
+    --color-topbar: var(--topbar);
+}
