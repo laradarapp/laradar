@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Actions\Ingest\ApplyRetentionAction;
 use App\DTOs\Events\RequestEventDto;
 use App\Services\ClickHouse\ClickHouse;
 use App\Services\Spool\SetAsideFile;
@@ -80,19 +81,10 @@ function runUntilKilled(string $command, int $change): never
     exit(98);
 }
 
-/**
- * Each event type adds its table, its source name in the summary, and a record of a given age and duration.
- */
-dataset('recorded events', [
-    'request' => [
-        'request_events',
-        'request',
-        fn (int $daysAgo, int $duration): string => requestRecord([
-            'timestamp' => (int) now()->subDays($daysAgo)->getPreciseTimestamp(6),
-            'duration' => $duration,
-        ]),
-    ],
-]);
+beforeEach(function (): void {
+    // Once, before a test adds a thousand partitions, or the drainer would take a minute to change them all.
+    app(ApplyRetentionAction::class)();
+});
 
 it('stores every event exactly once wherever the drainer is killed', function (string $table, string $source, Closure $record): void {
     killAtEveryChange(

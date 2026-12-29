@@ -56,7 +56,7 @@ final class DrainCommand extends Command
 
             $spool->recover();
 
-            return $this->drainUntilTimeIsUp($spool, $seal, $drain);
+            return $this->drainUntilTimeIsUp($spool, $applyRetention, $seal, $drain);
         } catch (Throwable $exception) {
             // A disk step or our own code failed. Nothing that depends on it may run, so the process ends, and
             // its supervisor starts it again from what is on disk.
@@ -70,14 +70,21 @@ final class DrainCommand extends Command
         }
     }
 
-    private function drainUntilTimeIsUp(Spool $spool, SealNextBatchAction $seal, DrainSealedBatchAction $drain): int
+    private function drainUntilTimeIsUp(Spool $spool, ApplyRetentionAction $applyRetention, SealNextBatchAction $seal, DrainSealedBatchAction $drain): int
     {
         $stopAt = now()->addHour();
+        $isRetentionApplied = false;
 
         while (now()->lessThan($stopAt)) {
             $this->sealed = null;
 
             try {
+                // In here, so that an unreachable ClickHouse is waited for like any other time.
+                if (! $isRetentionApplied) {
+                    $applyRetention();
+                    $isRetentionApplied = true;
+                }
+
                 // Finish what is sealed before taking more: until then its batches have no receipts, and a
                 // resend of one would be stored again.
                 $this->sealed = $spool->nextSealed();

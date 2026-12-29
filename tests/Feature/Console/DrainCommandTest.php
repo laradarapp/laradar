@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Actions\Ingest\ApplyRetentionAction;
 use App\Actions\Ingest\DrainSealedBatchAction;
 use App\Actions\Ingest\SealNextBatchAction;
 use App\Models\Environment;
@@ -25,12 +26,22 @@ beforeEach(function (): void {
         "SELECT path FROM request_events WHERE environment_uuid = '{$environmentUuid}' ORDER BY path",
     ), 'path');
 
+    $this->bringBack = fn (ClickHouse $clickHouse, int $port) => (new ReflectionProperty(ClickHouse::class, 'client'))
+        ->getValue($clickHouse)->transport()->setHost(config('laradar.clickhouse.host'), $port);
+
     // Gives another server or database to the step that stores rows, and to nothing else.
     $this->drainWith = fn (?string $host, string $database = '') => app()->when(DrainSealedBatchAction::class)
         ->needs(ClickHouse::class)
         ->give(fn (): ClickHouse => $host === null ? app(ClickHouse::class) : new ClickHouse(
             $host, config('laradar.clickhouse.port'), $database, 'default', '',
         ));
+
+    $this->keep = function (int $days): void {
+        config(['laradar.retention_days' => $days]);
+        app(ApplyRetentionAction::class)();
+    };
+    // So that no drainer in these tests changes it, unless the test is about that.
+    ($this->keep)(30);
 
     $this->logged = [];
     Log::listen(function ($message): void {
@@ -91,31 +102,70 @@ it('stores records whose values do not fit their columns, together with the rest
         ->and($this->spoolFiles('*'))->toBe([]);
 });
 
+it('waits for ClickHouse at its start, then applies the retention once and drains', function (): void {
+    $environmentUuid = ($this->accept)();
+    ($this->keep)(31);
+    config(['laradar.retention_days' => 30]);
+    $this->logged = [];
+
+    $port = config('laradar.clickhouse.port');
+    config(['laradar.clickhouse.port' => 1]);
+    app()->forgetInstance(ClickHouse::class);
+
+    $waits = [];
+    Sleep::fake(syncWithCarbon: true);
+    Sleep::whenFakingSleep(function ($duration) use (&$waits, $port): void {
+        $waits[] = [(int) $duration->totalSeconds, $this->spoolFiles('incoming') === []];
+
+        if (count($waits) === 2) {
+            ($this->bringBack)(app(ClickHouse::class), $port);
+        }
+    });
+
+    $this->artisan('laradar:drain')->assertSuccessful();
+
+    config(['laradar.clickhouse.port' => $port]);
+
+    expect(array_slice($waits, 0, 3))->toBe([[5, false], [5, false], [1, true]])
+        ->and(array_map(fn ($message): array => [$message->level, $message->context['table'] ?? null, $message->context['days'] ?? null], $this->logged))
+        ->toBe([['error', null, null], ['error', null, null], ['info', 'request_events', 30], ['info', 'event_rollups', 30]])
+        ->and($this->storedFigures([$environmentUuid]))
+        ->toMatchArray(['rows' => 4, 'summarised_rows' => 4, 'received' => 4, 'receipts' => 1]);
+});
+
 it('stores a backlog of 90 days, skips older events, and stores it only once when it is drained again', function (): void {
-    // A minute of leeway for the time until the batch is sealed.
-    $environmentUuid = ($this->accept)(gzencode(implode("\n", array_map(
-        fn (int $day): string => ($this->record)("/{$day}", [
-            'timestamp' => (int) now()->subDays($day)->addMinute()->getPreciseTimestamp(6),
-        ]),
-        range(1, 91),
-    ))));
-    $sealed = app(Spool::class)->seal(app(Spool::class)->waiting());
-    File::copyDirectory($sealed, $this->spoolPath('copy'));
+    // With the default, ClickHouse would drop the older ones.
+    ($this->keep)(90);
+    $this->logged = [];
 
-    $this->artisan('laradar:drain --once')->assertSuccessful();
+    try {
+        // A minute of leeway for the time until the batch is sealed.
+        $environmentUuid = ($this->accept)(gzencode(implode("\n", array_map(
+            fn (int $day): string => ($this->record)("/{$day}", [
+                'timestamp' => (int) now()->subDays($day)->addMinute()->getPreciseTimestamp(6),
+            ]),
+            range(1, 91),
+        ))));
+        $sealed = app(Spool::class)->seal(app(Spool::class)->waiting());
+        File::copyDirectory($sealed, $this->spoolPath('copy'));
 
-    expect(($this->storedPaths)($environmentUuid))->toHaveCount(90)->not->toContain('/91')
-        ->and($this->logged)->toHaveCount(1)
-        ->and($this->logged[0]->context)->toBe(['drain_batch' => basename($sealed), 'set_aside' => 0, 'too_old' => 1])
-        ->and($this->spoolFiles('sealed'))->toBe([]);
+        $this->artisan('laradar:drain --once')->assertSuccessful();
 
-    // As after a crash between the insert and the deletion.
-    rename($this->spoolPath('copy'), $sealed);
-    $this->artisan('laradar:drain --once')->assertSuccessful();
+        expect(($this->storedPaths)($environmentUuid))->toHaveCount(90)->not->toContain('/91')
+            ->and($this->logged)->toHaveCount(1)
+            ->and($this->logged[0]->context)->toBe(['drain_batch' => basename($sealed), 'set_aside' => 0, 'too_old' => 1])
+            ->and($this->spoolFiles('sealed'))->toBe([]);
 
-    expect($this->storedFigures([$environmentUuid]))
-        ->toMatchArray(['rows' => 90, 'summarised_rows' => 90, 'received' => 90, 'receipts' => 1])
-        ->and($this->spoolFiles('*'))->toBe([]);
+        // As after a crash between the insert and the deletion.
+        rename($this->spoolPath('copy'), $sealed);
+        $this->artisan('laradar:drain --once')->assertSuccessful();
+
+        expect($this->storedFigures([$environmentUuid]))
+            ->toMatchArray(['rows' => 90, 'summarised_rows' => 90, 'received' => 90, 'receipts' => 1])
+            ->and($this->spoolFiles('*'))->toBe([]);
+    } finally {
+        ($this->keep)(30);
+    }
 });
 
 it('deletes a batch that holds no records at all', function (): void {
@@ -525,25 +575,20 @@ it('waits and retries the same batch, and stops after an hour', function (): voi
     $environmentUuid = ($this->accept)();
     $sealed = app(SealNextBatchAction::class)();
 
-    $port = config('laradar.clickhouse.port');
-    config(['laradar.clickhouse.port' => 1]);
-    app()->forgetInstance(ClickHouse::class);
+    $unreachable = new ClickHouse(config('laradar.clickhouse.host'), 1, config('laradar.clickhouse.database'), 'default', '');
+    app()->when(DrainSealedBatchAction::class)->needs(ClickHouse::class)->give(fn (): ClickHouse => $unreachable);
 
     $waits = [];
     Sleep::fake(syncWithCarbon: true);
-    Sleep::whenFakingSleep(function ($duration) use (&$waits, $port): void {
+    Sleep::whenFakingSleep(function ($duration) use (&$waits, $unreachable): void {
         $waits[] = (int) $duration->totalSeconds;
 
-        // ClickHouse comes back during the second wait.
         if (count($waits) === 2) {
-            (new ReflectionProperty(ClickHouse::class, 'client'))->getValue(app(ClickHouse::class))
-                ->transport()->setHost(config('laradar.clickhouse.host'), $port);
+            ($this->bringBack)($unreachable, config('laradar.clickhouse.port'));
         }
     });
 
     $this->artisan('laradar:drain')->assertSuccessful();
-
-    config(['laradar.clickhouse.port' => $port]);
 
     expect(array_slice($waits, 0, 4))->toBe([5, 5, 1, 1])
         ->and((int) $startedAt->diffInSeconds(now()))->toBe(3600)
