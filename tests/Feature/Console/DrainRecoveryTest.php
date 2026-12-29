@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use App\DTOs\Events\RequestEventDto;
 use App\Services\ClickHouse\ClickHouse;
+use App\Services\Spool\SetAsideFile;
 use App\Services\Spool\Spool;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Str;
@@ -89,8 +91,9 @@ dataset('recorded events', [
 it('stores every event exactly once wherever the drainer is killed', function (string $table, string $source, Closure $record): void {
     killAtEveryChange(
         prepare: function () use ($record): array {
-            [$first] = $this->acceptBatch(gzencode(implode("\n", [$record(0, 1), $record(1, 10), $record(2, 100)])));
+            [$first] = $this->acceptBatch(gzencode(implode("\n", [$record(0, 1), $record(1, 10), 'broken', $record(2, 100)])));
             [$second] = $this->acceptBatch(gzencode(implode("\n", [$record(0, 1_000), $record(2, 10_000)])));
+            [$damaged] = $this->acceptBatch(substr(gzencode($record(0, 1_000_000)), 0, -4));
             $resent = $this->acceptBatch(gzencode($record(0, 100_000)));
 
             app(ClickHouse::class)->insert('ingest_receipts', [[
@@ -100,10 +103,10 @@ it('stores every event exactly once wherever the drainer is killed', function (s
                 'received_at' => now()->format('Y-m-d H:i:s.v'),
             ]], Str::uuid7().':ingest_receipts');
 
-            return [$first, $second, $resent[0]];
+            return [$first, $second, $damaged, $resent[0]];
         },
         assert: function (array $prepared, string $when) use ($table, $source): void {
-            [$first, $second, $resent] = $prepared;
+            [$first, $second, $damaged, $resent] = $prepared;
 
             expect($this->storedFigures([$first], $table, $source))->toBe([
                 'rows' => 3, 'duration' => 111, 'summarised_rows' => 3, 'summarised_duration' => 111, 'received' => 3, 'receipts' => 1,
@@ -111,11 +114,61 @@ it('stores every event exactly once wherever the drainer is killed', function (s
                 ->and($this->storedFigures([$second], $table, $source))->toBe([
                     'rows' => 2, 'duration' => 11_000, 'summarised_rows' => 2, 'summarised_duration' => 11_000, 'received' => 2, 'receipts' => 1,
                 ], $when)
+                ->and($this->storedFigures([$damaged], $table, $source))->toBe([
+                    'rows' => 0, 'duration' => 0, 'summarised_rows' => 0, 'summarised_duration' => 0, 'received' => 0, 'receipts' => 1,
+                ], $when)
                 // It was stored before this test, as far as the drainer can know.
                 ->and($this->storedFigures([$resent], $table, $source))->toBe([
                     'rows' => 0, 'duration' => 0, 'summarised_rows' => 0, 'summarised_duration' => 0, 'received' => 1, 'receipts' => 1,
                 ], $when)
                 ->and($this->spoolFiles('*'))->toBe([], $when);
+
+            $setAside = fn (string $environmentUuid): array => array_merge(...array_map(
+                fn (string $path): array => iterator_to_array(app(SetAsideFile::class)->entries($path)),
+                glob($this->spoolPath("quarantine/records/{$environmentUuid}_*.set-aside")),
+            ));
+
+            expect($setAside($first))->toBe([
+                ['line' => 3, 'reason' => 'The line is not a JSON object.', 'data' => 'broken'],
+            ], $when)
+                ->and(array_column($setAside($damaged), 'line'))->toBe([0], $when)
+                ->and($setAside($second))->toBe([], $when);
         },
     );
 })->with('recorded events');
+
+it('keeps an earlier decision even if it can now read those records', function (string $table, string $source, Closure $record, bool $isInserted, bool $isMarked): void {
+    $lines = [$record(0, 1), $record(1, 10), $record(2, 100)];
+    [$environmentUuid] = $this->acceptBatch(gzencode(implode("\n", $lines)));
+    $sealed = app(Spool::class)->seal(app(Spool::class)->waiting());
+    [$file] = app(Spool::class)->sources($sealed);
+
+    // As an older version left it, which could not read the second line.
+    $entry = ['line' => 2, 'reason' => 'Unknown to the older version.', 'data' => $lines[1]];
+    app(Spool::class)->decide($file, [$entry]);
+
+    if ($isInserted) {
+        $rows = array_map(
+            fn (string $line): array => RequestEventDto::fromRecord($environmentUuid, json_decode($line, true))->toRow(),
+            [$lines[0], $lines[2]],
+        );
+        app(ClickHouse::class)->insert($table, $rows, basename($sealed).":{$table}");
+    }
+
+    if ($isMarked) {
+        app(Spool::class)->markStored($sealed, $table);
+    }
+
+    $this->artisan('laradar:drain --once')->assertSuccessful();
+
+    expect($this->storedFigures([$environmentUuid], $table, $source))->toBe([
+        'rows' => 2, 'duration' => 101, 'summarised_rows' => 2, 'summarised_duration' => 101, 'received' => 2, 'receipts' => 1,
+    ])
+        ->and(iterator_to_array(app(SetAsideFile::class)->entries($this->spoolPath('quarantine/records/'.$this->spoolFiles('quarantine/records')[0]))))
+        ->toBe([$entry])
+        ->and($this->spoolFiles('*'))->toBe([]);
+})->with('recorded events')->with([
+    'before the insert' => [false, false],
+    'between the insert and its marker' => [true, false],
+    'after the marker' => [true, true],
+]);
