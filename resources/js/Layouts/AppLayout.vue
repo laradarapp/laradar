@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
-import { Server, Settings } from '@lucide/vue';
+import { Activity, Server, Settings } from '@lucide/vue';
 import AppBadge from '@/Components/AppBadge.vue';
 import AppLogo from '@/Components/AppLogo.vue';
 import AppNavItem from '@/Components/AppNavItem.vue';
@@ -39,6 +39,14 @@ const environment = computed(() => page.props.environment);
         <div class="flex flex-1">
             <nav class="w-56 shrink-0 border-r border-line bg-sidebar" aria-label="Main">
                 <template v-if="environment">
+                    <h2 class="px-4 pt-4 pb-1.5 text-[11px] font-medium text-ink-faint">Web</h2>
+                    <AppNavItem
+                        :href="`/environments/${environment.uuid}/requests`"
+                        :icon="Activity"
+                        :active="page.component === 'Events/Requests'"
+                    >
+                        Requests
+                    </AppNavItem>
                     <h2 class="px-4 pt-4 pb-1.5 text-[11px] font-medium text-ink-faint">Environment</h2>
                     <AppNavItem
                         :href="`/environments/${environment.uuid}/settings`"
