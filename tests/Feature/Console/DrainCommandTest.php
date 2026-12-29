@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Actions\Ingest\SealNextBatchAction;
 use App\Services\ClickHouse\ClickHouse;
 use App\Services\Spool\Spool;
 use Illuminate\Support\Facades\Cache;
@@ -153,6 +154,7 @@ it('seals files that an interrupted run left in sealing', function (): void {
 it('keeps a refused batch unchanged and stores it once afterwards', function (): void {
     $database = config('laradar.clickhouse.database');
     $environmentUuid = ($this->accept)(gzencode(($this->record)('/marker')));
+    app(SealNextBatchAction::class)();
     ($this->useClickHouseDatabase)('laradar_test_missing');
 
     $this->artisan('laradar:drain --once')->assertFailed();

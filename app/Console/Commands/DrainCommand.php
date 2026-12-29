@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Console\Commands;
 
 use App\Actions\Ingest\DrainSealedBatchAction;
+use App\Actions\Ingest\SealNextBatchAction;
 use App\Services\ClickHouse\ClickHouseException;
 use App\Services\Spool\Spool;
 use Illuminate\Console\Attributes\Description;
@@ -27,7 +28,7 @@ final class DrainCommand extends Command
 
     private const int RETRY_SECONDS = 5;
 
-    public function handle(Spool $spool, DrainSealedBatchAction $drain): int
+    public function handle(Spool $spool, SealNextBatchAction $seal, DrainSealedBatchAction $drain): int
     {
         $spool->recover();
         $stopAt = now()->addHour();
@@ -37,8 +38,7 @@ final class DrainCommand extends Command
 
             try {
                 // Finish what is sealed before taking more.
-                $waiting = array_slice($spool->waiting(), 0, 10);
-                $sealed = $spool->nextSealed() ?? ($waiting === [] ? null : $spool->seal($waiting));
+                $sealed = $spool->nextSealed() ?? $seal();
 
                 if ($sealed !== null) {
                     $drain($sealed);
