@@ -40,12 +40,17 @@ final readonly class Spool
 
     private const string STORED = '.stored';
 
+    private const string REPLAY_REQUEST = 'replaying/request';
+
+    // With the limits on one batch, this keeps the insert of a replay within one block, like sealing does.
+    private const int REPLAYS_PER_DRAIN_BATCH = 10;
+
     // The table whose marker says that everything is stored. It is always written and deleted last.
     private const string LAST_TABLE = 'ingest_receipts';
 
     /**
      * @param  Closure|null  $afterChange  for the tests that kill the drainer: called after every rename,
-     *                                     finished write and deletion
+     *                                     finished write, new directory of a replay and deletion
      */
     public function __construct(
         private string $root,
@@ -348,6 +353,49 @@ final readonly class Spool
     }
 
     /**
+     * Asks the drainer to try everything in quarantine again. This needs no lock.
+     */
+    public function requestReplay(): void
+    {
+        $this->createDirectories();
+
+        $path = $this->path(self::REPLAY_REQUEST);
+
+        $this->finishFile($this->createFile($path), $path);
+    }
+
+    public function isReplayRequested(): bool
+    {
+        $this->createDirectories();
+
+        return is_file($this->path(self::REPLAY_REQUEST));
+    }
+
+    /**
+     * Seals everything in quarantine again. Nothing goes through incoming/, where the receipts of these batches
+     * would make them look like resends.
+     *
+     * The request is deleted last, so a kill at any moment repeats it for what is still in quarantine.
+     */
+    public function replayQuarantined(): void
+    {
+        // The same id and rows, so ClickHouse skips what it already has of them.
+        foreach ($this->quarantinedBatches() as $directory) {
+            $this->rename($directory, $this->path('sealed/'.basename($directory)));
+        }
+
+        $this->syncDirectory('sealed');
+        $this->syncDirectory('quarantine');
+
+        foreach (array_chunk($this->filesEndingWith($this->path('quarantine/records'), self::SET_ASIDE), self::REPLAYS_PER_DRAIN_BATCH) as $files) {
+            $this->sealReplay($files);
+        }
+
+        $this->delete($this->path(self::REPLAY_REQUEST));
+        $this->syncDirectory('replaying');
+    }
+
+    /**
      * @return list<string> the full paths of everything in a directory, by name
      */
     public function files(string $directory): array
@@ -356,6 +404,32 @@ final readonly class Spool
             $this->entries($directory),
             fn (string $file): bool => ! str_starts_with(basename($file), '.'),
         ));
+    }
+
+    /**
+     * Seals set-aside files together under a new id, because these rows were never sent under an earlier one.
+     *
+     * @param  list<string>  $files
+     */
+    private function sealReplay(array $files): void
+    {
+        $id = (string) Str::uuid7();
+        $replaying = $this->path("replaying/{$id}");
+
+        $this->createDirectory($replaying);
+        $this->changed();
+        $this->syncDirectory('replaying');
+
+        foreach ($files as $file) {
+            $this->rename($file, "{$replaying}/".basename($file, self::SET_ASIDE).self::REPLAY);
+        }
+
+        $this->sync($replaying);
+        $this->syncDirectory('quarantine/records');
+
+        $this->rename($replaying, $this->path("sealed/{$id}"));
+        $this->syncDirectory('sealed');
+        $this->syncDirectory('replaying');
     }
 
     /**
@@ -377,7 +451,7 @@ final readonly class Spool
     {
         return array_values(array_filter(
             $this->files($this->path('quarantine')),
-            fn (string $path): bool => is_dir($path) && $path !== $this->path('quarantine/records'),
+            fn (string $path): bool => is_dir($path) && Str::isUuid(basename($path)),
         ));
     }
 

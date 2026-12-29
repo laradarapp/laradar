@@ -20,7 +20,9 @@ use Throwable;
  * Nothing here may touch PostgreSQL, and that includes the cache: accepted events must reach ClickHouse
  * while it is down.
  */
-#[Signature('laradar:drain {--once : Stop when the spool is empty or at the first error}')]
+#[Signature('laradar:drain
+    {--once : Stop when the spool is empty or at the first error}
+    {--retry-quarantined : Ask the running drainer to store everything in quarantine again, and stop}')]
 #[Description('Store accepted batches in ClickHouse. Exits every hour, so run it under a supervisor')]
 final class DrainCommand extends Command
 {
@@ -33,6 +35,13 @@ final class DrainCommand extends Command
 
     public function handle(Spool $spool, SealNextBatchAction $seal, DrainSealedBatchAction $drain): int
     {
+        if ($this->option('retry-quarantined')) {
+            $spool->requestReplay();
+            $this->info('Requested. The running drainer acts on it between two batches.');
+
+            return self::SUCCESS;
+        }
+
         $lock = null;
 
         try {
@@ -70,7 +79,14 @@ final class DrainCommand extends Command
             try {
                 // Finish what is sealed before taking more: until then its batches have no receipts, and a
                 // resend of one would be stored again.
-                $this->sealed = $spool->nextSealed() ?? $seal();
+                $this->sealed = $spool->nextSealed();
+
+                if ($this->sealed === null && $spool->isReplayRequested()) {
+                    $spool->replayQuarantined();
+                    $this->sealed = $spool->nextSealed();
+                }
+
+                $this->sealed ??= $seal();
 
                 if ($this->sealed !== null) {
                     $drain($this->sealed);

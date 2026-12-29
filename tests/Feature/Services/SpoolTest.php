@@ -205,6 +205,23 @@ it('returns what an interrupted run had claimed', function (): void {
         ->and($this->spool->nextSealed())->toBe($sealed);
 });
 
+it('replays only what a drainer put into quarantine', function (): void {
+    $sealed = $this->spool->seal([($this->accept)()]);
+    $this->spool->quarantine($sealed);
+    mkdir($this->spoolPath('quarantine/looked-at'));
+    touch($this->spoolPath('quarantine/notes.txt'));
+    touch($this->spoolPath('quarantine/records/notes.txt'));
+    $this->spool->requestReplay();
+
+    $this->spool->replayQuarantined();
+
+    expect($this->spoolFiles('sealed'))->toBe([basename($sealed)])
+        ->and($this->spoolFiles('quarantine'))->toBe(['looked-at', 'notes.txt'])
+        ->and($this->spoolFiles('quarantine/records'))->toBe(['notes.txt'])
+        ->and($this->spool->isReplayRequested())->toBeFalse()
+        ->and($this->spoolFiles('replaying'))->toBe([]);
+});
+
 it('allows one drainer per spool', function (): void {
     $lock = $this->spool->lock();
 

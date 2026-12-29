@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests;
 
+use App\Services\Spool\SetAsideFile;
 use App\Services\Spool\Spool;
 use ClickHouseDB\Client;
 use Illuminate\Foundation\Application;
@@ -87,6 +88,28 @@ abstract class TestCase extends BaseTestCase
         app(Spool::class)->accept($environmentUuid, $batchId, hash('sha256', $content), $body);
 
         return [$environmentUuid, $batchId];
+    }
+
+    /**
+     * Puts records into quarantine as a drain batch that finished long ago left them.
+     *
+     * @param  list<array{int, string}>  $records  their line and bytes. Line 0 is a whole gzip batch
+     * @return array{string, string} the environment UUID and batch id
+     */
+    public function setAsideRecords(array $records): array
+    {
+        app(Spool::class)->waiting(); // Creates the directories.
+
+        $batch = [(string) Str::uuid(), (string) Str::uuid7()];
+        $file = fopen($this->spoolPath('quarantine/records/'.implode('_', $batch).'.set-aside'), 'xb');
+
+        foreach ($records as [$line, $data]) {
+            app(SetAsideFile::class)->append($file, $line, 'Unknown to an older version.', $data);
+        }
+
+        fclose($file);
+
+        return $batch;
     }
 
     /**

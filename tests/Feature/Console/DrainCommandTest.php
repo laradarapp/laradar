@@ -9,6 +9,7 @@ use App\Services\ClickHouse\ClickHouse;
 use App\Services\ClickHouse\ClickHouseException;
 use App\Services\Spool\SetAsideFile;
 use App\Services\Spool\Spool;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
@@ -349,6 +350,137 @@ it('passes over a waiting batch that is also in quarantine', function (): void {
     expect($this->storedFigures([$next]))->toMatchArray(['rows' => 4, 'receipts' => 1])
         ->and($this->storedFigures(array_column($refused, 0)))->toMatchArray(['rows' => 0, 'receipts' => 0])
         ->and($this->spoolFiles('incoming'))->toHaveCount(10);
+});
+
+it('stores a quarantined batch exactly once when it is replayed, whatever was stored of it', function (string $table, string $condition, bool $isSummarised, array $before): void {
+    $content = gzencode(implode("\n", [($this->record)('/marker', ['duration' => 7]), 'broken', ($this->record)('/other', ['duration' => 5])]));
+    [$environmentUuid, $batchId] = $this->acceptBatch($content);
+    $clickHouse = app(ClickHouse::class);
+    $this->refuseRows($table, $condition);
+
+    if (! $isSummarised) {
+        $clickHouse->statement('DETACH VIEW request_events_rollup SYNC');
+    }
+
+    try {
+        $this->artisan('laradar:drain --once')->assertSuccessful();
+    } finally {
+        if (! $isSummarised) {
+            $clickHouse->statement('ATTACH TABLE request_events_rollup');
+        }
+    }
+
+    expect($this->spoolFiles('quarantine'))->toHaveCount(1)
+        ->and($this->storedFigures([$environmentUuid]))->toMatchArray($before);
+
+    $this->acceptAllRows();
+    // Confirmed again before the batch was quarantined.
+    file_put_contents($this->spoolPath("incoming/{$environmentUuid}_{$batchId}.gz"), $content);
+    $this->artisan('laradar:drain --retry-quarantined')->assertSuccessful();
+    $this->artisan('laradar:drain --once')->assertSuccessful();
+
+    expect($this->storedFigures([$environmentUuid]))->toBe([
+        'rows' => 2, 'duration' => 12, 'summarised_rows' => 2, 'summarised_duration' => 12, 'received' => 2, 'receipts' => 1,
+    ])
+        ->and($this->spoolFiles('quarantine/records'))->toBe(["{$environmentUuid}_{$batchId}.set-aside"])
+        ->and($this->spoolFiles('*'))->toBe([]);
+})->with([
+    'its events' => ['request_events', "path = '/marker'", true, ['rows' => 2, 'summarised_rows' => 2, 'receipts' => 0]],
+    'its events, but not their summary' => ['request_events', "path = '/marker'", false, ['rows' => 2, 'summarised_rows' => 0, 'receipts' => 0]],
+    'everything but a marker' => ['ingest_receipts', 'event_count = 2', true, ['rows' => 2, 'summarised_rows' => 2, 'receipts' => 1]],
+]);
+
+it('replays set-aside records, and keeps those that still cannot be read', function (): void {
+    $broken = '{"broken": ';
+    $some = $this->setAsideRecords([[3, ($this->record)('/a')], [5, $broken], [9, ($this->record)('/b')]]);
+    $whole = $this->setAsideRecords([[0, recentBatch()]]);
+    $damaged = $this->setAsideRecords([[0, 'damaged']]);
+
+    // As the drain batches that set them aside did.
+    app(ClickHouse::class)->insert('ingest_receipts', array_map(fn (array $batch): array => [
+        'environment_uuid' => $batch[0], 'batch_id' => $batch[1], 'event_count' => 0, 'received_at' => now()->format('Y-m-d H:i:s.v'),
+    ], [$some, $whole, $damaged]), Str::uuid7().':ingest_receipts');
+
+    $this->artisan('laradar:drain --retry-quarantined')->assertSuccessful();
+
+    expect($this->spoolFiles('replaying'))->toBe(['request'])
+        ->and($this->spoolFiles('quarantine/records'))->toHaveCount(3);
+
+    $this->artisan('laradar:drain --once')->assertSuccessful();
+
+    $left = fn (array $batch): array => iterator_to_array(
+        app(SetAsideFile::class)->entries($this->spoolPath('quarantine/records/'.implode('_', $batch).'.set-aside')),
+    );
+
+    expect(($this->storedPaths)($some[0]))->toBe(['/a', '/b'])
+        ->and($this->storedFigures([$some[0]]))->toMatchArray(['rows' => 2, 'summarised_rows' => 2, 'received' => 2])
+        ->and($this->storedFigures([$whole[0]]))->toMatchArray(['rows' => 4, 'summarised_rows' => 4, 'received' => 4])
+        ->and($this->storedFigures([$damaged[0]]))->toMatchArray(['rows' => 0, 'received' => 0])
+        ->and($this->spoolFiles('quarantine/records'))->toHaveCount(2)
+        ->and($left($some))->toBe([['line' => 5, 'reason' => 'The line is not a JSON object.', 'data' => $broken]])
+        ->and($left($damaged))->toBe([['line' => 0, 'reason' => 'Unknown to an older version.', 'data' => 'damaged']])
+        ->and($this->spoolFiles('*'))->toBe([]);
+});
+
+it('judges the age of a replayed record by the time of the replay', function (): void {
+    // All three were set aside long ago: the first two were too far ahead then.
+    $at = fn (DateTimeInterface $time): array => ['timestamp' => (int) $time->getPreciseTimestamp(6)];
+    [$environmentUuid, $batchId] = $this->setAsideRecords([
+        [1, ($this->record)('/tomorrow', $at(now()->addHours(23)))],
+        [2, ($this->record)('/next week', $at(now()->addDays(7)))],
+        [3, ($this->record)('/old', $at(now()->subDays(91)))],
+    ]);
+
+    $this->artisan('laradar:drain --retry-quarantined')->assertSuccessful();
+    $this->artisan('laradar:drain --once')->assertSuccessful();
+
+    $left = iterator_to_array(app(SetAsideFile::class)->entries($this->spoolPath("quarantine/records/{$environmentUuid}_{$batchId}.set-aside")));
+
+    expect(($this->storedPaths)($environmentUuid))->toBe(['/tomorrow'])
+        ->and(array_column($left, 'line'))->toBe([2])
+        ->and($this->logged)->toHaveCount(1)
+        ->and($this->logged[0]->context)->toMatchArray(['set_aside' => 1, 'too_old' => 1]);
+});
+
+it('replays set-aside files in drain batches of ten', function (): void {
+    $environmentUuids = array_map(fn (): string => $this->setAsideRecords([[1, requestRecord()]])[0], range(1, 25));
+    $spool = app(Spool::class);
+    $spool->requestReplay();
+    $spool->replayQuarantined();
+
+    $sizes = array_map(fn (string $sealed): int => count($spool->sources($sealed)), $spool->files($this->spoolPath('sealed')));
+
+    expect($sizes)->toBe([10, 10, 5]);
+
+    $this->artisan('laradar:drain --once')->assertSuccessful();
+
+    expect($this->storedFigures($environmentUuids))
+        ->toMatchArray(['rows' => 25, 'summarised_rows' => 25, 'received' => 25, 'receipts' => 25])
+        ->and([...$this->spoolFiles('*'), ...$this->spoolFiles('quarantine/records')])->toBe([]);
+});
+
+it('takes a request while a drainer is running, which acts on it once', function (): void {
+    [$environmentUuid] = $this->setAsideRecords([[1, requestRecord()], [2, 'broken']]);
+    Sleep::fake(syncWithCarbon: true);
+    $sleeps = 0;
+    $replays = 0;
+    Sleep::whenFakingSleep(function () use (&$sleeps, &$replays): void {
+        if (++$sleeps === 2) {
+            // This process holds the lock as well.
+            expect((new Spool($this->spoolPath(), minimumFreeBytes: 0))->lock())->toBeNull();
+            Artisan::call('laradar:drain --retry-quarantined');
+        }
+    });
+    Log::listen(function () use (&$replays): void {
+        $replays++;
+    });
+
+    $this->artisan('laradar:drain')->assertSuccessful();
+
+    expect($this->storedFigures([$environmentUuid]))->toMatchArray(['rows' => 1, 'summarised_rows' => 1, 'received' => 1, 'receipts' => 1])
+        ->and($replays)->toBe(1)
+        ->and($this->spoolFiles('quarantine/records'))->toHaveCount(1)
+        ->and($this->spoolFiles('*'))->toBe([]);
 });
 
 it('sets unreadable data aside and stores everything else', function (string $content, int $stored): void {
