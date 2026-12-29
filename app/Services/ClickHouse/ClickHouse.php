@@ -15,6 +15,23 @@ use Throwable;
  */
 final readonly class ClickHouse
 {
+    private const float CONNECT_SECONDS = 3;
+
+    // Someone is waiting for the page.
+    private const int READ_SECONDS = 10;
+
+    // The largest permitted insert took under 3 seconds, and a change of retention over 92 daily parts about 5.
+    // A timeout is safe but repeats the same work, so size alone must never reach it.
+    private const int PIPELINE_SECONDS = 120;
+
+    /**
+     * Keeps each insert one block in its table and in every view's target. Deduplication works per block, so
+     * a retry that is cut differently would be stored twice. The rows are twice what a drain batch can hold,
+     * and 0 removes the limits by size.
+     */
+    private const string ONE_BLOCK = 'max_insert_block_size = 2000000, max_insert_block_size_bytes = 0, '
+        .'min_insert_block_size_rows = 2000000, min_insert_block_size_bytes = 0';
+
     private Client $client;
 
     public function __construct(string $host, int $port, string $database, string $username, string $password)
@@ -23,6 +40,7 @@ final readonly class ClickHouse
             ['host' => $host, 'port' => $port, 'username' => $username, 'password' => $password],
             ['database' => $database],
         );
+        $this->client->setConnectTimeOut(self::CONNECT_SECONDS);
     }
 
     /**
@@ -30,6 +48,8 @@ final readonly class ClickHouse
      */
     public function statement(string $sql): void
     {
+        $this->client->setTimeout(self::PIPELINE_SECONDS);
+
         try {
             $this->client->write($sql);
         } catch (Throwable $exception) {
@@ -73,7 +93,9 @@ final readonly class ClickHouse
         $sql = "INSERT INTO {$table} SETTINGS insert_deduplication_token = '{$deduplicationToken}', "
             .'async_insert = 0, deduplicate_blocks_in_dependent_materialized_views = 1, '
             // A backlog may span more days, and so partitions, than the default limit of 100.
-            .'max_partitions_per_insert_block = 0 FORMAT JSONEachRow';
+            .'max_partitions_per_insert_block = 0, '.self::ONE_BLOCK.' FORMAT JSONEachRow';
+
+        $this->client->setTimeout(self::PIPELINE_SECONDS);
 
         try {
             $this->client->streamWrite(new StreamWrite($stream), $sql);
@@ -95,6 +117,8 @@ final readonly class ClickHouse
     {
         $sql = 'SELECT '.implode(', ', $columns)." FROM {$table} "
             ."WHERE environment_uuid = {environment_uuid:UUID} {$clauses}";
+
+        $this->client->setTimeout(self::READ_SECONDS);
 
         try {
             return $this->client->selectWithParams($sql, ['environment_uuid' => $scope->environmentUuid])->rows();

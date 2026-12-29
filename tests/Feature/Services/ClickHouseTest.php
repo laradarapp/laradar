@@ -66,6 +66,44 @@ it('stores an insert of more than 1 MB from a generator', function (): void {
         ->toBe([['rows' => 1500, 'bytes' => 1500 * 1024]]);
 });
 
+it('stores the largest insert as a single block', function (): void {
+    // With ClickHouse's defaults, this many rows become two blocks, and so two parts.
+    $this->clickHouse->statement('SYSTEM STOP MERGES clickhouse_service_test');
+
+    $rows = (function (): Generator {
+        foreach (range(1, 1_500_000) as $id) {
+            yield ['id' => $id, 'value' => ''];
+        }
+    })();
+
+    $this->clickHouse->insert('clickhouse_service_test', $rows, (string) Str::uuid7());
+
+    expect($this->clickHouseRows('SELECT toUInt32(count()) AS rows, toUInt32(uniqExact(_part)) AS parts FROM clickhouse_service_test'))
+        ->toBe([['rows' => 1_500_000, 'parts' => 1]]);
+});
+
+it('waits longer for the drainer than for a page', function (Closure $call, int $seconds): void {
+    $client = (new ReflectionProperty(ClickHouse::class, 'client'))->getValue($this->clickHouse);
+    $client->setTimeout(1);
+
+    $call($this->clickHouse);
+
+    expect($client->getTimeout())->toBe($seconds)
+        ->and($client->getConnectTimeOut())->toBe(3.0);
+})->with([
+    'page read' => [
+        fn (ClickHouse $clickHouse): array => $clickHouse->select(
+            EventScope::forEnvironment(Environment::factory()->create()), 'request_events', ['path'], '',
+        ),
+        10,
+    ],
+    'insert' => [
+        fn (ClickHouse $clickHouse) => $clickHouse->insert('clickhouse_service_test', [['id' => 1]], (string) Str::uuid7()),
+        120,
+    ],
+    'statement' => [fn (ClickHouse $clickHouse) => $clickHouse->statement('SELECT 1'), 120],
+]);
+
 it('makes no request when there are no rows', function (): void {
     $unreachable = new ClickHouse('127.0.0.1', 1, 'laradar_test', 'default', '');
 
