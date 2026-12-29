@@ -5,6 +5,7 @@ import { Server, Settings } from 'lucide-vue-next';
 import AppBadge from '@/Components/AppBadge.vue';
 import AppLogo from '@/Components/AppLogo.vue';
 import AppNavItem from '@/Components/AppNavItem.vue';
+import AppUserMenu from '@/Components/AppUserMenu.vue';
 
 const page = usePage();
 const team = computed(() => page.props.team);
@@ -32,6 +33,7 @@ const environment = computed(() => page.props.environment);
                     </template>
                 </div>
             </div>
+            <AppUserMenu :name="page.props.user.name" />
         </header>
 
         <div class="flex flex-1">

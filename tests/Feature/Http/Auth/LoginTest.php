@@ -1,0 +1,94 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Models\Team;
+use App\Models\User;
+use Illuminate\Support\Facades\Route;
+use Inertia\Testing\AssertableInertia;
+
+beforeEach(function (): void {
+    $this->user = User::factory()->create(['email' => 'maya@acme.example', 'password' => 'a-long-password']);
+    $this->team = Team::factory()->withMember($this->user)->create();
+    $this->attempt = fn (string $email, string $password) => $this->post('/login', ['email' => $email, 'password' => $password]);
+});
+
+it('shows the login page', function (): void {
+    $this->get('/login')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page->component('Auth/Login')->where('user', null));
+});
+
+it('logs in and starts a new session', function (): void {
+    $this->get('/login');
+    $sessionId = session()->getId();
+
+    ($this->attempt)('maya@acme.example', 'a-long-password')->assertRedirect('/');
+
+    $this->assertAuthenticatedAs($this->user);
+    expect(session()->getId())->not->toBe($sessionId);
+});
+
+it('returns to the page that asked for the login', function (): void {
+    $this->get("/teams/{$this->team->id}/environments")->assertRedirect('/login');
+
+    ($this->attempt)('maya@acme.example', 'a-long-password')->assertRedirect("/teams/{$this->team->id}/environments");
+});
+
+it('ignores the case of the email address', function (): void {
+    ($this->attempt)('Maya@ACME.example', 'a-long-password')->assertRedirect('/');
+
+    $this->assertAuthenticated();
+});
+
+it('gives the same answer for an unknown address and a wrong password', function (): void {
+    ($this->attempt)('maya@acme.example', 'wrong')->assertSessionHasErrors('email');
+    $wrongPassword = session('errors')->first('email');
+
+    ($this->attempt)('nobody@acme.example', 'wrong')->assertSessionHasErrors(['email' => $wrongPassword]);
+
+    $this->assertGuest();
+});
+
+it('blocks the sixth attempt for a minute, even with the right password', function (): void {
+    $this->freezeTime();
+
+    foreach (range(1, 5) as $ignored) {
+        ($this->attempt)('maya@acme.example', 'wrong')->assertSessionHasErrors('email');
+    }
+
+    ($this->attempt)('maya@acme.example', 'a-long-password')->assertSessionHasErrors('email');
+    $this->assertGuest();
+
+    $this->travel(61)->seconds();
+
+    ($this->attempt)('maya@acme.example', 'a-long-password')->assertRedirect('/');
+    $this->assertAuthenticated();
+});
+
+it('forgets failures after a successful login', function (): void {
+    foreach (range(1, 2) as $ignored) {
+        foreach (range(1, 4) as $alsoIgnored) {
+            ($this->attempt)('maya@acme.example', 'wrong');
+        }
+
+        ($this->attempt)('maya@acme.example', 'a-long-password')->assertRedirect('/');
+        $this->post('/logout');
+    }
+});
+
+it('logs out and discards the session', function (): void {
+    $this->actingAs($this->user)->withSession(['kept' => 'value'])
+        ->post('/logout')
+        ->assertRedirect('/login')
+        ->assertSessionMissing('kept');
+
+    $this->assertGuest();
+});
+
+it('offers no registration', function (): void {
+    $this->get('/register')->assertNotFound();
+
+    expect(array_filter(array_keys(Route::getRoutes()->getRoutesByName()), fn (string $name): bool => str_contains($name, 'register')))
+        ->toBe([]);
+});
