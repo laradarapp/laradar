@@ -266,3 +266,28 @@ it('reports a finished write and the rename that follows it separately', functio
 
     expect($seen)->toBe([[true, false], [false, true]]);
 });
+
+it('writes a decision complete or not at all', function (): void {
+    $sealed = $this->spool->seal([($this->accept)()]);
+    [$source] = $this->spool->sources($sealed);
+    $entry = ['line' => 1, 'reason' => 'A reason.', 'data' => 'a'];
+
+    $this->spool->decide($source, []);
+
+    expect($this->spool->decision($source))->toBeNull()
+        ->and($this->spoolFiles('sealed/*'))->toHaveCount(1);
+
+    $interrupted = (function () use ($entry): Generator {
+        yield $entry;
+        yield $entry;
+        throw new LogicException;
+    })();
+
+    expect(fn () => $this->spool->decide($source, $interrupted))->toThrow(LogicException::class)
+        ->and($this->spool->decision($source))->toBeNull();
+
+    $this->spool->decide($source, [$entry]);
+
+    expect(basename($this->spool->decision($source)))->toBe(basename($source, '.gz').'.set-aside')
+        ->and(file($this->spool->decision($source)))->toHaveCount(1);
+});

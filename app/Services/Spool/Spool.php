@@ -50,6 +50,7 @@ final readonly class Spool
     public function __construct(
         private string $root,
         private int $minimumFreeBytes,
+        private SetAsideFile $setAside = new SetAsideFile,
         private ?Closure $afterChange = null,
     ) {}
 
@@ -235,6 +236,37 @@ final readonly class Spool
         }
 
         return $parts;
+    }
+
+    /**
+     * @return string|null the file that says which lines of a source are left out of the inserts
+     */
+    public function decision(string $source): ?string
+    {
+        $path = $this->decisionPath($source);
+
+        return is_file($path) ? $path : null;
+    }
+
+    /**
+     * Writes the final decision for a source, unless there is nothing to set aside. When the entries throw,
+     * only an unfinished file is left, and the next call replaces it.
+     *
+     * @param  iterable<array{line: int, reason: string, data: string}>  $entries
+     */
+    public function decide(string $source, iterable $entries): void
+    {
+        $path = $this->decisionPath($source);
+        $file = null;
+
+        foreach ($entries as ['line' => $line, 'reason' => $reason, 'data' => $data]) {
+            $file ??= $this->createFile($path);
+            $this->setAside->append($file, $line, $reason, $data);
+        }
+
+        if ($file !== null) {
+            $this->finishFile($file, $path);
+        }
     }
 
     /**
@@ -472,6 +504,11 @@ final readonly class Spool
 
         $this->rename($temporary, $path);
         $this->sync(dirname($path));
+    }
+
+    private function decisionPath(string $source): string
+    {
+        return dirname($source).'/'.strstr(basename($source), '.', before_needle: true).self::SET_ASIDE;
     }
 
     private function temporaryPath(string $path): string

@@ -5,14 +5,20 @@ declare(strict_types=1);
 use App\Actions\Ingest\DrainSealedBatchAction;
 use App\Services\ClickHouse\ClickHouse;
 use App\Services\ClickHouse\ClickHouseException;
+use App\Services\Spool\SetAsideFile;
 use App\Services\Spool\Spool;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Str;
 
 beforeEach(function (): void {
     $this->seal = fn (): string => app(Spool::class)->seal(app(Spool::class)->waiting());
 
     $this->drain = fn (string $sealed) => app(DrainSealedBatchAction::class)($sealed);
+
+    $this->setAside = fn (string $environmentUuid, string $batchId): array => iterator_to_array(
+        app(SetAsideFile::class)->entries($this->spoolPath("quarantine/records/{$environmentUuid}_{$batchId}.set-aside")),
+    );
 
     $this->receipts = fn (string ...$environmentUuids): array => $this->clickHouseRows(
         "SELECT environment_uuid, batch_id, event_count, toUnixTimestamp64Milli(received_at) AS received_at
@@ -94,4 +100,125 @@ it('keeps a batch whose receipts cannot be stored, and stores it once afterwards
     expect($this->storedFigures([$environmentUuid]))->toBe([
         'rows' => 2, 'duration' => 12, 'summarised_rows' => 2, 'summarised_duration' => 12, 'received' => 2, 'receipts' => 1,
     ])->and($this->spoolFiles('*'))->toBe([]);
+});
+
+it('sets unreadable records aside with their line, reason and exact bytes, and stores the others', function (): void {
+    $this->freezeTime();
+    $unknown = requestRecord(['v' => 2, 'new' => 'value']);
+    $batch = $this->acceptBatch(gzencode(implode("\n", [
+        requestRecord(), "{\"broken\": \"\xff\x00", '', $unknown, requestRecord(['status' => 'x']), requestRecord(),
+    ])));
+
+    ($this->drain)(($this->seal)());
+
+    expect($this->storedFigures([$batch[0]]))
+        ->toMatchArray(['rows' => 2, 'summarised_rows' => 2, 'received' => 2, 'receipts' => 1])
+        ->and(($this->setAside)(...$batch))->toBe([
+            ['line' => 2, 'reason' => 'The line is not a JSON object.', 'data' => "{\"broken\": \"\xff\x00"],
+            ['line' => 4, 'reason' => 'The record has an unknown version or type.', 'data' => $unknown],
+            ['line' => 5, 'reason' => "The record's status is missing or not a number.", 'data' => requestRecord(['status' => 'x'])],
+        ])
+        ->and($this->spoolFiles('*'))->toBe([]);
+});
+
+it('sets a batch that cannot be read aside whole, and stores the others', function (Closure $content, string $reason): void {
+    $content = $content();
+    $good = $this->acceptBatch(recentBatch());
+    $bad = $this->acceptBatch($content);
+    $last = $this->acceptBatch(recentBatch());
+
+    ($this->drain)(($this->seal)());
+
+    [$entry] = $entries = ($this->setAside)(...$bad);
+
+    expect($entries)->toHaveCount(1)
+        ->and($entry['line'])->toBe(0)
+        ->and($entry['reason'])->toContain($reason)
+        ->and($entry['data'] === $content)->toBeTrue()
+        ->and($this->storedFigures([$bad[0]]))->toMatchArray(['rows' => 0, 'received' => 0, 'receipts' => 1])
+        ->and($this->storedFigures([$good[0], $last[0]]))
+        ->toMatchArray(['rows' => 8, 'summarised_rows' => 8, 'received' => 8, 'receipts' => 2])
+        ->and($this->spoolFiles('quarantine/records'))->toHaveCount(1)
+        ->and($this->spoolFiles('*'))->toBe([]);
+})->with([
+    // Its first records are readable, and one of them is unreadable by itself.
+    'damaged at the end' => [
+        fn (): string => substr(gzencode("{}\n".implode("\n", array_map(fn (): string => requestRecord(), range(1, 500)))), 0, -4),
+        'damaged',
+    ],
+    'over the ceiling' => [fn (): string => gzencode(requestRecord()."\n".str_repeat("\0", 16 * 1024 * 1024)), 'over 16 MB'],
+    'too many lines' => [fn (): string => gzencode(requestRecord().str_repeat("\n", 100_001)), 'more than 100,000 lines'],
+]);
+
+it('sets aside any number of damaged batches', function (int $count): void {
+    $batches = array_map(fn (): array => $this->acceptBatch('damaged'), range(1, $count));
+
+    $this->artisan('laradar:drain --once')->assertSuccessful();
+
+    expect($this->storedFigures(array_column($batches, 0)))->toMatchArray(['rows' => 0, 'received' => 0, 'receipts' => $count])
+        ->and($this->spoolFiles('quarantine/records'))->toHaveCount($count)
+        ->and($this->spoolFiles('*'))->toBe([]);
+})->with([1, 11]);
+
+it('sets a line of 16 MB aside within 128 MB of memory', function (): void {
+    // Random, so that it is read in many pieces, but of eight letters only, to fit the body limit.
+    $line = strtr(bin2hex(random_bytes(8 * 1024 * 1024)), '89abcdef', '01234567');
+    $batch = $this->acceptBatch(gzencode($line));
+
+    $result = Process::path(base_path())->env([
+        'CLICKHOUSE_DATABASE' => config('laradar.clickhouse.database'),
+        'LARADAR_SPOOL_PATH' => $this->spoolPath(),
+        'LARADAR_SPOOL_MIN_FREE_BYTES' => '0',
+    ])->run([PHP_BINARY, '-d', 'memory_limit=128M', 'artisan', 'laradar:drain', '--once']);
+
+    [$entry] = ($this->setAside)(...$batch);
+
+    expect($result->exitCode())->toBe(0, $result->output().$result->errorOutput())
+        ->and($entry['line'])->toBe(1)
+        ->and($entry['reason'])->toBe('The line is over 256 KB.')
+        ->and($entry['data'] === $line)->toBeTrue()
+        ->and($this->spoolFiles('*'))->toBe([]);
+});
+
+it('reads records that were set aside earlier, and keeps those that still cannot be read', function (): void {
+    $environmentUuid = (string) Str::uuid();
+    $batchIds = [(string) Str::uuid7(), (string) Str::uuid7(), (string) Str::uuid7()];
+    app(Spool::class)->nextSealed();
+    mkdir($sealed = $this->spoolPath('sealed/'.Str::uuid7()));
+
+    foreach ([
+        [['line' => 3, 'reason' => 'Old.', 'data' => requestRecord()], ['line' => 9, 'reason' => 'Old.', 'data' => 'broken']],
+        [['line' => 0, 'reason' => 'Old.', 'data' => recentBatch()]],
+        [['line' => 0, 'reason' => 'Old.', 'data' => 'damaged']],
+    ] as $index => $entries) {
+        $file = fopen("{$sealed}/{$environmentUuid}_{$batchIds[$index]}.replay", 'wb');
+
+        foreach ($entries as $entry) {
+            app(SetAsideFile::class)->append($file, ...$entry);
+        }
+
+        fclose($file);
+    }
+
+    ($this->drain)($sealed);
+
+    expect($this->storedFigures([$environmentUuid]))
+        ->toMatchArray(['rows' => 5, 'summarised_rows' => 5, 'received' => 5, 'receipts' => 3])
+        ->and(($this->setAside)($environmentUuid, $batchIds[0]))
+        ->toBe([['line' => 9, 'reason' => 'The line is not a JSON object.', 'data' => 'broken']])
+        ->and(($this->setAside)($environmentUuid, $batchIds[2]))->toBe([['line' => 0, 'reason' => 'Old.', 'data' => 'damaged']])
+        ->and($this->spoolFiles('quarantine/records'))->toHaveCount(2)
+        ->and($this->spoolFiles('*'))->toBe([]);
+});
+
+it('stops when a record that was readable no longer is', function (): void {
+    $this->acceptBatch(gzencode("broken\n".requestRecord()."\nbroken too"));
+    $sealed = ($this->seal)();
+    [$source] = app(Spool::class)->sources($sealed);
+    app(Spool::class)->decide($source, [['line' => 1, 'reason' => 'Old.', 'data' => 'broken']]);
+
+    expect(fn () => ($this->drain)($sealed))->toThrow(function (RuntimeException $exception): void {
+        expect($exception::class)->toBe(RuntimeException::class)
+            ->and($exception->getMessage())->toContain('cannot be read any more')->not->toContain('broken');
+    })->and($this->spoolFiles('sealed/*'))->toHaveCount(2);
 });

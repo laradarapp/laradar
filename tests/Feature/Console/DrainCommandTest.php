@@ -60,44 +60,55 @@ it('stores the records around an empty line', function (): void {
         ->and($this->logged)->toBe([]);
 });
 
-it('stores records whose numbers do not fit their columns, together with the rest', function (): void {
+it('stores records whose values do not fit their columns, together with the rest', function (): void {
     $environmentUuid = ($this->accept)(gzencode(implode("\n", [
         ($this->record)('/a'),
-        ($this->record)('/b', ['status' => 70_000, 'duration' => -1, 'timestamp' => -500_000]),
-        ($this->record)('/c', ['status' => -1, 'duration' => 1e30, 'timestamp' => PHP_INT_MAX]),
+        ($this->record)('/b', ['status' => 70_000, 'duration' => -1]),
+        ($this->record)('/c', ['status' => '404', 'duration' => 1e30]),
+        ($this->record)('/skipped', ['timestamp' => -500_000]),
+        ($this->record)('/set aside', ['timestamp' => PHP_INT_MAX]),
     ])));
 
     $this->artisan('laradar:drain --once')->assertSuccessful();
 
     expect($this->clickHouseRows(<<<SQL
-        SELECT path, status, toString(duration) AS duration, toString(timestamp) AS timestamp, toString(toDate(timestamp)) AS day
+        SELECT path, status, toString(duration) AS duration
         FROM request_events WHERE environment_uuid = '{$environmentUuid}' AND path != '/a' ORDER BY path
         SQL))->toBe([
-        ['path' => '/b', 'status' => 65_535, 'duration' => '0', 'timestamp' => '1970-01-01 00:00:00.000000', 'day' => '1970-01-01'],
-        ['path' => '/c', 'status' => 0, 'duration' => (string) PHP_INT_MAX, 'timestamp' => '2149-06-06 23:59:59.999999', 'day' => '2149-06-06'],
+        ['path' => '/b', 'status' => 65_535, 'duration' => '0'],
+        ['path' => '/c', 'status' => 404, 'duration' => (string) PHP_INT_MAX],
     ])
         ->and(($this->storedPaths)($environmentUuid))->toBe(['/a', '/b', '/c'])
+        ->and($this->logged)->toHaveCount(1)
+        ->and($this->logged[0]->level)->toBe('warning')
+        ->and($this->logged[0]->context)->toMatchArray(['set_aside' => 1, 'too_old' => 1])
         ->and($this->spoolFiles('*'))->toBe([]);
 });
 
-it('stores a backlog of more than 100 days, and only once when it is drained again', function (): void {
+it('stores a backlog of 90 days, skips older events, and stores it only once when it is drained again', function (): void {
+    // A minute of leeway for the time until the batch is sealed.
     $environmentUuid = ($this->accept)(gzencode(implode("\n", array_map(
-        fn (int $day): string => ($this->record)("/{$day}", ['timestamp' => now()->addDays($day)->getTimestamp() * 1_000_000]),
-        range(1, 120),
+        fn (int $day): string => ($this->record)("/{$day}", [
+            'timestamp' => (int) now()->subDays($day)->addMinute()->getPreciseTimestamp(6),
+        ]),
+        range(1, 91),
     ))));
     $sealed = app(Spool::class)->seal(app(Spool::class)->waiting());
     File::copyDirectory($sealed, $this->spoolPath('copy'));
 
     $this->artisan('laradar:drain --once')->assertSuccessful();
 
-    expect(($this->storedPaths)($environmentUuid))->toHaveCount(120)
+    expect(($this->storedPaths)($environmentUuid))->toHaveCount(90)->not->toContain('/91')
+        ->and($this->logged)->toHaveCount(1)
+        ->and($this->logged[0]->context)->toBe(['drain_batch' => basename($sealed), 'set_aside' => 0, 'too_old' => 1])
         ->and($this->spoolFiles('sealed'))->toBe([]);
 
     // As after a crash between the insert and the deletion.
     rename($this->spoolPath('copy'), $sealed);
     $this->artisan('laradar:drain --once')->assertSuccessful();
 
-    expect(($this->storedPaths)($environmentUuid))->toHaveCount(120)
+    expect($this->storedFigures([$environmentUuid]))
+        ->toMatchArray(['rows' => 90, 'summarised_rows' => 90, 'received' => 90, 'receipts' => 1])
         ->and($this->spoolFiles('*'))->toBe([]);
 });
 
@@ -277,21 +288,24 @@ it('keeps a refused batch unchanged and stores it once afterwards', function ():
         ->and($this->spoolFiles('sealed'))->toBe([]);
 });
 
-it('keeps an unreadable batch and says which one it is', function (string $content): void {
-    $environmentUuid = ($this->accept)($content);
+it('sets unreadable data aside and stores everything else', function (string $content, int $stored): void {
+    [$environmentUuid, $batchId] = $this->acceptBatch($content);
+    $other = ($this->accept)();
 
-    $this->artisan('laradar:drain --once')->assertFailed();
+    $this->artisan('laradar:drain --once')->assertSuccessful();
 
-    expect($this->spoolFiles('sealed/*'))->toHaveCount(1)
-        ->and(($this->storedPaths)($environmentUuid))->toBe([])
-        ->and($this->logged[0]->context['drain_batch'])->toBe($this->spoolFiles('sealed')[0])
-        ->and($this->logged[0]->context['message'])->not->toBeEmpty()
+    expect($this->storedFigures([$environmentUuid]))
+        ->toMatchArray(['rows' => $stored, 'summarised_rows' => $stored, 'received' => $stored, 'receipts' => 1])
+        ->and($this->storedFigures([$other])['rows'])->toBe(4)
+        ->and($this->spoolFiles('quarantine/records'))->toBe(["{$environmentUuid}_{$batchId}.set-aside"])
+        ->and($this->spoolFiles('*'))->toBe([])
+        ->and($this->logged)->toHaveCount(1)
+        ->and($this->logged[0]->level)->toBe('warning')
+        ->and($this->logged[0]->context)->toMatchArray(['set_aside' => 1, 'too_old' => 0])
         ->and(json_encode($this->logged[0]))->not->toContain('marker');
 })->with([
-    'damaged' => fn (): string => substr(formatFixture('batch.ndjson.gz'), 0, -20),
-    'unknown type after a good record' => fn (): string => gzencode(
-        formatFixture('chunk-no-final-newline.ndjson')."\n".'{"v":1,"type":"marker"}',
-    ),
+    'damaged' => [fn (): string => substr(recentBatch(), 0, -20), 0],
+    'unknown type after a good record' => [fn (): string => gzencode(requestRecord()."\n".'{"v":1,"type":"marker"}'), 1],
 ]);
 
 it('says why the spool cannot be used', function (): void {
