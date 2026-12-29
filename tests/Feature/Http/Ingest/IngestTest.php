@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Models\Environment;
 use App\Services\Spool\Spool;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Env;
 use Illuminate\Support\Facades\Exceptions;
 
 beforeEach(function (): void {
@@ -160,6 +161,22 @@ it('declines batches while disk space is low, and accepts them again afterwards'
 it('keeps 5 GB free unless told otherwise', function (): void {
     expect((require config_path('laradar.php'))['spool']['min_free_bytes'])->toBe(5_368_709_120);
 });
+
+it('refuses a free-space floor that is not a whole number of bytes', function (string $value): void {
+    Env::getRepository()->set('LARADAR_SPOOL_MIN_FREE_BYTES', $value);
+
+    try {
+        config(['laradar.spool.min_free_bytes' => (require config_path('laradar.php'))['spool']['min_free_bytes']]);
+    } finally {
+        Env::getRepository()->clear('LARADAR_SPOOL_MIN_FREE_BYTES');
+    }
+
+    app()->forgetInstance(Spool::class);
+
+    expect(fn () => app(Spool::class))->toThrow(InvalidArgumentException::class, 'LARADAR_SPOOL_MIN_FREE_BYTES')
+        ->and(($this->ingest)()->getStatusCode())->toBe(500)
+        ->and(($this->stored)())->toBe([]);
+})->with(['5GB', '', '-1', '1.5', '1e9', 'true', 'null', '99999999999999999999']);
 
 it('does not confirm a batch when the spool cannot be written', function (): void {
     file_put_contents($this->spoolPath(), 'a file where the directory should be');

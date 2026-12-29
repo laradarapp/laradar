@@ -14,7 +14,8 @@ return [
     // Accepted batches wait here until ClickHouse has them. The web process and the drainer share it.
     'spool' => [
         'path' => env('LARADAR_SPOOL_PATH', storage_path('spool')),
-        // Below this, ingest answers 503 and the watchers keep their batches. 5 GB.
-        'min_free_bytes' => (int) env('LARADAR_SPOOL_MIN_FREE_BYTES', 5 * 1024 ** 3),
+        // Below this, ingest answers 503 and the watchers keep their batches. 5 GB. Not cast to an
+        // integer, which would turn "5GB" into 5: AppServiceProvider refuses anything but a whole number.
+        'min_free_bytes' => env('LARADAR_SPOOL_MIN_FREE_BYTES', 5 * 1024 ** 3),
     ],
 ];
