@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Models\Environment;
+use App\Services\Spool\Spool;
 
 beforeEach(function (): void {
     $this->environment = Environment::factory()->create();
@@ -75,6 +76,40 @@ it('refuses a bad request and keeps nothing', function (array $headers, int $sta
     'batch id that is not a UUIDv7' => [['Laradar-Batch-Id' => '7c9e6679-7425-40de-944b-e07fc1f90ae7'], 400],
     'batch id that is a path' => [['Laradar-Batch-Id' => '../../evil'], 400],
 ]);
+
+it('accepts a body of exactly 9 MB', function (): void {
+    $body = str_repeat('x', 9 * 1024 * 1024);
+
+    ($this->ingest)(['Laradar-Content-SHA256' => hash('sha256', $body)], $body)->assertStatus(202);
+
+    expect(($this->stored)())->toHaveCount(1);
+});
+
+it('refuses a body over 9 MB and keeps nothing', function (): void {
+    $body = str_repeat('x', 9 * 1024 * 1024 + 1);
+
+    ($this->ingest)(['Laradar-Content-SHA256' => hash('sha256', $body)], $body)->assertStatus(413);
+
+    expect(($this->stored)())->toBe([]);
+});
+
+it('declines batches while disk space is low, and accepts them again afterwards', function (): void {
+    config(['laradar.spool.min_free_bytes' => PHP_INT_MAX]);
+    app()->forgetInstance(Spool::class);
+
+    ($this->ingest)()->assertStatus(503);
+
+    expect(($this->stored)())->toBe([]);
+
+    config(['laradar.spool.min_free_bytes' => 0]);
+    app()->forgetInstance(Spool::class);
+
+    ($this->ingest)()->assertStatus(202);
+});
+
+it('keeps 5 GB free unless told otherwise', function (): void {
+    expect((require config_path('laradar.php'))['spool']['min_free_bytes'])->toBe(5_368_709_120);
+});
 
 it('does not confirm a batch when the spool cannot be written', function (): void {
     file_put_contents($this->spoolPath(), 'a file where the directory should be');

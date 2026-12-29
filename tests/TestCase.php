@@ -67,7 +67,8 @@ abstract class TestCase extends BaseTestCase
         parent::setUp();
 
         $this->withoutVite();
-        config(['laradar.spool.path' => $this->spoolPath()]);
+        // The suite must not depend on how full this machine's disk is.
+        config(['laradar.spool.path' => $this->spoolPath(), 'laradar.spool.min_free_bytes' => 0]);
     }
 
     protected function tearDown(): void

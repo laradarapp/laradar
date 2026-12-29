@@ -8,7 +8,9 @@ use App\Actions\Ingest\AcceptBatchAction;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\AuthenticateIngestToken;
 use App\Http\Requests\Ingest\IngestRequest;
+use App\Services\Spool\BodyTooLargeException;
 use App\Services\Spool\HashMismatchException;
+use App\Services\Spool\InsufficientSpaceException;
 use Illuminate\Http\Response;
 use Illuminate\Routing\Attributes\Controllers\Middleware;
 use Spatie\RouteAttributes\Attributes\Post;
@@ -24,6 +26,10 @@ final class IngestController extends Controller
     {
         try {
             $acceptBatch($request->toDto());
+        } catch (InsufficientSpaceException) {
+            abort(503, 'Laradar is low on disk space.');
+        } catch (BodyTooLargeException) {
+            abort(413, 'The body is over 9 MB.');
         } catch (HashMismatchException) {
             abort(422, 'The body does not match the Laradar-Content-SHA256 header.');
         }

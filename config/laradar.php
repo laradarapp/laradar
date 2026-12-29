@@ -14,5 +14,7 @@ return [
     // Accepted batches wait here until ClickHouse has them. The web process and the drainer share it.
     'spool' => [
         'path' => env('LARADAR_SPOOL_PATH', storage_path('spool')),
+        // Below this, ingest answers 503 and the watchers keep their batches. 5 GB.
+        'min_free_bytes' => (int) env('LARADAR_SPOOL_MIN_FREE_BYTES', 5 * 1024 ** 3),
     ],
 ];

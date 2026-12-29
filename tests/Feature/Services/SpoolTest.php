@@ -16,7 +16,7 @@ function streamOf(string $content): mixed
 }
 
 beforeEach(function (): void {
-    $this->spool = new Spool($this->spoolPath());
+    $this->spool = new Spool($this->spoolPath(), minimumFreeBytes: 0);
     $this->environmentUuid = (string) Str::uuid();
     $this->batchId = (string) Str::uuid7();
 });
@@ -50,6 +50,31 @@ it('keeps nothing when the hash does not match', function (): void {
         ->and($this->spoolFiles('tmp'))->toBe([])
         ->and($this->spoolFiles('incoming'))->toBe([]);
 });
+
+it('refuses to store anything when the free space cannot be read', function (): void {
+    // disk_free_space() does not support stream wrappers. This one makes every path look like a directory.
+    $wrapper = new class
+    {
+        /** @var resource|null */
+        public $context;
+
+        /**
+         * @return array<string, int>
+         */
+        public function url_stat(): array
+        {
+            return ['mode' => 0040770];
+        }
+    };
+    stream_wrapper_register('nospace', $wrapper::class);
+
+    try {
+        (new Spool('nospace://spool', minimumFreeBytes: 0))
+            ->accept($this->environmentUuid, $this->batchId, hash('sha256', 'a'), streamOf('a'));
+    } finally {
+        stream_wrapper_unregister('nospace');
+    }
+})->throws(RuntimeException::class, 'Could not read the free space of nospace://spool.');
 
 it('says what it could not do when a directory cannot be used', function (string $directory, string $message): void {
     $accept = fn () => $this->spool->accept($this->environmentUuid, (string) Str::uuid7(), hash('sha256', 'a'), streamOf('a'));

@@ -22,7 +22,10 @@ final class AppServiceProvider extends ServiceProvider
             password: config('laradar.clickhouse.password'),
         ));
 
-        $this->app->singleton(Spool::class, fn (): Spool => new Spool(config('laradar.spool.path')));
+        $this->app->singleton(Spool::class, fn (): Spool => new Spool(
+            root: config('laradar.spool.path'),
+            minimumFreeBytes: config('laradar.spool.min_free_bytes'),
+        ));
 
         // PostgreSQL raises an error for a value of the wrong type, so refuse it as an unknown address.
         // Routes are registered while providers boot, and only pick up patterns that already exist.

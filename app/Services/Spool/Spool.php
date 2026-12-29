@@ -24,20 +24,25 @@ final readonly class Spool
 
     private const int READ_BYTES = 65_536;
 
+    private const int MAX_BODY_BYTES = 9 * 1024 * 1024;
+
     private const int FILES_PER_DRAIN_BATCH = 10;
 
-    public function __construct(private string $root) {}
+    public function __construct(private string $root, private int $minimumFreeBytes) {}
 
     /**
      * Stores a batch in incoming/. Once this returns, the batch survives a power cut.
      *
      * @param  resource  $body
      *
+     * @throws BodyTooLargeException
      * @throws HashMismatchException
+     * @throws InsufficientSpaceException
      */
     public function accept(string $environmentUuid, string $batchId, string $contentHash, mixed $body): void
     {
         $this->createDirectories();
+        $this->checkFreeSpace();
 
         $temporary = $this->path('tmp/'.Str::uuid7());
 
@@ -142,6 +147,19 @@ final readonly class Spool
         );
     }
 
+    private function checkFreeSpace(): void
+    {
+        $free = @disk_free_space($this->root);
+
+        if ($free === false) {
+            throw new RuntimeException("Could not read the free space of {$this->root}.");
+        }
+
+        if ($free < $this->minimumFreeBytes) {
+            throw new InsufficientSpaceException("Too little free space for {$this->root}.");
+        }
+    }
+
     /**
      * @param  resource  $body
      */
@@ -155,12 +173,19 @@ final readonly class Spool
 
         try {
             $hash = hash_init('sha256');
+            $size = 0;
 
             while (! feof($body)) {
                 $bytes = @fread($body, self::READ_BYTES);
 
                 if ($bytes === false) {
                     throw new RuntimeException('Could not read the request body.');
+                }
+
+                $size += strlen($bytes);
+
+                if ($size > self::MAX_BODY_BYTES) {
+                    throw new BodyTooLargeException('The body is over the size limit.');
                 }
 
                 hash_update($hash, $bytes);
