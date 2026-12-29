@@ -13,7 +13,7 @@ use Illuminate\Support\Str;
 beforeEach(function (): void {
     $this->accept = function (?string $content = null): string {
         $environmentUuid = (string) Str::uuid();
-        $content ??= formatFixture('batch.ndjson.gz');
+        $content ??= recentBatch();
 
         $body = fopen('php://memory', 'w+b');
         fwrite($body, $content);
@@ -26,6 +26,7 @@ beforeEach(function (): void {
 
     $this->record = fn (string $path, array $changes = []): string => json_encode([
         ...json_decode(formatFixture('chunk-no-final-newline.ndjson'), true),
+        'timestamp' => (int) now()->getPreciseTimestamp(6),
         'path' => $path,
         ...$changes,
     ]);
@@ -52,13 +53,14 @@ it('stores the batches of two environments through one insert', function (): voi
     $this->artisan('laradar:drain --once')->assertSuccessful();
 
     $rows = $this->clickHouseRows(<<<SQL
-        SELECT environment_uuid, count() AS rows, groupUniqArray(_part) AS parts FROM request_events
-        WHERE environment_uuid IN ('{$first}', '{$second}') GROUP BY environment_uuid
+        SELECT environment_uuid, count() AS rows, groupUniqArray(_part) AS parts, groupUniqArray(_partition_id) AS days
+        FROM request_events WHERE environment_uuid IN ('{$first}', '{$second}') GROUP BY environment_uuid
         SQL);
 
     expect(array_column($rows, 'rows', 'environment_uuid'))->toEqualCanonicalizing([$first => 4, $second => 4])
-        // One insert writes one part per day, and every sample record is from the same day.
-        ->and(array_unique(array_merge(...array_column($rows, 'parts'))))->toHaveCount(1)
+        // One insert writes one part per day.
+        ->and(array_unique(array_merge(...array_column($rows, 'parts'))))
+        ->toHaveCount(count(array_unique(array_merge(...array_column($rows, 'days')))))
         ->and($this->spoolFiles('*'))->toBe([])
         ->and($this->logged)->toBe([]);
 });
@@ -94,7 +96,7 @@ it('stores records whose numbers do not fit their columns, together with the res
 
 it('stores a backlog of more than 100 days, and only once when it is drained again', function (): void {
     $environmentUuid = ($this->accept)(gzencode(implode("\n", array_map(
-        fn (int $day): string => ($this->record)("/{$day}", ['timestamp' => (1_790_000_000 + $day * 86_400) * 1_000_000]),
+        fn (int $day): string => ($this->record)("/{$day}", ['timestamp' => now()->addDays($day)->getTimestamp() * 1_000_000]),
         range(1, 120),
     ))));
     $sealed = app(Spool::class)->seal();
@@ -225,7 +227,7 @@ it('waits and retries the same batch, and stops after an hour', function (): voi
         if (count($waits) === 2) {
             file_put_contents(
                 $this->spoolPath('sealed/'.$this->spoolFiles('sealed')[0].'/'.$this->spoolFiles('sealed/*')[0]),
-                formatFixture('batch.ndjson.gz'),
+                recentBatch(),
             );
         }
     });

@@ -11,10 +11,11 @@ use App\Services\ClickHouse\EventScope;
 use Illuminate\Support\Str;
 
 beforeEach(function (): void {
+    $this->freezeTime();
     $this->store = function (Environment $environment, int $count): void {
         $rows = array_map(fn (int $second): array => (new RequestEventDto(
             environmentUuid: $environment->uuid,
-            timestamp: (1_790_000_000 + $second) * 1_000_000,
+            timestamp: now()->subHour()->addSeconds($second)->getTimestamp() * 1_000_000,
             traceId: 'trace',
             executionId: "{$environment->name}-{$second}",
             duration: 1_000,

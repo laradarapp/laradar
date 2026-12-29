@@ -16,3 +16,21 @@ function formatFixture(string $name): string
 {
     return file_get_contents(base_path("tests/Formats/fixtures/{$name}"));
 }
+
+/**
+ * The golden batch with every timestamp moved by the same amount, so that its first record is one minute old.
+ * Use it wherever records are stored: ClickHouse deletes events past the retention, and the fixture ages.
+ */
+function recentBatch(): string
+{
+    $records = array_map(
+        fn (string $line): array => json_decode($line, true, flags: JSON_THROW_ON_ERROR),
+        explode("\n", trim(formatFixture('batch.ndjson'))),
+    );
+    $shift = (int) now()->subMinute()->getPreciseTimestamp(6) - $records[0]['timestamp'];
+
+    return gzencode(implode("\n", array_map(
+        fn (array $record): string => json_encode([...$record, 'timestamp' => $record['timestamp'] + $shift]),
+        $records,
+    ))."\n");
+}

@@ -17,8 +17,12 @@ beforeEach(function (): void {
 });
 
 it('shows a member the drained requests, newest first', function (): void {
-    $batch = base_path('tests/Formats/fixtures/batch.ndjson.gz');
-    app(Spool::class)->accept($this->environment->uuid, (string) Str::uuid7(), hash_file('sha256', $batch), fopen($batch, 'rb'));
+    $this->freezeTime();
+    $batch = recentBatch();
+    $body = fopen('php://memory', 'w+b');
+    fwrite($body, $batch);
+    rewind($body);
+    app(Spool::class)->accept($this->environment->uuid, (string) Str::uuid7(), hash('sha256', $batch), $body);
     $this->artisan('laradar:drain --once')->assertSuccessful();
 
     $this->actingAs($this->user)->get($this->url)->assertOk()->assertInertia(
@@ -30,7 +34,7 @@ it('shows a member the drained requests, newest first', function (): void {
             ->where('requests.1.path', '')
             ->where('requests.3', [
                 'execution_id' => json_decode(strtok(formatFixture('batch.ndjson'), "\n"), true)['execution_id'],
-                'time' => '2026-12-29T10:15:00.123456Z',
+                'time' => now()->subMinute()->format('Y-m-d\TH:i:s.u\Z'),
                 'method' => 'GET',
                 'path' => '/products/{product}',
                 'status' => 200,
