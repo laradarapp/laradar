@@ -292,3 +292,46 @@ it('keeps an earlier decision even if it can now read those records', function (
     'between the insert and its marker' => [true, false],
     'after the marker' => [true, true],
 ]);
+
+/**
+ * The one accepted duplicate. ClickHouse remembers the last 1,000 insert blocks of each table, and counts one for
+ * every daily partition of an insert. A batch whose insert has an unknown outcome is therefore stored twice when it
+ * is quarantined and only replayed after 1,000 or more newer blocks.
+ */
+it('recognises a replayed insert until 1,000 newer blocks have reached its table', function (string $table, string $source, Closure $record, int $newerBlocks, int $copies): void {
+    $line = $record(0, 7);
+    $row = fn (string $environmentUuid): array => RequestEventDto::fromRecord($environmentUuid, json_decode($line, true))->toRow();
+    [$environmentUuid] = $this->acceptBatch(gzencode($line));
+    $sealed = app(Spool::class)->seal(app(Spool::class)->waiting());
+    // Stored, but the drainer was killed before its marker. Then an operator moved it by hand.
+    app(ClickHouse::class)->insert($table, [$row($environmentUuid)], basename($sealed).":{$table}");
+    rename($sealed, $this->spoolPath('quarantine/'.basename($sealed)));
+
+    try {
+        $other = $row((string) Str::uuid());
+        app(ClickHouse::class)->insert($table, array_map(
+            fn (int $day): array => [...$other, 'timestamp' => now()->addDays($day)->format('Y-m-d H:i:s.u')],
+            range(1, $newerBlocks),
+        ), Str::uuid7().":{$table}");
+
+        $this->artisan('laradar:drain --retry-quarantined')->assertSuccessful();
+        $this->artisan('laradar:drain --once')->assertSuccessful();
+
+        expect($this->storedFigures([$environmentUuid], $table, $source))->toBe([
+            'rows' => $copies, 'duration' => 7 * $copies,
+            'summarised_rows' => $copies, 'summarised_duration' => 7 * $copies,
+            'received' => 1, 'receipts' => 1,
+        ]);
+    } finally {
+        // In this worker's own test database. So many partitions would slow every later change of a TTL.
+        app(ClickHouse::class)->statement("TRUNCATE TABLE {$table}");
+        app(ClickHouse::class)->statement('TRUNCATE TABLE event_rollups');
+    }
+
+    expect($this->clickHouseRows(
+        "SELECT name FROM system.parts WHERE database = currentDatabase() AND table IN ('{$table}', 'event_rollups') AND active",
+    ))->toBe([]);
+})->with('recorded events')->with([
+    'recognised after 999' => [999, 1],
+    'stored twice after 1,000' => [1_000, 2],
+]);
