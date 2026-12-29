@@ -138,13 +138,22 @@ final readonly class Spool
     }
 
     /**
-     * @return list<string> the batches in incoming/, oldest first
+     * A batch that is part of a quarantined drain batch is passed over: some of its rows may be stored already,
+     * and it has no receipt until that drain batch is replayed.
+     *
+     * @return list<string> the batches in incoming/ that can be claimed, oldest first
      */
     public function waiting(): array
     {
         $this->createDirectories();
 
-        $waiting = $this->files($this->path('incoming'));
+        $quarantined = array_merge(...array_map($this->files(...), $this->quarantinedBatches()));
+        $passedOver = array_flip(array_map(basename(...), $quarantined));
+
+        $waiting = array_values(array_filter(
+            $this->files($this->path('incoming')),
+            fn (string $file): bool => ! isset($passedOver[basename($file)]),
+        ));
 
         // Batch ids start with a time. Sorting by environment would let one environment hold up the others.
         usort($waiting, fn (string $a, string $b): int => strrchr($a, '_') <=> strrchr($b, '_'));
@@ -318,6 +327,17 @@ final readonly class Spool
     }
 
     /**
+     * Puts a sealed directory that ClickHouse refuses out of the way, whole and unchanged. Splitting it would
+     * need new ids for rows that may be stored already.
+     */
+    public function quarantine(string $sealed): void
+    {
+        $this->rename($sealed, $this->path('quarantine/'.basename($sealed)));
+        $this->syncDirectory('quarantine');
+        $this->syncDirectory('sealed');
+    }
+
+    /**
      * @return list<string> the full paths of everything in a directory, by name
      */
     public function files(string $directory): array
@@ -325,6 +345,17 @@ final readonly class Spool
         return array_values(array_filter(
             $this->entries($directory),
             fn (string $file): bool => ! str_starts_with(basename($file), '.'),
+        ));
+    }
+
+    /**
+     * @return list<string> the drain batches in quarantine, without the records that were set aside one by one
+     */
+    private function quarantinedBatches(): array
+    {
+        return array_values(array_filter(
+            $this->files($this->path('quarantine')),
+            fn (string $path): bool => is_dir($path) && $path !== $this->path('quarantine/records'),
         ));
     }
 

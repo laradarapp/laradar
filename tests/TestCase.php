@@ -17,7 +17,11 @@ abstract class TestCase extends BaseTestCase
 {
     private const string DATABASE_PREFIX = 'laradar_test';
 
+    private const string REFUSING_VIEW = 'refusing_test_view';
+
     private static bool $clickHouseIsReady = false;
+
+    private bool $refusesRows = false;
 
     private ?string $spoolPath = null;
 
@@ -110,6 +114,25 @@ abstract class TestCase extends BaseTestCase
         ];
     }
 
+    /**
+     * Makes ClickHouse refuse, as bad data, every insert into a table that has a row meeting the condition. The
+     * error comes from a view, so the rows themselves are stored. Ends with acceptAllRows() or the test.
+     */
+    public function refuseRows(string $table, string $condition): void
+    {
+        $this->refusesRows = true;
+        $this->clickHouseClient(config('laradar.clickhouse.database'))->write(
+            'CREATE MATERIALIZED VIEW '.self::REFUSING_VIEW.' ENGINE = Null AS '
+            ."SELECT toUInt32(concat('x', toString(environment_uuid))) AS number FROM {$table} WHERE {$condition}",
+        );
+    }
+
+    public function acceptAllRows(): void
+    {
+        $this->clickHouseClient(config('laradar.clickhouse.database'))->write('DROP VIEW IF EXISTS '.self::REFUSING_VIEW.' SYNC');
+        $this->refusesRows = false;
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -121,6 +144,10 @@ abstract class TestCase extends BaseTestCase
 
     protected function tearDown(): void
     {
+        if ($this->refusesRows) {
+            $this->acceptAllRows();
+        }
+
         File::deleteDirectory($this->spoolPath());
 
         parent::tearDown();
@@ -150,6 +177,9 @@ abstract class TestCase extends BaseTestCase
         // ClickHouse refuses any query bound to a database that does not exist yet.
         $client = $this->clickHouseClient('default', $config->get('laradar.clickhouse'));
         $client->write("CREATE DATABASE IF NOT EXISTS {$database}");
+
+        // A run that was killed may have left it behind.
+        $client->write("DROP VIEW IF EXISTS {$database}.".self::REFUSING_VIEW.' SYNC');
 
         $tables = $client->select(
             "SELECT name FROM system.tables WHERE database = '{$database}' AND engine LIKE '%MergeTree'",

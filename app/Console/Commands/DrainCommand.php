@@ -76,6 +76,14 @@ final class DrainCommand extends Command
                     $drain($this->sealed);
                 }
             } catch (ClickHouseException $exception) {
+                if ($this->sealed !== null && $exception->isBadData()) {
+                    // A retry would be refused again, and everything behind this drain batch would wait for it.
+                    $spool->quarantine($this->sealed);
+                    $this->logFailure('ClickHouse refused the data of a drain batch. It is in quarantine, unchanged.', $exception);
+
+                    continue;
+                }
+
                 $this->logFailure('Could not drain the spool. Nothing is lost: the same batch is tried again.', $exception);
 
                 if ($this->option('once')) {

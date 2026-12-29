@@ -2,9 +2,12 @@
 
 declare(strict_types=1);
 
+use App\Actions\Ingest\DrainSealedBatchAction;
 use App\Actions\Ingest\SealNextBatchAction;
 use App\Models\Environment;
 use App\Services\ClickHouse\ClickHouse;
+use App\Services\ClickHouse\ClickHouseException;
+use App\Services\Spool\SetAsideFile;
 use App\Services\Spool\Spool;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
@@ -21,10 +24,12 @@ beforeEach(function (): void {
         "SELECT path FROM request_events WHERE environment_uuid = '{$environmentUuid}' ORDER BY path",
     ), 'path');
 
-    $this->useClickHouseDatabase = function (string $database): void {
-        config(['laradar.clickhouse.database' => $database]);
-        app()->forgetInstance(ClickHouse::class);
-    };
+    // Gives another server or database to the step that stores rows, and to nothing else.
+    $this->drainWith = fn (?string $host, string $database = '') => app()->when(DrainSealedBatchAction::class)
+        ->needs(ClickHouse::class)
+        ->give(fn (): ClickHouse => $host === null ? app(ClickHouse::class) : new ClickHouse(
+            $host, config('laradar.clickhouse.port'), $database, 'default', '',
+        ));
 
     $this->logged = [];
     Log::listen(function ($message): void {
@@ -257,35 +262,93 @@ it('works through a backlog without pausing', function (): void {
     expect(array_slice($waiting, 0, 3))->toBe([5, 0, 0]);
 });
 
-it('keeps a refused batch unchanged and stores it once afterwards', function (): void {
-    $database = config('laradar.clickhouse.database');
-    $environmentUuid = ($this->accept)(gzencode(($this->record)('/marker')));
-    app(SealNextBatchAction::class)();
-    ($this->useClickHouseDatabase)('laradar_test_missing');
+it('keeps a batch unchanged while ClickHouse fails for any other reason than its data', function (int $code, Closure $break, Closure $repair): void {
+    [$environmentUuid] = $this->acceptBatch(gzencode(($this->record)('/marker')));
+    $sealed = basename(app(SealNextBatchAction::class)());
+    $break->call($this);
 
-    $this->artisan('laradar:drain --once')->assertFailed();
+    try {
+        $this->artisan('laradar:drain --once')->assertFailed();
+        $files = $this->spoolFiles('sealed/*');
+        $this->artisan('laradar:drain --once')->assertFailed();
+    } finally {
+        $repair->call($this);
+    }
 
-    $sealed = $this->spoolFiles('sealed');
-    $files = $this->spoolFiles('sealed/*');
+    expect($this->spoolFiles('sealed'))->toBe([$sealed])
+        ->and($this->spoolFiles('sealed/*'))->toBe($files)
+        ->and($this->spoolFiles('quarantine'))->toBe([])
+        ->and(array_map(fn ($message): array => [$message->context['drain_batch'], $message->context['code']], $this->logged))
+        ->toBe([[$sealed, $code], [$sealed, $code]])
+        ->and(json_encode($this->logged))->not->toContain('marker');
 
-    expect($sealed)->toHaveCount(1)
-        ->and($files)->toHaveCount(1)
+    $this->artisan('laradar:drain --once')->assertSuccessful();
+
+    expect($this->storedFigures([$environmentUuid]))
+        ->toMatchArray(['rows' => 1, 'summarised_rows' => 1, 'received' => 1, 'receipts' => 1])
+        ->and($this->spoolFiles('*'))->toBe([]);
+})->with([
+    'unknown database' => [
+        81,
+        fn () => ($this->drainWith)(config('laradar.clickhouse.host'), 'laradar_test_missing'),
+        fn () => ($this->drainWith)(null),
+    ],
+    // Curl's code for this is the same number as one of the errors that quarantine.
+    'unknown host' => [6, fn () => ($this->drainWith)('laradar.invalid', 'laradar_test'), fn () => ($this->drainWith)(null)],
+    'missing table' => [
+        60,
+        fn () => app(ClickHouse::class)->statement('RENAME TABLE ingest_receipts TO ingest_receipts_away'),
+        fn () => app(ClickHouse::class)->statement('RENAME TABLE ingest_receipts_away TO ingest_receipts'),
+    ],
+]);
+
+it('quarantines a drain batch whose data ClickHouse refuses, unchanged, and continues with the next', function (string $table, string $condition, array $markers): void {
+    $content = gzencode(($this->record)('/marker')."\nbroken");
+    [$refused, $refusedId] = $this->acceptBatch($content);
+    $sealed = basename(app(SealNextBatchAction::class)());
+    $next = ($this->accept)();
+    $this->refuseRows($table, $condition);
+
+    $this->artisan('laradar:drain --once')->assertSuccessful();
+
+    $source = "{$refused}_{$refusedId}";
+    $entry = ['line' => 2, 'reason' => 'The line is not a JSON object.', 'data' => 'broken'];
+
+    expect($this->spoolFiles('quarantine'))->toBe([$sealed])
+        ->and($this->spoolFiles("quarantine/{$sealed}"))->toBe(["{$source}.gz", "{$source}.set-aside", ...$markers])
+        ->and(file_get_contents($this->spoolPath("quarantine/{$sealed}/{$source}.gz")))->toBe($content)
+        ->and(iterator_to_array(app(SetAsideFile::class)->entries($this->spoolPath("quarantine/{$sealed}/{$source}.set-aside"))))->toBe([$entry])
+        ->and($this->storedFigures([$next]))->toMatchArray(['rows' => 4, 'summarised_rows' => 4, 'received' => 4, 'receipts' => 1])
+        ->and([...$this->spoolFiles('incoming'), ...$this->spoolFiles('sealed'), ...$this->spoolFiles('quarantine/records')])->toBe([])
         ->and($this->logged)->toHaveCount(1)
-        ->and($this->logged[0]->context['drain_batch'])->toBe($sealed[0])
-        ->and($this->logged[0]->context['error'])->toBe('UNKNOWN_DATABASE')
+        ->and($this->logged[0]->level)->toBe('error')
+        ->and($this->logged[0]->context)
+        ->toBe(['drain_batch' => $sealed, 'exception' => ClickHouseException::class, 'code' => 6, 'error' => 'CANNOT_PARSE_TEXT'])
         ->and(json_encode($this->logged[0]))->not->toContain('marker');
+})->with([
+    'before anything is marked' => ['request_events', "path = '/marker'", []],
+    'after its events are marked' => ['ingest_receipts', 'event_count = 1', ['request_events.stored']],
+]);
 
-    $this->artisan('laradar:drain --once')->assertFailed();
+it('passes over a waiting batch that is also in quarantine', function (): void {
+    $refused = array_map(fn (): array => $this->acceptBatch(gzencode(($this->record)('/marker'))), range(1, 10));
+    $spool = app(Spool::class);
+    $spool->quarantine($spool->seal($spool->waiting()));
 
-    expect($this->spoolFiles('sealed'))->toBe($sealed)
-        ->and($this->spoolFiles('sealed/*'))->toBe($files);
+    // Their resends were confirmed before the originals were quarantined.
+    foreach ($refused as [$environmentUuid, $batchId]) {
+        touch($this->spoolPath("incoming/{$environmentUuid}_{$batchId}.gz"));
+    }
 
-    ($this->useClickHouseDatabase)($database);
+    $next = ($this->accept)();
+
+    expect($spool->waiting())->toHaveCount(1);
+
     $this->artisan('laradar:drain --once')->assertSuccessful();
-    $this->artisan('laradar:drain --once')->assertSuccessful();
 
-    expect(($this->storedPaths)($environmentUuid))->toBe(['/marker'])
-        ->and($this->spoolFiles('sealed'))->toBe([]);
+    expect($this->storedFigures([$next]))->toMatchArray(['rows' => 4, 'receipts' => 1])
+        ->and($this->storedFigures(array_column($refused, 0)))->toMatchArray(['rows' => 0, 'receipts' => 0])
+        ->and($this->spoolFiles('incoming'))->toHaveCount(10);
 });
 
 it('sets unreadable data aside and stores everything else', function (string $content, int $stored): void {
