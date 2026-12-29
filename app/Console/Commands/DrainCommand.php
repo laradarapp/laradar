@@ -24,29 +24,59 @@ use Throwable;
 #[Description('Store accepted batches in ClickHouse. Exits every hour, so run it under a supervisor')]
 final class DrainCommand extends Command
 {
-    private const int IDLE_SECONDS = 1;
+    private const int PAUSE_SECONDS = 1;
 
     private const int RETRY_SECONDS = 5;
 
+    /** The sealed directory being drained, for the log. */
+    private ?string $sealed = null;
+
     public function handle(Spool $spool, SealNextBatchAction $seal, DrainSealedBatchAction $drain): int
     {
-        $spool->recover();
+        $lock = null;
+
+        try {
+            $lock = $spool->lock();
+
+            if ($lock === null) {
+                $this->error('Another drainer is already running on this spool.');
+
+                return self::FAILURE;
+            }
+
+            $spool->recover();
+
+            return $this->drainUntilTimeIsUp($spool, $seal, $drain);
+        } catch (Throwable $exception) {
+            // A disk step or our own code failed. Nothing that depends on it may run, so the process ends, and
+            // its supervisor starts it again from what is on disk.
+            $this->logFailure('Stopped draining. Nothing is lost: the next start continues with the same batch.', $exception);
+
+            return self::FAILURE;
+        } finally {
+            if ($lock !== null) {
+                fclose($lock);
+            }
+        }
+    }
+
+    private function drainUntilTimeIsUp(Spool $spool, SealNextBatchAction $seal, DrainSealedBatchAction $drain): int
+    {
         $stopAt = now()->addHour();
 
         while (now()->lessThan($stopAt)) {
-            $sealed = null;
+            $this->sealed = null;
 
             try {
-                // Finish what is sealed before taking more.
-                $sealed = $spool->nextSealed() ?? $seal();
+                // Finish what is sealed before taking more: until then its batches have no receipts, and a
+                // resend of one would be stored again.
+                $this->sealed = $spool->nextSealed() ?? $seal();
 
-                if ($sealed !== null) {
-                    $drain($sealed);
-
-                    continue;
+                if ($this->sealed !== null) {
+                    $drain($this->sealed);
                 }
-            } catch (Throwable $exception) {
-                $this->logFailure($sealed, $exception);
+            } catch (ClickHouseException $exception) {
+                $this->logFailure('Could not drain the spool. Nothing is lost: the same batch is tried again.', $exception);
 
                 if ($this->option('once')) {
                     return self::FAILURE;
@@ -58,10 +88,17 @@ final class DrainCommand extends Command
             }
 
             if ($this->option('once')) {
-                return self::SUCCESS;
+                if ($this->sealed === null) {
+                    return self::SUCCESS;
+                }
+
+                continue;
             }
 
-            Sleep::for(self::IDLE_SECONDS)->seconds();
+            // A pause gathers more batches into each insert, which keeps the number of parts low.
+            if ($this->sealed === null || count($spool->waiting()) < SealNextBatchAction::BATCHES) {
+                Sleep::for(self::PAUSE_SECONDS)->seconds();
+            }
         }
 
         return self::SUCCESS;
@@ -71,10 +108,10 @@ final class DrainCommand extends Command
      * Never logs the exception itself: its message or trace could hold the monitored application's data. Our
      * own code throws plain RuntimeExceptions, whose messages are written to hold none.
      */
-    private function logFailure(?string $sealed, Throwable $exception): void
+    private function logFailure(string $message, Throwable $exception): void
     {
         $context = [
-            'drain_batch' => $sealed === null ? null : basename($sealed),
+            'drain_batch' => $this->sealed === null ? null : basename($this->sealed),
             'exception' => $exception::class,
         ];
 
@@ -84,6 +121,6 @@ final class DrainCommand extends Command
             $context += ['message' => $exception->getMessage()];
         }
 
-        Log::error('Could not drain the spool. Nothing is lost: the same batch is tried again.', $context);
+        Log::error($message, $context);
     }
 }

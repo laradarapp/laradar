@@ -3,12 +3,14 @@
 declare(strict_types=1);
 
 use App\Actions\Ingest\SealNextBatchAction;
+use App\Models\Environment;
 use App\Services\ClickHouse\ClickHouse;
 use App\Services\Spool\Spool;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Sleep;
+use Illuminate\Support\Str;
 
 beforeEach(function (): void {
     $this->accept = fn (?string $content = null): string => $this->acceptBatch($content ?? recentBatch())[0];
@@ -122,16 +124,126 @@ it('drains a backlog larger than one drain batch, oldest first', function (): vo
     }
 });
 
-it('seals files that an interrupted run left in sealing', function (): void {
-    $left = ($this->accept)();
+it('returns files that an interrupted run left in sealing to incoming, and stores them once', function (): void {
+    [$left, $batchId] = $this->acceptBatch(recentBatch());
     $name = $this->spoolFiles('incoming')[0];
     rename($this->spoolPath("incoming/{$name}"), $this->spoolPath("sealing/{$name}"));
+    // Its resend arrived in the meantime.
+    $this->acceptBatch(recentBatch(), $left, $batchId);
     $new = ($this->accept)();
 
     $this->artisan('laradar:drain --once')->assertSuccessful();
 
-    expect(($this->storedPaths)($left))->toHaveCount(4)
-        ->and(($this->storedPaths)($new))->toHaveCount(4);
+    expect($this->storedFigures([$left]))->toMatchArray(['rows' => 4, 'summarised_rows' => 4, 'received' => 4, 'receipts' => 1])
+        ->and($this->storedFigures([$new]))->toMatchArray(['rows' => 4, 'summarised_rows' => 4, 'received' => 4, 'receipts' => 1])
+        ->and($this->spoolFiles('*'))->toBe([]);
+});
+
+it('refuses to run beside another drainer', function (): void {
+    Sleep::fake(syncWithCarbon: true);
+    $environmentUuid = ($this->accept)();
+    $lock = app(Spool::class)->lock();
+
+    $this->artisan('laradar:drain')
+        ->expectsOutputToContain('Another drainer is already running on this spool.')
+        ->assertFailed();
+
+    expect($this->spoolFiles('incoming'))->toHaveCount(1);
+
+    fclose($lock);
+    $this->artisan('laradar:drain --once')->assertSuccessful();
+    $this->artisan('laradar:drain --once')->assertSuccessful();
+
+    expect(($this->storedPaths)($environmentUuid))->toHaveCount(4);
+});
+
+it('stops when it cannot write a marker, and stores the batch once after the next start', function (): void {
+    Sleep::fake(syncWithCarbon: true);
+    $environmentUuid = ($this->accept)();
+    $sealed = app(SealNextBatchAction::class)();
+    chmod($sealed, 0500);
+
+    try {
+        $this->artisan('laradar:drain')->assertFailed();
+    } finally {
+        chmod($sealed, 0770);
+    }
+
+    expect($this->storedFigures([$environmentUuid]))->toMatchArray(['rows' => 4, 'receipts' => 0])
+        ->and($this->spoolFiles('sealed'))->toBe([basename($sealed)])
+        ->and($this->spoolFiles('sealed/*'))->toHaveCount(1)
+        ->and($this->logged)->toHaveCount(1)
+        ->and($this->logged[0]->context['drain_batch'])->toBe(basename($sealed))
+        ->and($this->logged[0]->context['message'])->toContain('request_events.stored');
+    Sleep::assertNeverSlept();
+
+    $this->artisan('laradar:drain --once')->assertSuccessful();
+
+    expect($this->storedFigures([$environmentUuid]))
+        ->toMatchArray(['rows' => 4, 'summarised_rows' => 4, 'received' => 4, 'receipts' => 1])
+        ->and($this->spoolFiles('*'))->toBe([]);
+});
+
+it('does not store a batch again that is resent', function (Closure $beforeResend): void {
+    $content = recentBatch();
+    [$environmentUuid, $batchId] = $this->acceptBatch($content);
+    $beforeResend->call($this);
+    $this->acceptBatch($content, $environmentUuid, $batchId);
+
+    $this->artisan('laradar:drain --once')->assertSuccessful();
+
+    expect($this->storedFigures([$environmentUuid]))->toBe([
+        'rows' => 4, 'duration' => 194560, 'summarised_rows' => 4, 'summarised_duration' => 194560, 'received' => 4, 'receipts' => 1,
+    ])->and($this->spoolFiles('*'))->toBe([]);
+})->with([
+    'after it was stored' => fn () => $this->artisan('laradar:drain --once')->assertSuccessful(),
+    'while its first copy is sealed' => fn () => app(SealNextBatchAction::class)(),
+]);
+
+it('confirms batches while ClickHouse is down, and stores each once afterwards', function (): void {
+    $port = config('laradar.clickhouse.port');
+    $environment = Environment::factory()->create();
+    $post = function () use ($environment): void {
+        $content = recentBatch();
+        $this->call('POST', '/api/v1/ingest', server: $this->transformHeadersToServerVars([
+            'Authorization' => "Bearer {$environment->token}",
+            'Laradar-Batch-Id' => (string) Str::uuid7(),
+            'Laradar-Content-SHA256' => hash('sha256', $content),
+        ]), content: $content)->assertStatus(202);
+    };
+    config(['laradar.clickhouse.port' => 1]);
+    app()->forgetInstance(ClickHouse::class);
+
+    $post();
+    $this->artisan('laradar:drain --once')->assertFailed();
+    $post();
+    $this->artisan('laradar:drain --once')->assertFailed();
+
+    expect($this->spoolFiles('incoming'))->toHaveCount(2);
+
+    config(['laradar.clickhouse.port' => $port]);
+    app()->forgetInstance(ClickHouse::class);
+    $this->artisan('laradar:drain --once')->assertSuccessful();
+
+    expect($this->storedFigures([$environment->uuid]))
+        ->toMatchArray(['rows' => 8, 'summarised_rows' => 8, 'received' => 8, 'receipts' => 2])
+        ->and($this->spoolFiles('*'))->toBe([]);
+});
+
+it('works through a backlog without pausing', function (): void {
+    foreach (range(1, 25) as $batch) {
+        ($this->accept)();
+    }
+
+    $waiting = [];
+    Sleep::fake(syncWithCarbon: true);
+    Sleep::whenFakingSleep(function () use (&$waiting): void {
+        $waiting[] = count($this->spoolFiles('incoming'));
+    });
+
+    $this->artisan('laradar:drain')->assertSuccessful();
+
+    expect(array_slice($waiting, 0, 3))->toBe([5, 0, 0]);
 });
 
 it('keeps a refused batch unchanged and stores it once afterwards', function (): void {
@@ -201,28 +313,34 @@ it('says why the spool cannot be used', function (): void {
 it('waits and retries the same batch, and stops after an hour', function (): void {
     $this->freezeTime();
     $startedAt = now();
-    $environmentUuid = ($this->accept)('damaged');
+    $environmentUuid = ($this->accept)();
+    $sealed = app(SealNextBatchAction::class)();
+
+    $port = config('laradar.clickhouse.port');
+    config(['laradar.clickhouse.port' => 1]);
+    app()->forgetInstance(ClickHouse::class);
 
     $waits = [];
     Sleep::fake(syncWithCarbon: true);
-    Sleep::whenFakingSleep(function ($duration) use (&$waits): void {
+    Sleep::whenFakingSleep(function ($duration) use (&$waits, $port): void {
         $waits[] = (int) $duration->totalSeconds;
 
-        // The fault goes away during the second wait.
+        // ClickHouse comes back during the second wait.
         if (count($waits) === 2) {
-            file_put_contents(
-                $this->spoolPath('sealed/'.$this->spoolFiles('sealed')[0].'/'.$this->spoolFiles('sealed/*')[0]),
-                recentBatch(),
-            );
+            (new ReflectionProperty(ClickHouse::class, 'client'))->getValue(app(ClickHouse::class))
+                ->transport()->setHost(config('laradar.clickhouse.host'), $port);
         }
     });
 
     $this->artisan('laradar:drain')->assertSuccessful();
 
+    config(['laradar.clickhouse.port' => $port]);
+
     expect(array_slice($waits, 0, 4))->toBe([5, 5, 1, 1])
         ->and((int) $startedAt->diffInSeconds(now()))->toBe(3600)
-        ->and(array_unique(array_map(fn ($message) => $message->context['drain_batch'], $this->logged)))->toHaveCount(1)
-        ->and(($this->storedPaths)($environmentUuid))->toHaveCount(4);
+        ->and(array_map(fn ($message) => $message->context['drain_batch'], $this->logged))->toBe([basename($sealed), basename($sealed)])
+        ->and($this->storedFigures([$environmentUuid]))
+        ->toMatchArray(['rows' => 4, 'summarised_rows' => 4, 'received' => 4, 'receipts' => 1]);
 });
 
 it('needs neither PostgreSQL nor the cache', function (): void {
