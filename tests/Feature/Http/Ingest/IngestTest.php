@@ -201,3 +201,24 @@ it('does not blame the token when PostgreSQL is down', function (): void {
     expect($status)->toBe(503)->and(($this->stored)())->toBe([]);
     Exceptions::assertReported(QueryException::class);
 });
+
+it('gives up quickly on a PostgreSQL that accepts connections but never answers', function (): void {
+    Exceptions::fake();
+    $silent = stream_socket_server('tcp://127.0.0.1:0');
+    $default = config('database.default');
+    config([
+        'database.connections.silent' => [
+            ...config("database.connections.{$default}"),
+            'port' => parse_url('tcp://'.stream_socket_get_name($silent, false), PHP_URL_PORT),
+        ],
+        'database.default' => 'silent',
+    ]);
+
+    $startedAt = microtime(true);
+    $status = ($this->ingest)()->getStatusCode();
+    $seconds = microtime(true) - $startedAt;
+
+    config(['database.default' => $default]);
+
+    expect($status)->toBe(503)->and($seconds)->toBeLessThan(10);
+});

@@ -44,6 +44,10 @@ return [
             'prefix_indexes' => true,
             'search_path' => 'public',
             'sslmode' => env('DB_SSLMODE', 'prefer'),
+            'options' => [
+                // Seconds to connect. The driver's default of 30 holds an ingest worker too long.
+                PDO::ATTR_TIMEOUT => 3,
+            ],
         ],
 
     ],
