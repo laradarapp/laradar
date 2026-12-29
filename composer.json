@@ -36,6 +36,7 @@
             "@php artisan package:discover --ansi"
         ],
         "pre-commit": [
+            "Composer\\Config::disableProcessTimeout",
             "@php vendor/bin/pint",
             "npm run lint",
             "@php vendor/bin/phpstan analyse",
@@ -43,6 +44,7 @@
             "npm run test"
         ],
         "test:clickhouse-lts": [
+            "Composer\\Config::disableProcessTimeout",
             "docker rm --force laradar-clickhouse-lts",
             "docker run --detach --rm --name laradar-clickhouse-lts --env CLICKHOUSE_SKIP_USER_SETUP=1 --publish 127.0.0.1:18123:8123 clickhouse/clickhouse-server:26.8.80.15",
             "until curl --silent --fail http://127.0.0.1:18123/ping; do sleep 1; done",
