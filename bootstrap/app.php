@@ -17,6 +17,11 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [
             HandleInertiaRequests::class,
         ]);
+
+        // Both would decode a body sent as JSON. The ingest body is stored without looking inside it.
+        $isIngest = fn (Request $request): bool => $request->is('api/v1/ingest');
+        $middleware->trimStrings(except: [$isIngest]);
+        $middleware->convertEmptyStringsToNull(except: [$isIngest]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

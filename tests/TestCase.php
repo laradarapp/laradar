@@ -7,6 +7,8 @@ namespace Tests;
 use ClickHouseDB\Client;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
 use Illuminate\Testing\ParallelTesting;
 use RuntimeException;
 
@@ -15,6 +17,8 @@ abstract class TestCase extends BaseTestCase
     private const string DATABASE_PREFIX = 'laradar_test';
 
     private static bool $clickHouseIsReady = false;
+
+    private ?string $spoolPath = null;
 
     /**
      * RefreshDatabase wipes whatever it is pointed at, so the checks have to happen here, before any trait
@@ -40,11 +44,37 @@ abstract class TestCase extends BaseTestCase
         return $this->clickHouseClient(config('laradar.clickhouse.database'))->select($sql)->rows();
     }
 
+    /**
+     * Every test has a spool of its own.
+     */
+    public function spoolPath(string $path = ''): string
+    {
+        $this->spoolPath ??= storage_path('framework/testing/spool-'.Str::uuid7());
+
+        return rtrim("{$this->spoolPath}/{$path}", '/');
+    }
+
+    /**
+     * @return list<string> the names in one directory of the spool
+     */
+    public function spoolFiles(string $directory): array
+    {
+        return array_map(basename(...), glob($this->spoolPath("{$directory}/*")));
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
 
         $this->withoutVite();
+        config(['laradar.spool.path' => $this->spoolPath()]);
+    }
+
+    protected function tearDown(): void
+    {
+        File::deleteDirectory($this->spoolPath());
+
+        parent::tearDown();
     }
 
     /**

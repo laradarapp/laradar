@@ -12,6 +12,10 @@ return [
         app_path('Http/Controllers/Web') => [
             'middleware' => ['web'],
         ],
+        app_path('Http/Controllers/Api') => [
+            'prefix' => 'api',
+            'middleware' => ['api'],
+        ],
     ],
 
     'middleware' => [

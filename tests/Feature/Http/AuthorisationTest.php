@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Route;
  * Every address that answers without a login. Adding one here is a decision, not a formality.
  */
 const PUBLIC_ROUTES = [
+    'api/v1/ingest', // authenticates by ingest token
     'login',
     'storage/{path}', // Laravel's own, for signed addresses only
     'up',

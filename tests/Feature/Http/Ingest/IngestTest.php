@@ -1,0 +1,99 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Models\Environment;
+
+beforeEach(function (): void {
+    $this->environment = Environment::factory()->create();
+    $this->golden = json_decode(formatFixture('ingest-request.json'), true, flags: JSON_THROW_ON_ERROR);
+
+    // Sends the golden request. An override of null leaves that header out.
+    $this->ingest = function (array $headers = [], ?string $body = null) {
+        $headers = array_filter([
+            'Authorization' => "Bearer {$this->environment->token}",
+            'Laradar-Batch-Id' => $this->golden['batch_id'],
+            'Laradar-Content-SHA256' => $this->golden['content_sha256'],
+            'Content-Type' => 'application/gzip',
+            ...$headers,
+        ], fn (?string $value): bool => $value !== null);
+
+        return $this->call(
+            $this->golden['method'],
+            $this->golden['path'],
+            server: $this->transformHeadersToServerVars($headers),
+            content: $body ?? formatFixture('batch.ndjson.gz'),
+        );
+    };
+
+    $this->stored = fn (): array => [...$this->spoolFiles('tmp'), ...$this->spoolFiles('incoming')];
+});
+
+it('confirms a batch once it is on disk, without ClickHouse', function (): void {
+    config(['laradar.clickhouse.port' => 1]);
+
+    ($this->ingest)()->assertStatus(202);
+
+    $name = "{$this->environment->uuid}_{$this->golden['batch_id']}.gz";
+
+    expect(($this->stored)())->toBe([$name])
+        ->and(file_get_contents($this->spoolPath("incoming/{$name}")))->toBe(formatFixture('batch.ndjson.gz'));
+});
+
+it('accepts identifiers in upper case and stores them in lower case', function (): void {
+    ($this->ingest)([
+        'Laradar-Batch-Id' => strtoupper($this->golden['batch_id']),
+        'Laradar-Content-SHA256' => strtoupper($this->golden['content_sha256']),
+    ])->assertStatus(202);
+
+    expect(($this->stored)())->toBe(["{$this->environment->uuid}_{$this->golden['batch_id']}.gz"]);
+});
+
+it('stores the body unchanged whatever its content type', function (string $contentType, string $body): void {
+    ($this->ingest)(['Content-Type' => $contentType, 'Laradar-Content-SHA256' => hash('sha256', $body)], $body)
+        ->assertStatus(202);
+
+    expect(file_get_contents($this->spoolPath('incoming/'.($this->stored)()[0])))->toBe($body);
+})->with(['application/json', 'application/x-www-form-urlencoded', 'multipart/form-data; boundary=x'])
+    ->with([
+        'golden batch' => fn (): string => formatFixture('batch.ndjson.gz'),
+        'text that looks like JSON' => '{"a": " b ", "c": ""}',
+    ]);
+
+it('refuses a bad request and keeps nothing', function (array $headers, int $status): void {
+    ($this->ingest)($headers)->assertStatus($status);
+
+    expect(($this->stored)())->toBe([]);
+})->with([
+    'no token' => [['Authorization' => null], 401],
+    'empty token' => [['Authorization' => 'Bearer '], 401],
+    'unknown token' => [['Authorization' => 'Bearer ldr_unknown'], 401],
+    'no hash' => [['Laradar-Content-SHA256' => null], 400],
+    'malformed hash' => [['Laradar-Content-SHA256' => 'abc'], 400],
+    'wrong hash' => [['Laradar-Content-SHA256' => str_repeat('0', 64)], 422],
+    'no batch id' => [['Laradar-Batch-Id' => null], 400],
+    'batch id that is not a UUIDv7' => [['Laradar-Batch-Id' => '7c9e6679-7425-40de-944b-e07fc1f90ae7'], 400],
+    'batch id that is a path' => [['Laradar-Batch-Id' => '../../evil'], 400],
+]);
+
+it('does not confirm a batch when the spool cannot be written', function (): void {
+    file_put_contents($this->spoolPath(), 'a file where the directory should be');
+
+    ($this->ingest)()->assertStatus(500);
+
+    unlink($this->spoolPath());
+});
+
+it('does not blame the token when PostgreSQL is down', function (): void {
+    $default = config('database.default');
+    config([
+        'database.connections.unreachable' => [...config("database.connections.{$default}"), 'port' => 1],
+        'database.default' => 'unreachable',
+    ]);
+
+    $status = ($this->ingest)()->getStatusCode();
+
+    config(['database.default' => $default]);
+
+    expect($status)->toBe(500)->and(($this->stored)())->toBe([]);
+});
