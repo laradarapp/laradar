@@ -21,6 +21,8 @@ final readonly class Spool
 
     private const int READ_BYTES = 65_536;
 
+    private const int FILES_PER_DRAIN_BATCH = 10;
+
     public function __construct(private string $root) {}
 
     /**
@@ -48,6 +50,90 @@ final readonly class Spool
         }
 
         $this->syncDirectory('incoming');
+    }
+
+    /**
+     * Seals the oldest waiting batches together under a new id. The set of files never changes afterwards,
+     * because ClickHouse discards different rows sent under a known id.
+     *
+     * Files left in sealing/ by an interrupted run are sealed with the rest.
+     *
+     * @return string|null the sealed directory, or null when nothing is waiting
+     */
+    public function seal(): ?string
+    {
+        $this->createDirectories();
+
+        $sealing = $this->files($this->path('sealing'));
+        $waiting = $this->files($this->path('incoming'));
+
+        // Batch ids start with a time. Sorting by environment would let one environment hold up the others.
+        usort($waiting, fn (string $a, string $b): int => strrchr($a, '_') <=> strrchr($b, '_'));
+        $waiting = array_slice($waiting, 0, max(0, self::FILES_PER_DRAIN_BATCH - count($sealing)));
+
+        if ($sealing === [] && $waiting === []) {
+            return null;
+        }
+
+        foreach ($waiting as $file) {
+            $this->rename($file, $this->path('sealing/'.basename($file)));
+        }
+
+        $this->syncDirectory('sealing');
+        $this->syncDirectory('incoming');
+
+        $sealed = $this->path('sealed/'.Str::uuid7());
+
+        $this->rename($this->path('sealing'), $sealed);
+        $this->syncDirectory('sealed');
+        $this->sync($this->root);
+
+        return $sealed;
+    }
+
+    /**
+     * @return string|null the oldest sealed directory
+     */
+    public function nextSealed(): ?string
+    {
+        $this->createDirectories();
+
+        return $this->files($this->path('sealed'))[0] ?? null;
+    }
+
+    /**
+     * Deletes a sealed directory. Only call this once ClickHouse has all of its rows.
+     */
+    public function delete(string $sealed): void
+    {
+        foreach ($this->files($sealed) as $file) {
+            if (! unlink($file)) {
+                throw new RuntimeException("Could not delete {$file}.");
+            }
+        }
+
+        if (! rmdir($sealed)) {
+            throw new RuntimeException("Could not delete {$sealed}.");
+        }
+
+        $this->syncDirectory('sealed');
+    }
+
+    /**
+     * @return list<string> the full paths of everything in a directory, by name
+     */
+    public function files(string $directory): array
+    {
+        $names = scandir($directory);
+
+        if ($names === false) {
+            throw new RuntimeException("Could not read {$directory}.");
+        }
+
+        return array_map(
+            fn (string $name): string => "{$directory}/{$name}",
+            array_values(array_filter($names, fn (string $name): bool => ! str_starts_with($name, '.'))),
+        );
     }
 
     /**
