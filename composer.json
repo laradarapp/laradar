@@ -34,6 +34,13 @@
         "post-autoload-dump": [
             "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
             "@php artisan package:discover --ansi"
+        ],
+        "pre-commit": [
+            "@php vendor/bin/pint",
+            "npm run lint",
+            "@php vendor/bin/phpstan analyse",
+            "@php artisan test --parallel",
+            "npm run test"
         ]
     },
     "config": {
