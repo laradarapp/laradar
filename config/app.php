@@ -15,7 +15,7 @@ return [
     |
     */
 
-    'name' => env('APP_NAME', 'Laravel'),
+    'name' => env('APP_NAME', 'Laradar'),
 
     /*
     |--------------------------------------------------------------------------
@@ -116,7 +116,7 @@ return [
     | manage Laravel's "maintenance mode" status. The "cache" driver will
     | allow maintenance mode to be controlled across multiple machines.
     |
-    | Supported drivers: "file", "cache"
+    | Supported drivers: "file", "cache", "array"
     |
     */
 
@@ -125,16 +125,4 @@ return [
         'store' => env('APP_MAINTENANCE_STORE', 'database'),
     ],
 
-    /*
-    |--------------------------------------------------------------------------
-    | Laradar Configuration
-    |--------------------------------------------------------------------------
-    |
-    | These values apply directly to Laradar, and it's associated functionality,
-    | this includes enabling a demo mode, which stops users from adding or
-    | changing too much, which would stop the demo from working.
-    |
-     */
-
-    'demo_mode' => env('APP_DEMO_MODE', false),
 ];

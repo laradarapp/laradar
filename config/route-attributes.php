@@ -2,25 +2,18 @@
 
 declare(strict_types=1);
 
+use Illuminate\Routing\Middleware\SubstituteBindings;
+
 return [
     'enabled' => true,
 
+    // Every directory listed here must exist, or the package fails.
     'directories' => [
-        app_path('Http/Controllers'),
-        app_path('Http/Controllers/Web') => [
-            'middleware' => ['web', 'auth'],
-        ],
-        app_path('Http/Controllers/Web/Environment') => [
-            'middleware' => ['web', 'auth', 'set-environment', 'set-reporting-period'],
-        ],
-        app_path('Http/Controllers/Api') => [
-            'prefix' => 'api',
-            'middleware' => ['api', 'api-token'],
-        ],
+        //
     ],
 
     'middleware' => [
-        Illuminate\Routing\Middleware\SubstituteBindings::class,
+        SubstituteBindings::class,
     ],
 
     'scope-bindings' => null,
