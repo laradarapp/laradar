@@ -53,6 +53,27 @@ it('ignores unknown fields and never takes the environment from the record', fun
     expect($row)->toBe(($this->row)());
 });
 
+it('limits integers to the range of their column', function (string $field, int|float $value, int|string $expected): void {
+    expect(($this->row)([$field => $value])[$field])->toBe($expected);
+})->with([
+    ['status', 70_000, 65_535],
+    ['status', 65_535, 65_535],
+    ['status', -1, 0],
+    ['status', 1e30, 65_535],
+    ['status', 200.0, 200],
+    ['duration', -1, 0],
+    ['duration', PHP_INT_MAX, PHP_INT_MAX],
+    ['duration', 1e30, PHP_INT_MAX],
+    ['duration', -1e30, 0],
+    ['timestamp', -500_000, '1970-01-01 00:00:00.000000'],
+    ['timestamp', PHP_INT_MIN, '1970-01-01 00:00:00.000000'],
+    ['timestamp', 0, '1970-01-01 00:00:00.000000'],
+    ['timestamp', 5_662_310_399_999_999, '2149-06-06 23:59:59.999999'],
+    ['timestamp', 5_662_310_400_000_000, '2149-06-06 23:59:59.999999'],
+    ['timestamp', PHP_INT_MAX, '2149-06-06 23:59:59.999999'],
+    ['timestamp', 1e30, '2149-06-06 23:59:59.999999'],
+]);
+
 it('refuses a record it cannot read, without quoting it', function (array $changes): void {
     expect(fn () => ($this->row)($changes))->toThrow(function (RuntimeException $exception): void {
         expect($exception->getMessage())->not->toContain('marker');
@@ -62,4 +83,5 @@ it('refuses a record it cannot read, without quoting it', function (array $chang
     'unknown type' => [['type' => 'marker']],
     'missing field' => [['path' => null]],
     'wrong type' => [['status' => 'marker']],
+    'fraction' => [['status' => 200.5]],
 ]);

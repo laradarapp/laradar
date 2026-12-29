@@ -23,9 +23,10 @@ beforeEach(function (): void {
         return $environmentUuid;
     };
 
-    $this->record = fn (string $path): string => json_encode([
+    $this->record = fn (string $path, array $changes = []): string => json_encode([
         ...json_decode(formatFixture('chunk-no-final-newline.ndjson'), true),
         'path' => $path,
+        ...$changes,
     ]);
 
     $this->storedPaths = fn (string $environmentUuid): array => array_column($this->clickHouseRows(
@@ -68,6 +69,26 @@ it('stores the records around an empty line', function (): void {
 
     expect(($this->storedPaths)($environmentUuid))->toBe(['/a', '/b'])
         ->and($this->logged)->toBe([]);
+});
+
+it('stores records whose numbers do not fit their columns, together with the rest', function (): void {
+    $environmentUuid = ($this->accept)(gzencode(implode("\n", [
+        ($this->record)('/a'),
+        ($this->record)('/b', ['status' => 70_000, 'duration' => -1, 'timestamp' => -500_000]),
+        ($this->record)('/c', ['status' => -1, 'duration' => 1e30, 'timestamp' => PHP_INT_MAX]),
+    ])));
+
+    $this->artisan('laradar:drain --once')->assertSuccessful();
+
+    expect($this->clickHouseRows(<<<SQL
+        SELECT path, status, toString(duration) AS duration, toString(timestamp) AS timestamp, toString(toDate(timestamp)) AS day
+        FROM request_events WHERE environment_uuid = '{$environmentUuid}' AND path != '/a' ORDER BY path
+        SQL))->toBe([
+        ['path' => '/b', 'status' => 65_535, 'duration' => '0', 'timestamp' => '1970-01-01 00:00:00.000000', 'day' => '1970-01-01'],
+        ['path' => '/c', 'status' => 0, 'duration' => (string) PHP_INT_MAX, 'timestamp' => '2149-06-06 23:59:59.999999', 'day' => '2149-06-06'],
+    ])
+        ->and(($this->storedPaths)($environmentUuid))->toBe(['/a', '/b', '/c'])
+        ->and($this->spoolFiles('*'))->toBe([]);
 });
 
 it('deletes a batch that holds no records at all', function (): void {
