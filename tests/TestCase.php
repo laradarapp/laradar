@@ -4,16 +4,20 @@ declare(strict_types=1);
 
 namespace Tests;
 
+use ClickHouseDB\Client;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Illuminate\Testing\ParallelTesting;
 use RuntimeException;
 
 abstract class TestCase extends BaseTestCase
 {
     private const string DATABASE_PREFIX = 'laradar_test';
 
+    private static bool $clickHouseIsReady = false;
+
     /**
-     * RefreshDatabase wipes whatever it is pointed at, so the check has to happen here, before any trait
+     * RefreshDatabase wipes whatever it is pointed at, so the checks have to happen here, before any trait
      * is set up. A cached configuration would otherwise point the suite at a real database.
      */
     public function createApplication(): Application
@@ -21,8 +25,19 @@ abstract class TestCase extends BaseTestCase
         $app = parent::createApplication();
 
         $this->guardDatabaseName('PostgreSQL', $app->make('db')->connection()->getDatabaseName());
+        $this->useClickHouseTestDatabase($app);
 
         return $app;
+    }
+
+    /**
+     * Reads directly, without the application's own service, so tests can check what was really stored.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function clickHouseRows(string $sql): array
+    {
+        return $this->clickHouseClient(config('laradar.clickhouse.database'))->select($sql)->rows();
     }
 
     protected function setUp(): void
@@ -30,6 +45,55 @@ abstract class TestCase extends BaseTestCase
         parent::setUp();
 
         $this->withoutVite();
+    }
+
+    /**
+     * Gives each parallel worker its own database, named like Laravel's PostgreSQL ones, and empties it once
+     * per process. Tests in one process use random environment UUIDs, so they never share rows.
+     */
+    private function useClickHouseTestDatabase(Application $app): void
+    {
+        $config = $app->make('config');
+        $database = $config->get('laradar.clickhouse.database');
+
+        if ($token = $app->make(ParallelTesting::class)->token()) {
+            $database .= "_test_{$token}";
+        }
+
+        $this->guardDatabaseName('ClickHouse', $database);
+
+        $config->set('laradar.clickhouse.database', $database);
+
+        if (self::$clickHouseIsReady) {
+            return;
+        }
+
+        // ClickHouse refuses any query bound to a database that does not exist yet.
+        $client = $this->clickHouseClient('default', $config->get('laradar.clickhouse'));
+        $client->write("CREATE DATABASE IF NOT EXISTS {$database}");
+
+        $tables = $client->select(
+            "SELECT name FROM system.tables WHERE database = '{$database}' AND engine LIKE '%MergeTree'",
+        )->rows();
+
+        foreach ($tables as $table) {
+            $client->write("TRUNCATE TABLE {$database}.`{$table['name']}`");
+        }
+
+        self::$clickHouseIsReady = true;
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $config
+     */
+    private function clickHouseClient(string $database, ?array $config = null): Client
+    {
+        $config ??= config('laradar.clickhouse');
+
+        return new Client(
+            ['host' => $config['host'], 'port' => $config['port'], 'username' => $config['username'], 'password' => $config['password']],
+            ['database' => $database],
+        );
     }
 
     private function guardDatabaseName(string $server, string $name): void
