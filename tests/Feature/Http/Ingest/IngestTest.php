@@ -102,6 +102,19 @@ it('confirms a batch that is still waiting again, and keeps one copy', function 
         ->and(file_get_contents($this->spoolPath("incoming/{$name}")))->toBe(formatFixture('batch.ndjson.gz'));
 });
 
+it('keeps the waiting copy when its resend is damaged', function (): void {
+    ($this->ingest)()->assertStatus(202);
+
+    $damaged = formatFixture('batch.ndjson.gz');
+    $damaged[20] = ~$damaged[20];
+    ($this->ingest)(body: $damaged)->assertStatus(422);
+
+    $name = "{$this->environment->uuid}_{$this->golden['batch_id']}.gz";
+
+    expect(($this->stored)())->toBe([$name])
+        ->and(file_get_contents($this->spoolPath("incoming/{$name}")))->toBe(formatFixture('batch.ndjson.gz'));
+});
+
 it('keeps the same batch id of two environments apart', function (): void {
     $other = Environment::factory()->create();
 
