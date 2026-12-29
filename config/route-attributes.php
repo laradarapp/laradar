@@ -9,7 +9,9 @@ return [
 
     // Every directory listed here must exist, or the package fails.
     'directories' => [
-        //
+        app_path('Http/Controllers/Web') => [
+            'middleware' => ['web'],
+        ],
     ],
 
     'middleware' => [

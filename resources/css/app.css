@@ -24,12 +24,18 @@
     --ink-faint: #8597a3;
     --accent: #0a8fa6;
     --accent-ink: #087489;
+    --on-accent: #ffffff;
     --nav-active: #e3eef2;
     --chart-bar: #9db4c2;
     --ok: #2e9e6b;
     --warning: #d9892b;
     --error: #d43f4f;
     --topbar: #0f2230;
+    --topbar-ink: #ffffff;
+    --topbar-muted: #9db4c2;
+    --topbar-line: #34495a;
+    --topbar-raised: #1d3647;
+    --topbar-accent: #4fd1e3;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -45,12 +51,16 @@
         --ink-faint: #5f7686;
         --accent: #35c4da;
         --accent-ink: #4fd1e3;
+        --on-accent: #06111a;
         --nav-active: #14303d;
         --chart-bar: #3a586b;
         --ok: #3dbb82;
         --warning: #e7a13f;
         --error: #f0616f;
         --topbar: #06111a;
+        --topbar-muted: #8aa0ae;
+        --topbar-line: #2a4252;
+        --topbar-raised: #14303d;
     }
 }
 
@@ -69,10 +79,27 @@
     --color-ink-faint: var(--ink-faint);
     --color-accent: var(--accent);
     --color-accent-ink: var(--accent-ink);
+    --color-on-accent: var(--on-accent);
     --color-nav-active: var(--nav-active);
     --color-chart-bar: var(--chart-bar);
     --color-ok: var(--ok);
     --color-warning: var(--warning);
     --color-error: var(--error);
     --color-topbar: var(--topbar);
+    --color-topbar-ink: var(--topbar-ink);
+    --color-topbar-muted: var(--topbar-muted);
+    --color-topbar-line: var(--topbar-line);
+    --color-topbar-raised: var(--topbar-raised);
+    --color-topbar-accent: var(--topbar-accent);
+}
+
+@layer base {
+    :focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+    }
+
+    button:not(:disabled) {
+        cursor: pointer;
+    }
 }

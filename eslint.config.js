@@ -18,6 +18,8 @@ export default [
             'no-undef': 'error',
             'no-unreachable': 'error',
             'no-unused-vars': 'error',
+            // Pages are named after their action, such as Environments/Index.
+            'vue/multi-word-component-names': 'off',
             'vue/block-order': ['error', { order: ['script', 'template'] }],
         },
     },
