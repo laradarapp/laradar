@@ -50,7 +50,7 @@ final readonly class BatchReader
      */
     private function lines(string $file, string $name): Generator
     {
-        $handle = fopen($file, 'rb');
+        $handle = @fopen($file, 'rb');
 
         if ($handle === false) {
             throw new RuntimeException("Could not open {$name}.");
@@ -63,7 +63,7 @@ final readonly class BatchReader
             $rest = '';
 
             while (! feof($handle)) {
-                $bytes = fread($handle, self::READ_BYTES);
+                $bytes = @fread($handle, self::READ_BYTES);
                 $text = $bytes === false ? false : @inflate_add($inflate, $bytes);
 
                 if ($text === false) {

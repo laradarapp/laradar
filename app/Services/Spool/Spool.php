@@ -11,6 +11,9 @@ use Throwable;
 /**
  * The directory that holds accepted batches until ClickHouse has them. The directories are the state:
  * there is no other record of progress.
+ *
+ * PHP's own warnings are silenced, because Laravel turns each into an exception that hides ours. Every result
+ * is checked instead, and the exceptions name the operation and the path.
  */
 final readonly class Spool
 {
@@ -40,11 +43,11 @@ final readonly class Spool
 
         try {
             $this->write($temporary, $body, $contentHash);
+            // Another process may have created incoming/ without having synced it yet.
+            $this->sync($this->root);
             $this->rename($temporary, $this->path("incoming/{$environmentUuid}_{$batchId}.gz"));
         } catch (Throwable $exception) {
-            if (is_file($temporary)) {
-                unlink($temporary);
-            }
+            @unlink($temporary);
 
             throw $exception;
         }
@@ -74,6 +77,9 @@ final readonly class Spool
         if ($sealing === [] && $waiting === []) {
             return null;
         }
+
+        // Another process may have created sealing/ and sealed/ without having synced them yet.
+        $this->sync($this->root);
 
         foreach ($waiting as $file) {
             $this->rename($file, $this->path('sealing/'.basename($file)));
@@ -107,12 +113,12 @@ final readonly class Spool
     public function delete(string $sealed): void
     {
         foreach ($this->files($sealed) as $file) {
-            if (! unlink($file)) {
+            if (! @unlink($file)) {
                 throw new RuntimeException("Could not delete {$file}.");
             }
         }
 
-        if (! rmdir($sealed)) {
+        if (! @rmdir($sealed)) {
             throw new RuntimeException("Could not delete {$sealed}.");
         }
 
@@ -124,7 +130,7 @@ final readonly class Spool
      */
     public function files(string $directory): array
     {
-        $names = scandir($directory);
+        $names = @scandir($directory);
 
         if ($names === false) {
             throw new RuntimeException("Could not read {$directory}.");
@@ -141,7 +147,7 @@ final readonly class Spool
      */
     private function write(string $path, mixed $body, string $contentHash): void
     {
-        $file = fopen($path, 'xb');
+        $file = @fopen($path, 'xb');
 
         if ($file === false) {
             throw new RuntimeException("Could not create {$path}.");
@@ -151,7 +157,7 @@ final readonly class Spool
             $hash = hash_init('sha256');
 
             while (! feof($body)) {
-                $bytes = fread($body, self::READ_BYTES);
+                $bytes = @fread($body, self::READ_BYTES);
 
                 if ($bytes === false) {
                     throw new RuntimeException('Could not read the request body.');
@@ -159,7 +165,7 @@ final readonly class Spool
 
                 hash_update($hash, $bytes);
 
-                if (fwrite($file, $bytes) !== strlen($bytes)) {
+                if (@fwrite($file, $bytes) !== strlen($bytes)) {
                     throw new RuntimeException("Could not write every byte to {$path}.");
                 }
             }
@@ -168,7 +174,7 @@ final readonly class Spool
                 throw new HashMismatchException('The body does not match its hash.');
             }
 
-            if (! fflush($file) || ! fsync($file)) {
+            if (! @fflush($file) || ! @fsync($file)) {
                 throw new RuntimeException("Could not sync {$path}.");
             }
         } finally {
@@ -212,7 +218,7 @@ final readonly class Spool
 
     private function rename(string $from, string $to): void
     {
-        if (! rename($from, $to)) {
+        if (! @rename($from, $to)) {
             throw new RuntimeException("Could not move {$from} to {$to}.");
         }
     }
@@ -224,9 +230,9 @@ final readonly class Spool
 
     private function sync(string $directory): void
     {
-        $handle = fopen($directory, 'rb');
+        $handle = @fopen($directory, 'rb');
 
-        if ($handle === false || ! fsync($handle)) {
+        if ($handle === false || ! @fsync($handle)) {
             throw new RuntimeException("Could not sync {$directory}.");
         }
 

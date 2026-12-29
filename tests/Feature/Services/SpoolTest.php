@@ -51,6 +51,44 @@ it('keeps nothing when the hash does not match', function (): void {
         ->and($this->spoolFiles('incoming'))->toBe([]);
 });
 
+it('says what it could not do when a directory cannot be used', function (string $directory, string $message): void {
+    $accept = fn () => $this->spool->accept($this->environmentUuid, (string) Str::uuid7(), hash('sha256', 'a'), streamOf('a'));
+    $accept();
+    chmod($this->spoolPath($directory), 0000);
+
+    try {
+        expect($accept)->toThrow(function (RuntimeException $exception) use ($message): void {
+            expect($exception::class)->toBe(RuntimeException::class)
+                ->and($exception->getMessage())->toStartWith($message.$this->spoolPath());
+        });
+    } finally {
+        chmod($this->spoolPath($directory), 0770);
+    }
+})->with([
+    ['tmp', 'Could not create '],
+    ['incoming', 'Could not move '],
+]);
+
+it('syncs the directories that another process created', function (string $operation): void {
+    $accept = fn () => $this->spool->accept($this->environmentUuid, (string) Str::uuid7(), hash('sha256', 'a'), streamOf('a'));
+    $accept();
+    [$waiting] = $this->spoolFiles('incoming');
+
+    // Syncing a directory opens it for reading. Nothing else here needs to read the root.
+    chmod($this->spoolPath(), 0300);
+
+    try {
+        expect($operation === 'accept' ? $accept : fn () => $this->spool->seal())
+            ->toThrow(RuntimeException::class, "Could not sync {$this->spoolPath()}.");
+    } finally {
+        chmod($this->spoolPath(), 0770);
+    }
+
+    expect($this->spoolFiles('incoming'))->toBe([$waiting])
+        ->and($this->spoolFiles('sealing'))->toBe([])
+        ->and($this->spoolFiles('tmp'))->toBe([]);
+})->with(['accept', 'seal']);
+
 it('keeps nothing in tmp when the batch cannot be moved', function (): void {
     // A directory in the way makes the rename fail.
     mkdir($this->spoolPath("incoming/{$this->environmentUuid}_{$this->batchId}.gz"), recursive: true);

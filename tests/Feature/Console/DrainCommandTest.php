@@ -173,6 +173,22 @@ it('keeps an unreadable batch and says which one it is', function (string $conte
     ),
 ]);
 
+it('says why the spool cannot be used', function (): void {
+    ($this->accept)();
+    chmod($this->spoolPath('sealed'), 0500);
+
+    try {
+        $this->artisan('laradar:drain --once')->assertFailed();
+    } finally {
+        chmod($this->spoolPath('sealed'), 0770);
+    }
+
+    expect($this->logged)->toHaveCount(1)
+        ->and($this->logged[0]->context['message'])->toStartWith("Could not move {$this->spoolPath('sealing')} to ");
+
+    $this->artisan('laradar:drain --once')->assertSuccessful();
+});
+
 it('waits and retries the same batch, and stops after an hour', function (): void {
     $this->freezeTime();
     $startedAt = now();
