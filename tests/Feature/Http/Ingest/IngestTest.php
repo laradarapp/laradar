@@ -7,6 +7,7 @@ use App\Services\Spool\Spool;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Env;
 use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\File;
 
 beforeEach(function (): void {
     $this->environment = Environment::factory()->create();
@@ -127,6 +128,47 @@ it('keeps the same batch id of two environments apart', function (): void {
         "{$other->uuid}_{$this->golden['batch_id']}.gz",
     ]);
 });
+
+it('confirms a batch that is in quarantine without keeping a second copy', function (): void {
+    ($this->ingest)()->assertStatus(202);
+    $spool = app(Spool::class);
+    $spool->quarantine($sealed = $spool->seal($spool->waiting()));
+    $quarantined = $this->spoolPath('quarantine/'.basename($sealed)."/{$this->environment->uuid}_{$this->golden['batch_id']}.gz");
+
+    ($this->ingest)()->assertStatus(202);
+
+    expect(($this->stored)())->toBe([])
+        ->and(file_get_contents($quarantined))->toBe(formatFixture('batch.ndjson.gz'));
+
+    // Nothing is confirmed that was not checked in full.
+    ($this->ingest)(body: substr(formatFixture('batch.ndjson.gz'), 1))->assertStatus(422);
+
+    expect(($this->stored)())->toBe([]);
+
+    // The same id of another environment is another batch.
+    $other = Environment::factory()->create();
+    ($this->ingest)(['Authorization' => "Bearer {$other->token}"])->assertStatus(202);
+
+    expect(($this->stored)())->toBe(["{$other->uuid}_{$this->golden['batch_id']}.gz"]);
+
+    config(['laradar.spool.min_free_bytes' => PHP_INT_MAX]);
+    app()->forgetInstance(Spool::class);
+    ($this->ingest)()->assertStatus(503);
+});
+
+it('keeps a batch of which only some records are in quarantine', function (string $path): void {
+    $name = "{$this->environment->uuid}_{$this->golden['batch_id']}";
+    app(Spool::class)->waiting();
+    File::ensureDirectoryExists($this->spoolPath(dirname($path)));
+    touch($this->spoolPath(str_replace('<source>', $name, $path)));
+
+    ($this->ingest)()->assertStatus(202);
+
+    expect(($this->stored)())->toBe(["{$name}.gz"]);
+})->with([
+    'quarantine/records/<source>.set-aside',
+    'quarantine/019b6c00-0000-7000-8000-000000000000/<source>.replay',
+]);
 
 it('accepts a body of exactly 9 MB', function (): void {
     $body = str_repeat('x', 9 * 1024 * 1024);

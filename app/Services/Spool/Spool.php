@@ -69,12 +69,22 @@ final readonly class Spool
         $this->checkFreeSpace();
 
         $temporary = $this->path('tmp/'.Str::uuid7());
+        $name = "{$environmentUuid}_{$batchId}".self::BATCH;
 
         try {
             $this->write($temporary, $body, $contentHash);
+
+            if ($this->isQuarantined($name)) {
+                // The copy in quarantine is as good as this one, and a replay stores it.
+                $this->delete($temporary);
+                $this->syncDirectory('tmp');
+
+                return;
+            }
+
             // Another process may have created incoming/ without having synced it yet.
             $this->sync($this->root);
-            $this->rename($temporary, $this->path("incoming/{$environmentUuid}_{$batchId}.gz"));
+            $this->rename($temporary, $this->path("incoming/{$name}"));
         } catch (Throwable $exception) {
             @unlink($temporary);
 
@@ -346,6 +356,18 @@ final readonly class Spool
             $this->entries($directory),
             fn (string $file): bool => ! str_starts_with(basename($file), '.'),
         ));
+    }
+
+    /**
+     * Safe beside the drainer: a batch that leaves quarantine at this moment is not found, so its resend is kept
+     * and later recognised by its receipt.
+     */
+    private function isQuarantined(string $name): bool
+    {
+        return array_any(
+            $this->quarantinedBatches(),
+            fn (string $directory): bool => is_file("{$directory}/{$name}"),
+        );
     }
 
     /**
