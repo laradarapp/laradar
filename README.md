@@ -7,8 +7,8 @@ Laradar is under development and not ready for use.
 
 ## Run it locally
 
-You need PHP 8.4, Composer, Node, PostgreSQL and ClickHouse 26.8 or later, each database server
-with an empty database named `laradar`.
+You need PHP 8.4, Composer, Node, PostgreSQL and ClickHouse, each database server with an empty database named
+`laradar`. Laradar is tested on ClickHouse 26.12 and PostgreSQL 18.
 
 ```bash
 composer install
