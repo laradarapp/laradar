@@ -29,6 +29,7 @@ final class DrainCommand extends Command
 
     public function handle(Spool $spool, DrainSealedBatchAction $drain): int
     {
+        $spool->recover();
         $stopAt = now()->addHour();
 
         while (now()->lessThan($stopAt)) {
@@ -36,7 +37,8 @@ final class DrainCommand extends Command
 
             try {
                 // Finish what is sealed before taking more.
-                $sealed = $spool->nextSealed() ?? $spool->seal();
+                $waiting = array_slice($spool->waiting(), 0, 10);
+                $sealed = $spool->nextSealed() ?? ($waiting === [] ? null : $spool->seal($waiting));
 
                 if ($sealed !== null) {
                     $drain($sealed);

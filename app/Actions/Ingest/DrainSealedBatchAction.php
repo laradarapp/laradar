@@ -26,7 +26,9 @@ final readonly class DrainSealedBatchAction
     {
         $this->clickHouse->insert('request_events', $this->rows($sealed), basename($sealed).':request_events');
 
-        $this->spool->delete($sealed);
+        $this->spool->markStored($sealed, 'request_events');
+        $this->spool->markStored($sealed, 'ingest_receipts');
+        $this->spool->finish($sealed);
     }
 
     /**
@@ -36,7 +38,7 @@ final readonly class DrainSealedBatchAction
      */
     private function rows(string $sealed): Generator
     {
-        foreach ($this->spool->files($sealed) as $file) {
+        foreach ($this->spool->sources($sealed) as $file) {
             // Named <environment uuid>_<batch id>.gz by the ingest endpoint.
             $environmentUuid = strstr(basename($file), '_', before_needle: true);
 

@@ -19,6 +19,12 @@ beforeEach(function (): void {
     $this->spool = new Spool($this->spoolPath(), minimumFreeBytes: 0);
     $this->environmentUuid = (string) Str::uuid();
     $this->batchId = (string) Str::uuid7();
+
+    $this->accept = function (): string {
+        $this->spool->accept($this->environmentUuid, (string) Str::uuid7(), hash('sha256', 'a'), streamOf('a'));
+
+        return array_last($this->spool->waiting());
+    };
 });
 
 it('stores a body larger than one read, byte for byte', function (): void {
@@ -39,7 +45,7 @@ it('creates its directories with an explicit mode', function (): void {
         umask($previous);
     }
 
-    foreach (['', 'tmp', 'incoming', 'sealing', 'sealed'] as $directory) {
+    foreach (['', 'tmp', 'incoming', 'sealing', 'sealed', 'replaying', 'quarantine', 'quarantine/records'] as $directory) {
         expect(fileperms($this->spoolPath($directory)) & 0777)->toBe(0770, $directory);
     }
 });
@@ -103,7 +109,7 @@ it('syncs the directories that another process created', function (string $opera
     chmod($this->spoolPath(), 0300);
 
     try {
-        expect($operation === 'accept' ? $accept : fn () => $this->spool->seal())
+        expect($operation === 'accept' ? $accept : fn () => $this->spool->seal($this->spool->waiting()))
             ->toThrow(RuntimeException::class, "Could not sync {$this->spoolPath()}.");
     } finally {
         chmod($this->spoolPath(), 0770);
@@ -121,4 +127,142 @@ it('keeps nothing in tmp when the batch cannot be moved', function (): void {
     expect(fn () => $this->spool->accept($this->environmentUuid, $this->batchId, hash('sha256', 'a'), streamOf('a')))
         ->toThrow(Exception::class)
         ->and($this->spoolFiles('tmp'))->toBe([]);
+});
+
+it('lists waiting batches by the time in their id, not by environment', function (): void {
+    $first = '01a2c14b-0000-7000-8000-000000000000';
+    $second = '01a2c14b-0001-7000-8000-000000000000';
+    $third = '01a2c14b-0002-7000-8000-000000000000';
+
+    foreach ([['f', $first], ['0', $third], ['a', $second]] as [$digit, $batchId]) {
+        $this->spool->accept(str_repeat($digit, 8).'-0000-4000-8000-000000000000', $batchId, hash('sha256', 'a'), streamOf('a'));
+    }
+
+    expect(array_map(fn (string $file): string => $this->spool->identify($file)[1], $this->spool->waiting()))
+        ->toBe([$first, $second, $third]);
+});
+
+it('reads the environment and batch from a name, and refuses any other name', function (): void {
+    $name = "{$this->environmentUuid}_{$this->batchId}";
+
+    foreach (['.gz', '.replay', '.set-aside'] as $suffix) {
+        expect($this->spool->identify("/spool/{$name}{$suffix}"))->toBe([$this->environmentUuid, $this->batchId]);
+    }
+
+    expect(fn () => $this->spool->identify('/spool/other_name.gz'))->toThrow(RuntimeException::class, 'other_name.gz');
+});
+
+it('seals only the batches it is given, and can seal again', function (): void {
+    $first = ($this->accept)();
+    $second = ($this->accept)();
+
+    $sealed = $this->spool->seal([$first]);
+
+    expect(Str::isUuid(basename($sealed), 7))->toBeTrue()
+        ->and(array_map(basename(...), $this->spool->sources($sealed)))->toBe([basename($first)])
+        ->and($this->spool->waiting())->toBe([$second])
+        ->and($this->spool->nextSealed())->toBe($sealed);
+
+    $this->spool->seal([$second]);
+
+    expect($this->spoolFiles('sealed'))->toHaveCount(2)
+        ->and($this->spool->nextSealed())->toBe($sealed);
+});
+
+it('does not seal over what is left in sealing', function (): void {
+    $left = ($this->accept)();
+    rename($left, $this->spoolPath('sealing/'.basename($left)));
+    $new = ($this->accept)();
+
+    expect(fn () => $this->spool->seal([$new]))->toThrow(RuntimeException::class, 'is not empty')
+        ->and($this->spool->waiting())->toBe([$new]);
+});
+
+it('deletes the waiting batches it is told to', function (): void {
+    $resent = ($this->accept)();
+    $new = ($this->accept)();
+
+    $this->spool->discard([$resent]);
+
+    expect($this->spool->waiting())->toBe([$new]);
+});
+
+it('returns what an interrupted run had claimed', function (): void {
+    $claimed = ($this->accept)();
+    rename($claimed, $this->spoolPath('sealing/'.basename($claimed)));
+    $sealed = $this->spoolPath('sealed/'.Str::uuid7());
+    mkdir($sealed);
+    mkdir($this->spoolPath('replaying/'.$this->batchId));
+    touch($this->spoolPath("replaying/{$this->batchId}/a_b.replay"));
+    touch($this->spoolPath('replaying/request'));
+
+    $this->spool->recover();
+
+    expect($this->spool->waiting())->toBe([$claimed])
+        ->and($this->spoolFiles('sealing'))->toBe([])
+        ->and($this->spoolFiles('quarantine/records'))->toBe(['a_b.set-aside'])
+        ->and($this->spoolFiles('replaying'))->toBe(['request'])
+        ->and($this->spool->nextSealed())->toBe($sealed);
+});
+
+it('allows one drainer per spool', function (): void {
+    $lock = $this->spool->lock();
+
+    expect($lock)->toBeResource()
+        ->and((new Spool($this->spoolPath(), minimumFreeBytes: 0))->lock())->toBeNull();
+
+    fclose($lock);
+
+    expect($this->spool->lock())->toBeResource();
+});
+
+it('marks a table as stored', function (): void {
+    $sealed = $this->spool->seal([($this->accept)()]);
+
+    expect($this->spool->isStored($sealed, 'request_events'))->toBeFalse();
+
+    $this->spool->markStored($sealed, 'request_events');
+
+    expect($this->spool->isStored($sealed, 'request_events'))->toBeTrue()
+        ->and($this->spool->isStored($sealed, 'ingest_receipts'))->toBeFalse()
+        ->and($this->spool->sources($sealed))->toHaveCount(1);
+});
+
+it('finishes a sealed directory in an order that a kill cannot harm', function (): void {
+    $this->spool->accept($this->environmentUuid, $this->batchId, hash('sha256', 'a'), streamOf('a'));
+    $sealed = $this->spool->seal($this->spool->waiting());
+    $source = "{$this->environmentUuid}_{$this->batchId}";
+    file_put_contents("{$sealed}/{$source}.set-aside", 'set aside');
+    file_put_contents("{$sealed}/.unfinished.tmp", '');
+    $this->spool->markStored($sealed, 'request_events');
+    $this->spool->markStored($sealed, 'ingest_receipts');
+
+    $left = [];
+    $contents = fn (): array => is_dir($sealed) ? array_values(array_diff(scandir($sealed), ['.', '..'])) : ['gone'];
+    $spool = new Spool($this->spoolPath(), minimumFreeBytes: 0, afterChange: function () use (&$left, $contents): void {
+        $left[] = $contents();
+    });
+
+    $spool->finish($sealed);
+
+    expect($left)->toBe([
+        ['.unfinished.tmp', "{$source}.gz", 'ingest_receipts.stored', 'request_events.stored'],
+        ['.unfinished.tmp', 'ingest_receipts.stored', 'request_events.stored'],
+        ['ingest_receipts.stored', 'request_events.stored'],
+        ['ingest_receipts.stored'],
+        [],
+        ['gone'],
+    ])->and(file_get_contents($this->spoolPath("quarantine/records/{$source}.set-aside")))->toBe('set aside');
+});
+
+it('reports a finished write and the rename that follows it separately', function (): void {
+    $sealed = $this->spool->seal([($this->accept)()]);
+    $seen = [];
+    $spool = new Spool($this->spoolPath(), minimumFreeBytes: 0, afterChange: function () use (&$seen, $sealed): void {
+        $seen[] = [is_file("{$sealed}/.request_events.stored.tmp"), is_file("{$sealed}/request_events.stored")];
+    });
+
+    $spool->markStored($sealed, 'request_events');
+
+    expect($seen)->toBe([[true, false], [false, true]]);
 });

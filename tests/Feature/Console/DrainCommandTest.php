@@ -99,7 +99,7 @@ it('stores a backlog of more than 100 days, and only once when it is drained aga
         fn (int $day): string => ($this->record)("/{$day}", ['timestamp' => now()->addDays($day)->getTimestamp() * 1_000_000]),
         range(1, 120),
     ))));
-    $sealed = app(Spool::class)->seal();
+    $sealed = app(Spool::class)->seal(app(Spool::class)->waiting());
     File::copyDirectory($sealed, $this->spoolPath('copy'));
 
     $this->artisan('laradar:drain --once')->assertSuccessful();
@@ -126,9 +126,9 @@ it('deletes a batch that holds no records at all', function (): void {
 it('drains a backlog larger than one drain batch, oldest first', function (): void {
     $environmentUuids = array_map(fn (): string => ($this->accept)(), range(1, 12));
 
-    $sealed = app(Spool::class)->seal();
+    $sealed = app(Spool::class)->seal(array_slice(app(Spool::class)->waiting(), 0, 10));
 
-    expect(array_map(fn (string $file): string => strstr(basename($file), '_', true), app(Spool::class)->files($sealed)))
+    expect(array_map(fn (string $file): string => strstr(basename($file), '_', true), app(Spool::class)->sources($sealed)))
         ->toEqualCanonicalizing(array_slice($environmentUuids, 0, 10));
 
     $this->artisan('laradar:drain --once')->assertSuccessful();

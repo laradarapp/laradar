@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests;
 
+use App\Services\Spool\Spool;
 use ClickHouseDB\Client;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
@@ -55,11 +56,33 @@ abstract class TestCase extends BaseTestCase
     }
 
     /**
-     * @return list<string> the names in one directory of the spool
+     * @return list<string> the names in one directory of the spool, without quarantine/records itself, which
+     *                      always exists
      */
     public function spoolFiles(string $directory): array
     {
-        return array_map(basename(...), glob($this->spoolPath("{$directory}/*")));
+        $paths = array_diff(glob($this->spoolPath("{$directory}/*")), [$this->spoolPath('quarantine/records')]);
+
+        return array_values(array_map(basename(...), $paths));
+    }
+
+    /**
+     * Accepts a batch as ingest does.
+     *
+     * @return array{string, string} its environment UUID and batch id
+     */
+    public function acceptBatch(string $content, ?string $environmentUuid = null, ?string $batchId = null): array
+    {
+        $environmentUuid ??= (string) Str::uuid();
+        $batchId ??= (string) Str::uuid7();
+
+        $body = fopen('php://memory', 'w+b');
+        fwrite($body, $content);
+        rewind($body);
+
+        app(Spool::class)->accept($environmentUuid, $batchId, hash('sha256', $content), $body);
+
+        return [$environmentUuid, $batchId];
     }
 
     protected function setUp(): void

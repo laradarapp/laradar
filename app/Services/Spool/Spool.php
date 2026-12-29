@@ -4,20 +4,26 @@ declare(strict_types=1);
 
 namespace App\Services\Spool;
 
+use Closure;
 use Illuminate\Support\Str;
 use RuntimeException;
 use Throwable;
 
 /**
  * The directory that holds accepted batches until ClickHouse has them. The directories are the state:
- * there is no other record of progress.
+ * there is no other record of progress, so a restarted drainer only has to look at them.
+ *
+ * Every change of state is one rename, one finished file or one deletion, followed by a sync of the directory.
+ * Their order is what makes a kill at any moment safe. Names that start with a dot are unfinished writes.
  *
  * PHP's own warnings are silenced, because Laravel turns each into an exception that hides ours. Every result
  * is checked instead, and the exceptions name the operation and the path.
  */
 final readonly class Spool
 {
-    private const array DIRECTORIES = ['tmp', 'incoming', 'sealing', 'sealed'];
+    private const array DIRECTORIES = [
+        'tmp', 'incoming', 'sealing', 'sealed', 'replaying', 'quarantine', 'quarantine/records',
+    ];
 
     // The web process and the drainer may run as different users of one group.
     private const int DIRECTORY_MODE = 0770;
@@ -26,9 +32,26 @@ final readonly class Spool
 
     private const int MAX_BODY_BYTES = 9 * 1024 * 1024;
 
-    private const int FILES_PER_DRAIN_BATCH = 10;
+    private const string BATCH = '.gz';
 
-    public function __construct(private string $root, private int $minimumFreeBytes) {}
+    private const string REPLAY = '.replay';
+
+    private const string SET_ASIDE = '.set-aside';
+
+    private const string STORED = '.stored';
+
+    // The table whose marker says that everything is stored. It is always written and deleted last.
+    private const string LAST_TABLE = 'ingest_receipts';
+
+    /**
+     * @param  Closure|null  $afterChange  for the tests that kill the drainer: called after every rename,
+     *                                     finished write and deletion
+     */
+    public function __construct(
+        private string $root,
+        private int $minimumFreeBytes,
+        private ?Closure $afterChange = null,
+    ) {}
 
     /**
      * Stores a batch in incoming/. Once this returns, the batch survives a power cut.
@@ -61,32 +84,106 @@ final readonly class Spool
     }
 
     /**
-     * Seals the oldest waiting batches together under a new id. The set of files never changes afterwards,
-     * because ClickHouse discards different rows sent under a known id.
+     * Allows one drainer per spool. The lock is held until the handle is closed or its process ends.
      *
-     * Files left in sealing/ by an interrupted run are sealed with the rest.
-     *
-     * @return string|null the sealed directory, or null when nothing is waiting
+     * @return resource|null the handle, or null when another process holds the lock
      */
-    public function seal(): ?string
+    public function lock(): mixed
     {
         $this->createDirectories();
 
-        $sealing = $this->files($this->path('sealing'));
+        $path = $this->path('drainer.lock');
+        $handle = @fopen($path, 'cb');
+
+        if ($handle === false) {
+            throw new RuntimeException("Could not open {$path}.");
+        }
+
+        if (@flock($handle, LOCK_EX | LOCK_NB, $isHeldElsewhere)) {
+            return $handle;
+        }
+
+        fclose($handle);
+
+        return $isHeldElsewhere === 1 ? null : throw new RuntimeException("Could not lock {$path}.");
+    }
+
+    /**
+     * Returns what an interrupted drainer had claimed but not sealed. Call this once at start-up, with the lock.
+     */
+    public function recover(): void
+    {
+        $this->createDirectories();
+        $this->syncChangesOfKilledDrainer();
+
+        foreach ($this->files($this->path('sealing')) as $file) {
+            $this->rename($file, $this->path('incoming/'.basename($file)));
+        }
+
+        $this->syncDirectory('incoming');
+        $this->syncDirectory('sealing');
+
+        // Never to incoming/: their batches have receipts already, so they would be deleted as resends.
+        foreach (array_filter($this->files($this->path('replaying')), is_dir(...)) as $directory) {
+            foreach ($this->files($directory) as $file) {
+                $this->rename($file, $this->path('quarantine/records/'.basename($file, self::REPLAY).self::SET_ASIDE));
+            }
+
+            $this->syncDirectory('quarantine/records');
+            $this->sync($directory);
+            $this->removeDirectory($directory);
+            $this->syncDirectory('replaying');
+        }
+    }
+
+    /**
+     * @return list<string> the batches in incoming/, oldest first
+     */
+    public function waiting(): array
+    {
+        $this->createDirectories();
+
         $waiting = $this->files($this->path('incoming'));
 
         // Batch ids start with a time. Sorting by environment would let one environment hold up the others.
         usort($waiting, fn (string $a, string $b): int => strrchr($a, '_') <=> strrchr($b, '_'));
-        $waiting = array_slice($waiting, 0, max(0, self::FILES_PER_DRAIN_BATCH - count($sealing)));
 
-        if ($sealing === [] && $waiting === []) {
-            return null;
+        return $waiting;
+    }
+
+    /**
+     * Deletes waiting batches. Only call this for those whose receipt was read from ClickHouse.
+     *
+     * @param  list<string>  $files
+     */
+    public function discard(array $files): void
+    {
+        foreach ($files as $file) {
+            $this->delete($file);
+        }
+
+        $this->syncDirectory('incoming');
+    }
+
+    /**
+     * Seals waiting batches together under a new id. The set of files never changes afterwards, because
+     * ClickHouse discards different rows sent under a known id.
+     *
+     * @param  list<string>  $files
+     * @return string the sealed directory
+     */
+    public function seal(array $files): string
+    {
+        $this->createDirectories();
+
+        if ($this->files($this->path('sealing')) !== []) {
+            throw new RuntimeException("{$this->path('sealing')} is not empty.");
         }
 
         // Another process may have created sealing/ and sealed/ without having synced them yet.
         $this->sync($this->root);
 
-        foreach ($waiting as $file) {
+        foreach ($files as $file) {
             $this->rename($file, $this->path('sealing/'.basename($file)));
         }
 
@@ -113,20 +210,78 @@ final readonly class Spool
     }
 
     /**
-     * Deletes a sealed directory. Only call this once ClickHouse has all of its rows.
+     * @return list<string> the batches of a sealed directory
      */
-    public function delete(string $sealed): void
+    public function sources(string $sealed): array
     {
-        foreach ($this->files($sealed) as $file) {
-            if (! @unlink($file)) {
-                throw new RuntimeException("Could not delete {$file}.");
-            }
+        return array_values(array_filter(
+            $this->files($sealed),
+            fn (string $file): bool => str_ends_with($file, self::BATCH) || str_ends_with($file, self::REPLAY),
+        ));
+    }
+
+    /**
+     * Reads who sent a batch, and its id, from its name. Ingest took the environment from the token.
+     *
+     * @return array{string, string} the environment UUID and the batch id
+     */
+    public function identify(string $file): array
+    {
+        $name = basename($file);
+        $parts = explode('_', strstr($name, '.', before_needle: true) ?: $name);
+
+        if (count($parts) !== 2 || ! Str::isUuid($parts[0]) || ! Str::isUuid($parts[1])) {
+            throw new RuntimeException("{$file} is not named after an environment and a batch.");
         }
 
-        if (! @rmdir($sealed)) {
-            throw new RuntimeException("Could not delete {$sealed}.");
+        return $parts;
+    }
+
+    /**
+     * Records that every row of a table is in ClickHouse.
+     */
+    public function markStored(string $sealed, string $table): void
+    {
+        $path = "{$sealed}/{$table}".self::STORED;
+
+        $this->finishFile($this->createFile($path), $path);
+    }
+
+    public function isStored(string $sealed, string $table): bool
+    {
+        return is_file("{$sealed}/{$table}".self::STORED);
+    }
+
+    /**
+     * Deletes a sealed directory. Only call this once ClickHouse has all of its rows and receipts.
+     *
+     * Do not reorder this. The set-aside files are safely elsewhere before the batches they came from go, and
+     * the marker that says "finished" goes last, or a killed drainer would insert what is left once more.
+     */
+    public function finish(string $sealed): void
+    {
+        foreach ($this->filesEndingWith($sealed, self::SET_ASIDE) as $file) {
+            $this->rename($file, $this->path('quarantine/records/'.basename($file)));
         }
 
+        // Even with nothing to move: a drainer killed after a move had not synced it.
+        $this->syncDirectory('quarantine/records');
+        $this->sync($sealed);
+
+        foreach ([...$this->sources($sealed), ...$this->unfinishedFiles($sealed)] as $file) {
+            $this->delete($file);
+        }
+
+        $this->sync($sealed);
+
+        $last = "{$sealed}/".self::LAST_TABLE.self::STORED;
+
+        foreach (array_diff($this->filesEndingWith($sealed, self::STORED), [$last]) as $file) {
+            $this->delete($file);
+        }
+
+        $this->delete($last);
+        $this->removeDirectory($sealed);
         $this->syncDirectory('sealed');
     }
 
@@ -134,6 +289,39 @@ final readonly class Spool
      * @return list<string> the full paths of everything in a directory, by name
      */
     public function files(string $directory): array
+    {
+        return array_values(array_filter(
+            $this->entries($directory),
+            fn (string $file): bool => ! str_starts_with(basename($file), '.'),
+        ));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function unfinishedFiles(string $directory): array
+    {
+        return array_values(array_filter(
+            $this->entries($directory),
+            fn (string $file): bool => str_starts_with(basename($file), '.'),
+        ));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function filesEndingWith(string $directory, string $suffix): array
+    {
+        return array_values(array_filter(
+            $this->files($directory),
+            fn (string $file): bool => str_ends_with($file, $suffix),
+        ));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function entries(string $directory): array
     {
         $names = @scandir($directory);
 
@@ -143,8 +331,25 @@ final readonly class Spool
 
         return array_map(
             fn (string $name): string => "{$directory}/{$name}",
-            array_values(array_filter($names, fn (string $name): bool => ! str_starts_with($name, '.'))),
+            array_values(array_diff($names, ['.', '..'])),
         );
+    }
+
+    /**
+     * A drainer that was killed between a change and its sync leaves a change that a power cut could still undo.
+     * Everything after this start relies on it, so it has to be on disk first.
+     */
+    private function syncChangesOfKilledDrainer(): void
+    {
+        $this->sync($this->root);
+
+        foreach (['sealed', 'quarantine', 'quarantine/records', 'replaying'] as $name) {
+            $this->syncDirectory($name);
+        }
+
+        foreach ($this->files($this->path('sealed')) as $sealed) {
+            $this->sync($sealed);
+        }
     }
 
     private function checkFreeSpace(): void
@@ -225,9 +430,8 @@ final readonly class Spool
 
         foreach ($missing as $name) {
             $this->createDirectory($this->path($name));
+            $this->sync(dirname($this->path($name)));
         }
-
-        $this->sync($this->root);
     }
 
     private function createDirectory(string $path): void
@@ -241,10 +445,71 @@ final readonly class Spool
         @chmod($path, self::DIRECTORY_MODE);
     }
 
+    /**
+     * @return resource an empty temporary file, for finishFile()
+     */
+    private function createFile(string $path): mixed
+    {
+        $temporary = $this->temporaryPath($path);
+
+        return @fopen($temporary, 'wb') ?: throw new RuntimeException("Could not create {$temporary}.");
+    }
+
+    /**
+     * Puts a written file in its place, complete or not at all.
+     *
+     * @param  resource  $file
+     */
+    private function finishFile(mixed $file, string $path): void
+    {
+        $temporary = $this->temporaryPath($path);
+
+        if (! @fflush($file) || ! @fsync($file) || ! @fclose($file)) {
+            throw new RuntimeException("Could not sync {$temporary}.");
+        }
+
+        $this->changed();
+
+        $this->rename($temporary, $path);
+        $this->sync(dirname($path));
+    }
+
+    private function temporaryPath(string $path): string
+    {
+        return dirname($path).'/.'.basename($path).'.tmp';
+    }
+
     private function rename(string $from, string $to): void
     {
         if (! @rename($from, $to)) {
             throw new RuntimeException("Could not move {$from} to {$to}.");
+        }
+
+        $this->changed();
+    }
+
+    private function delete(string $file): void
+    {
+        if (! @unlink($file)) {
+            throw new RuntimeException("Could not delete {$file}.");
+        }
+
+        $this->changed();
+    }
+
+    private function removeDirectory(string $directory): void
+    {
+        if (! @rmdir($directory)) {
+            throw new RuntimeException("Could not delete {$directory}.");
+        }
+
+        $this->changed();
+    }
+
+    private function changed(): void
+    {
+        if ($this->afterChange !== null) {
+            ($this->afterChange)();
         }
     }
 
