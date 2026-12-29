@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use App\Models\Team;
 use App\Models\User;
+use Illuminate\Hashing\BcryptHasher;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Route;
 use Inertia\Testing\AssertableInertia;
 
@@ -48,6 +50,52 @@ it('gives the same answer for an unknown address and a wrong password', function
     ($this->attempt)('nobody@acme.example', 'wrong')->assertSessionHasErrors(['email' => $wrongPassword]);
 
     $this->assertGuest();
+});
+
+it('hashes once per attempt, whether or not the address has an account', function (string $email): void {
+    $hasher = new class extends BcryptHasher
+    {
+        public int $hashes = 0;
+
+        public function make(#[SensitiveParameter] $value, array $options = []): string
+        {
+            $this->hashes++;
+
+            return parent::make($value, $options);
+        }
+
+        public function check(#[SensitiveParameter] $value, $hashedValue, array $options = []): bool
+        {
+            $this->hashes++;
+
+            return parent::check($value, $hashedValue, $options);
+        }
+    };
+    Hash::extend('counting', fn (): BcryptHasher => $hasher);
+    config(['hashing.driver' => 'counting']);
+    app()->forgetInstance('hash.driver');
+
+    ($this->attempt)($email, 'wrong')->assertSessionHasErrors('email');
+
+    expect($hasher->hashes)->toBe(1);
+})->with(['maya@acme.example', 'nobody@acme.example']);
+
+it('accepts the longest address the form allows', function (): void {
+    config(['cache.default' => 'database']);
+    // Laravel's email rule refuses more than 254 characters.
+    $email = str_pad(str_repeat('a', 64).'@'.str_repeat(str_repeat('b', 60).'.', 3), 254, 'c');
+
+    ($this->attempt)($email, 'wrong')
+        ->assertSessionHasErrors(['email' => 'That email address and password do not match an account.']);
+});
+
+it('stores the password again when the hashing cost has changed', function (): void {
+    Hash::setRounds(5);
+
+    ($this->attempt)('maya@acme.example', 'a-long-password')->assertRedirect('/');
+
+    expect($this->user->refresh()->password)->toStartWith('$2y$05$')
+        ->and(password_verify('a-long-password', $this->user->password))->toBeTrue();
 });
 
 it('blocks the sixth attempt for a minute, even with the right password', function (): void {
