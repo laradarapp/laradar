@@ -1,6 +1,6 @@
 <script setup>
 import { ref } from 'vue';
-import { Copy, Eye, EyeOff } from 'lucide-vue-next';
+import { Copy, Eye, EyeOff } from '@lucide/vue';
 import AppButton from '@/Components/AppButton.vue';
 import AppCard from '@/Components/AppCard.vue';
 import AppPageHeader from '@/Components/AppPageHeader.vue';
