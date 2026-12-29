@@ -101,6 +101,8 @@ it('waits longer for the drainer than for a page', function (Closure $call, int 
         fn (ClickHouse $clickHouse) => $clickHouse->insert('clickhouse_service_test', [['id' => 1]], (string) Str::uuid7()),
         120,
     ],
+    'ping' => [fn (ClickHouse $clickHouse) => $clickHouse->ping(), 10],
+    'receipt lookup' => [fn (ClickHouse $clickHouse): array => $clickHouse->storedBatches([]), 120],
     'statement' => [fn (ClickHouse $clickHouse) => $clickHouse->statement('SELECT 1'), 120],
 ]);
 
@@ -170,3 +172,104 @@ it('reports a failed read', function (): void {
         EventScope::forEnvironment(Environment::factory()->create()), 'table_that_does_not_exist', ['path'], '',
     );
 })->throws(ClickHouseException::class, 'table_that_does_not_exist');
+
+it('recognises data that ClickHouse refuses', function (int $code, array $changes): void {
+    $environmentUuid = (string) Str::uuid();
+    $row = fn (array $changes): array => [
+        'environment_uuid' => $environmentUuid,
+        'group_hash' => hash('xxh128', ''),
+        'timestamp' => now()->format('Y-m-d H:i:s.u'),
+        'status' => 200,
+        ...$changes,
+    ];
+
+    try {
+        $this->clickHouse->insert('request_events', [$row([]), $row($changes)], Str::uuid7().':request_events');
+    } catch (ClickHouseException $exception) {
+    }
+
+    expect($exception ?? null)->toBeInstanceOf(ClickHouseException::class)
+        ->and($exception->getCode())->toBe($code)
+        ->and($exception->isBadData())->toBeTrue()
+        ->and($this->clickHouseRows("SELECT status FROM request_events WHERE environment_uuid = '{$environmentUuid}'"))->toBe([]);
+})->with([
+    'number for a hash' => [26, ['group_hash' => 5]],
+    'text for a number' => [27, ['status' => 'x']],
+    'malformed time' => [41, ['timestamp' => 'x']],
+    'negative number' => [72, ['status' => -1]],
+    'long hash' => [131, ['group_hash' => str_repeat('a', 33)]],
+    'malformed uuid' => [376, ['environment_uuid' => 'x']],
+]);
+
+it('recognises data that a view refuses', function (): void {
+    $this->clickHouse->statement(<<<'SQL'
+        CREATE MATERIALIZED VIEW IF NOT EXISTS clickhouse_service_test_view TO clickhouse_service_test AS
+        SELECT toUInt32(path) AS id, '' AS value FROM request_events
+        SQL);
+
+    try {
+        $this->clickHouse->insert('request_events', [[
+            'environment_uuid' => (string) Str::uuid(),
+            'group_hash' => hash('xxh128', ''),
+            'timestamp' => now()->format('Y-m-d H:i:s.u'),
+            'path' => 'x',
+        ]], Str::uuid7().':request_events');
+    } catch (ClickHouseException $exception) {
+    } finally {
+        $this->clickHouse->statement('DROP VIEW IF EXISTS clickhouse_service_test_view');
+    }
+
+    expect($exception ?? null)->toBeInstanceOf(ClickHouseException::class)
+        ->and($exception->getCode())->toBe(6)
+        ->and($exception->isBadData())->toBeTrue();
+});
+
+it('does not take an outage or a missing table for bad data', function (int $code, Closure $call): void {
+    try {
+        $call($this->clickHouse);
+    } catch (ClickHouseException $exception) {
+    }
+
+    expect($exception ?? null)->toBeInstanceOf(ClickHouseException::class)
+        ->and($exception->getCode())->toBe($code)
+        ->and($exception->isBadData())->toBeFalse();
+})->with([
+    'unknown table' => [60, fn (ClickHouse $clickHouse) => $clickHouse->insert('table_that_does_not_exist', [['id' => 1]], 'a')],
+    'unknown database' => [81, fn () => (new ClickHouse(
+        config('laradar.clickhouse.host'), config('laradar.clickhouse.port'), 'laradar_test_missing', 'default', '',
+    ))->insert('clickhouse_service_test', [['id' => 1]], 'a')],
+    'memory limit' => [241, fn (ClickHouse $clickHouse) => $clickHouse->statement(
+        'INSERT INTO clickhouse_service_test SELECT number, toString(number) FROM numbers(1000000) ORDER BY rand() SETTINGS max_memory_usage = 1000000',
+    )],
+    // Curl's code for this is the same number as CANNOT_PARSE_TEXT.
+    'unknown host' => [6, fn () => (new ClickHouse('laradar.invalid', 8123, 'laradar_test', 'default', ''))
+        ->insert('clickhouse_service_test', [['id' => 1]], 'a')],
+]);
+
+it('finds the receipts of an environment, never those of another', function (): void {
+    [$own, $other, $stored, $unknown] = [(string) Str::uuid(), (string) Str::uuid(), (string) Str::uuid7(), (string) Str::uuid7()];
+
+    $receipt = fn (string $environmentUuid, string $batchId): array => [
+        'environment_uuid' => $environmentUuid,
+        'batch_id' => $batchId,
+        'event_count' => 1,
+        'received_at' => now()->format('Y-m-d H:i:s.v'),
+    ];
+    // A replayed batch has two receipts.
+    $this->clickHouse->insert('ingest_receipts', [$receipt($own, $stored), $receipt($own, $stored)], Str::uuid7().':ingest_receipts');
+
+    expect($this->clickHouse->storedBatches([[$own, $stored], [$other, $stored], [$own, $unknown]]))->toBe([[$own, $stored]])
+        ->and($this->clickHouse->storedBatches([[$other, $stored], [$own, $unknown]]))->toBe([]);
+
+    // Both ids are known, but not together.
+    $this->clickHouse->insert('ingest_receipts', [$receipt($other, $unknown)], Str::uuid7().':ingest_receipts');
+
+    expect($this->clickHouse->storedBatches([[$other, $stored], [$own, $unknown]]))->toBe([]);
+});
+
+it('fails to ping a missing database or server', function (string $database, int $port): void {
+    (new ClickHouse(config('laradar.clickhouse.host'), $port, $database, 'default', ''))->ping();
+})->with([
+    'missing database' => fn (): array => ['laradar_test_missing', config('laradar.clickhouse.port')],
+    'no server' => ['laradar_test', 1],
+])->throws(ClickHouseException::class);

@@ -127,6 +127,46 @@ final readonly class ClickHouse
         }
     }
 
+    /**
+     * Finds the batches that are already stored, by environment and batch id. Never by batch id alone, or one
+     * environment could suppress another's batch.
+     *
+     * @param  list<array{string, string}>  $batches  pairs of environment UUID and batch id
+     * @return list<array{string, string}> the pairs that have a receipt
+     */
+    public function storedBatches(array $batches): array
+    {
+        $sql = 'SELECT DISTINCT environment_uuid, batch_id FROM ingest_receipts WHERE (environment_uuid, batch_id) '
+            .'IN arrayZip({environment_uuids:Array(UUID)}, {batch_ids:Array(UUID)})';
+
+        $this->client->setTimeout(self::PIPELINE_SECONDS);
+
+        try {
+            $rows = $this->client->selectWithParams($sql, [
+                'environment_uuids' => array_column($batches, 0),
+                'batch_ids' => array_column($batches, 1),
+            ])->rows();
+        } catch (Throwable $exception) {
+            throw $this->withoutSql($exception);
+        }
+
+        return array_map(fn (array $row): array => [$row['environment_uuid'], $row['batch_id']], $rows);
+    }
+
+    /**
+     * Returns only if ClickHouse answers and the configured database exists.
+     */
+    public function ping(): void
+    {
+        $this->client->setTimeout(self::READ_SECONDS);
+
+        try {
+            $this->client->selectWithParams('SELECT 1', [])->rows();
+        } catch (Throwable $exception) {
+            throw $this->withoutSql($exception);
+        }
+    }
+
     private function withoutSql(Throwable $exception): ClickHouseException
     {
         return new ClickHouseException(
