@@ -6,8 +6,6 @@ use App\Models\Environment;
 use App\Models\Team;
 use App\Models\User;
 use App\Services\ClickHouse\ClickHouse;
-use App\Services\Spool\Spool;
-use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 
 beforeEach(function (): void {
@@ -18,11 +16,7 @@ beforeEach(function (): void {
 
 it('shows a member the drained requests, newest first', function (): void {
     $this->freezeTime();
-    $batch = recentBatch();
-    $body = fopen('php://memory', 'w+b');
-    fwrite($body, $batch);
-    rewind($body);
-    app(Spool::class)->accept($this->environment->uuid, (string) Str::uuid7(), hash('sha256', $batch), $body);
+    $this->acceptBatch(recentBatch(), $this->environment->uuid);
     $this->artisan('laradar:drain --once')->assertSuccessful();
 
     $this->actingAs($this->user)->get($this->url)->assertOk()->assertInertia(

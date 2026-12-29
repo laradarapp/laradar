@@ -85,6 +85,31 @@ abstract class TestCase extends BaseTestCase
         return [$environmentUuid, $batchId];
     }
 
+    /**
+     * What ClickHouse holds of some environments. Counts are exact when the raw events, their hourly summary
+     * and the receipts all say the same.
+     *
+     * @param  list<string>  $environmentUuids
+     * @return array{rows: int, duration: int, summarised_rows: int, summarised_duration: int, received: int, receipts: int}
+     */
+    public function storedFigures(array $environmentUuids, string $table = 'request_events', string $source = 'request'): array
+    {
+        $where = "WHERE environment_uuid IN ('".implode("', '", $environmentUuids)."')";
+
+        [$raw] = $this->clickHouseRows("SELECT count() AS a, sum(duration) AS b FROM {$table} {$where}");
+        [$summary] = $this->clickHouseRows("SELECT sum(events) AS a, sum(duration_sum) AS b FROM event_rollups {$where} AND source = '{$source}'");
+        [$receipts] = $this->clickHouseRows("SELECT sum(event_count) AS a, count() AS b FROM ingest_receipts {$where}");
+
+        return [
+            'rows' => (int) $raw['a'],
+            'duration' => (int) $raw['b'],
+            'summarised_rows' => (int) $summary['a'],
+            'summarised_duration' => (int) $summary['b'],
+            'received' => (int) $receipts['a'],
+            'receipts' => (int) $receipts['b'],
+        ];
+    }
+
     protected function setUp(): void
     {
         parent::setUp();

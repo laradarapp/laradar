@@ -34,3 +34,17 @@ function recentBatch(): string
         $records,
     ))."\n");
 }
+
+/**
+ * One request record of the current time, as a line of a batch.
+ *
+ * @param  array<string, mixed>  $changes
+ */
+function requestRecord(array $changes = []): string
+{
+    return json_encode([
+        ...json_decode(formatFixture('chunk-no-final-newline.ndjson'), true, flags: JSON_THROW_ON_ERROR),
+        'timestamp' => (int) now()->getPreciseTimestamp(6),
+        ...$changes,
+    ]);
+}

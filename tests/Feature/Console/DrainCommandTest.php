@@ -9,28 +9,11 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Sleep;
-use Illuminate\Support\Str;
 
 beforeEach(function (): void {
-    $this->accept = function (?string $content = null): string {
-        $environmentUuid = (string) Str::uuid();
-        $content ??= recentBatch();
+    $this->accept = fn (?string $content = null): string => $this->acceptBatch($content ?? recentBatch())[0];
 
-        $body = fopen('php://memory', 'w+b');
-        fwrite($body, $content);
-        rewind($body);
-
-        app(Spool::class)->accept($environmentUuid, (string) Str::uuid7(), hash('sha256', $content), $body);
-
-        return $environmentUuid;
-    };
-
-    $this->record = fn (string $path, array $changes = []): string => json_encode([
-        ...json_decode(formatFixture('chunk-no-final-newline.ndjson'), true),
-        'timestamp' => (int) now()->getPreciseTimestamp(6),
-        'path' => $path,
-        ...$changes,
-    ]);
+    $this->record = fn (string $path, array $changes = []): string => requestRecord(['path' => $path, ...$changes]);
 
     $this->storedPaths = fn (string $environmentUuid): array => array_column($this->clickHouseRows(
         "SELECT path FROM request_events WHERE environment_uuid = '{$environmentUuid}' ORDER BY path",
