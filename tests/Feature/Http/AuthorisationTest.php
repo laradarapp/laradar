@@ -8,6 +8,7 @@ use App\Models\Team;
 use App\Models\User;
 use Illuminate\Routing\Route as RegisteredRoute;
 use Illuminate\Support\Facades\Route;
+use PHPUnit\Framework\ExpectationFailedException;
 
 /**
  * Every address that answers without a login. Adding one here is a decision, not a formality.
@@ -35,7 +36,7 @@ function requestsFor(callable $filter): array
 
         $uri = strtr($route->uri(), ['{team}' => $environment->team->id, '{environment}' => $environment->uuid]);
 
-        expect($uri)->not->toContain('{', "This test cannot fill in the parameters of {$route->uri()}.");
+        expect(str_contains($uri, '{'))->toBeFalse("This test cannot fill in the parameters of {$route->uri()}.");
 
         foreach (array_diff($route->methods(), ['HEAD']) as $method) {
             $requests[] = [$method, '/'.ltrim($uri, '/')];
@@ -73,3 +74,9 @@ it('sends a guest to the login page from every other route', function (): void {
         expect($response->headers->get('Location'))->toBe(url('/login'), "{$method} {$uri} answered a guest.");
     }
 });
+
+it('fails for a route whose parameters it cannot fill in', function (): void {
+    Route::get('/teams/{team}/things/{thing}', fn (): string => '');
+
+    requestsFor(fn (RegisteredRoute $route): bool => in_array('thing', $route->parameterNames(), true));
+})->throws(ExpectationFailedException::class, 'This test cannot fill in the parameters of teams/{team}/things/{thing}.');
