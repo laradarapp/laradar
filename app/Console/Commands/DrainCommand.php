@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Actions\Ingest\ApplyRetentionAction;
 use App\Actions\Ingest\DrainSealedBatchAction;
 use App\Actions\Ingest\SealNextBatchAction;
 use App\Services\ClickHouse\ClickHouseException;
@@ -33,7 +34,7 @@ final class DrainCommand extends Command
     /** The sealed directory being drained, for the log. */
     private ?string $sealed = null;
 
-    public function handle(Spool $spool, SealNextBatchAction $seal, DrainSealedBatchAction $drain): int
+    public function handle(Spool $spool, ApplyRetentionAction $applyRetention, SealNextBatchAction $seal, DrainSealedBatchAction $drain): int
     {
         if ($this->option('retry-quarantined')) {
             $spool->requestReplay();

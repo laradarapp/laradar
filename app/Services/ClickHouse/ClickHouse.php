@@ -154,6 +154,38 @@ final readonly class ClickHouse
     }
 
     /**
+     * Makes a table drop each day once all of it is older than the given number of days, hence one more. Does
+     * nothing if it does so already. ClickHouse also recalculates when the existing parts expire.
+     *
+     * The table and column are part of the SQL: they must come from our own constants.
+     *
+     * @return bool whether the table was changed
+     */
+    public function expireAfter(int $days, string $table, string $column): bool
+    {
+        $ttl = "toDate({$column}) + toIntervalDay(".($days + 1).')';
+
+        $this->client->setTimeout(self::PIPELINE_SECONDS);
+
+        try {
+            $definition = $this->client->selectWithParams(
+                'SELECT engine_full FROM system.tables WHERE database = currentDatabase() AND name = {name:String}',
+                ['name' => $table],
+            )->fetchOne('engine_full');
+        } catch (Throwable $exception) {
+            throw $this->withoutSql($exception);
+        }
+
+        if (str_contains((string) $definition, " TTL {$ttl} ")) {
+            return false;
+        }
+
+        $this->statement("ALTER TABLE {$table} MODIFY TTL {$ttl}");
+
+        return true;
+    }
+
+    /**
      * Returns only if ClickHouse answers and the configured database exists.
      */
     public function ping(): void

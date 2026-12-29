@@ -11,6 +11,10 @@ return [
         'password' => env('CLICKHOUSE_PASSWORD', ''),
     ],
 
+    // Whole days that events are kept, from 1 to 90. The drainer applies it each time it starts, and lowering it
+    // deletes data for good. Not cast to an integer, which would turn "30d" into 30: AppServiceProvider refuses it.
+    'retention_days' => env('LARADAR_RETENTION_DAYS', 30),
+
     // Accepted batches wait here until ClickHouse has them. The web process and the drainer share it.
     'spool' => [
         'path' => env('LARADAR_SPOOL_PATH', storage_path('spool')),

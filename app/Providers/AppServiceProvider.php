@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Actions\Ingest\ApplyRetentionAction;
 use App\Services\ClickHouse\ClickHouse;
 use App\Services\Spool\Spool;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -28,6 +29,8 @@ final class AppServiceProvider extends ServiceProvider
             minimumFreeBytes: $this->minimumFreeBytes(),
         ));
 
+        $this->app->when(ApplyRetentionAction::class)->needs('$days')->give(fn (): int => $this->retentionDays());
+
         // PostgreSQL raises an error for a value of the wrong type, so refuse it as an unknown address.
         // Routes are registered while providers boot, and only pick up patterns that already exist.
         Route::pattern('team', '[0-9]{1,18}');
@@ -37,6 +40,26 @@ final class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         JsonResource::withoutWrapping();
+
+        // The web process has no other start-up to refuse a bad value at. Of the commands only the drainer does,
+        // through its action, so that the others can still clear a cached one.
+        if (! $this->app->runningInConsole()) {
+            $this->retentionDays();
+        }
+    }
+
+    /**
+     * A mistyped retention must not become a shorter one: that would delete data.
+     */
+    private function retentionDays(): int
+    {
+        $days = $this->wholeNumber(config('laradar.retention_days'));
+
+        if ($days === null || $days < 1 || $days > 90) {
+            throw new InvalidArgumentException('LARADAR_RETENTION_DAYS must be a whole number of days from 1 to 90.');
+        }
+
+        return $days;
     }
 
     /**
@@ -44,15 +67,15 @@ final class AppServiceProvider extends ServiceProvider
      */
     private function minimumFreeBytes(): int
     {
-        $value = config('laradar.spool.min_free_bytes');
-        $bytes = ctype_digit((string) $value) ? filter_var($value, FILTER_VALIDATE_INT) : false;
+        return $this->wholeNumber(config('laradar.spool.min_free_bytes')) ?? throw new InvalidArgumentException(
+            'LARADAR_SPOOL_MIN_FREE_BYTES must be a whole number of bytes, such as 5368709120.',
+        );
+    }
 
-        if (is_bool($value) || $bytes === false) {
-            throw new InvalidArgumentException(
-                'LARADAR_SPOOL_MIN_FREE_BYTES must be a whole number of bytes, such as 5368709120.',
-            );
-        }
+    private function wholeNumber(mixed $value): ?int
+    {
+        $number = ! is_bool($value) && ctype_digit((string) $value) ? filter_var($value, FILTER_VALIDATE_INT) : false;
 
-        return $bytes;
+        return $number === false ? null : $number;
     }
 }
