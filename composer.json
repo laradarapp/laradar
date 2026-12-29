@@ -41,6 +41,14 @@
             "@php vendor/bin/phpstan analyse",
             "@php artisan test --parallel",
             "npm run test"
+        ],
+        "test:clickhouse-lts": [
+            "docker rm --force laradar-clickhouse-lts",
+            "docker run --detach --rm --name laradar-clickhouse-lts --env CLICKHOUSE_SKIP_USER_SETUP=1 --publish 127.0.0.1:18123:8123 clickhouse/clickhouse-server:26.8.80.15",
+            "until curl --silent --fail http://127.0.0.1:18123/ping; do sleep 1; done",
+            "@putenv CLICKHOUSE_PORT=18123",
+            "@php artisan test --parallel",
+            "docker stop laradar-clickhouse-lts"
         ]
     },
     "config": {
