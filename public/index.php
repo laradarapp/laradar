@@ -15,6 +15,12 @@ if (file_exists($maintenance = __DIR__.'/../storage/framework/maintenance.php'))
 // Register the Composer autoloader...
 require __DIR__.'/../vendor/autoload.php';
 
+// Laravel decodes a JSON body while capturing the request, before any middleware. The ingest body is stored
+// without looking inside it, so hide its content type.
+if (str_ends_with(rtrim(rawurldecode(strtok($_SERVER['REQUEST_URI'], '?')), '/'), '/api/v1/ingest')) {
+    unset($_SERVER['CONTENT_TYPE'], $_SERVER['HTTP_CONTENT_TYPE']);
+}
+
 // Bootstrap Laravel and handle the request...
 /** @var Application $app */
 $app = require_once __DIR__.'/../bootstrap/app.php';
