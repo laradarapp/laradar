@@ -80,6 +80,27 @@ final readonly class ClickHouse
         }
     }
 
+    /**
+     * Reads event rows. The scope's condition is added here, so no read is possible without one.
+     *
+     * The table, columns and clauses are part of the SQL: they must come from our own code, never from a
+     * request.
+     *
+     * @param  list<string>  $columns
+     * @return list<array<string, mixed>>
+     */
+    public function select(EventScope $scope, string $table, array $columns, string $clauses): array
+    {
+        $sql = 'SELECT '.implode(', ', $columns)." FROM {$table} "
+            ."WHERE environment_uuid = {environment_uuid:UUID} {$clauses}";
+
+        try {
+            return $this->client->selectWithParams($sql, ['environment_uuid' => $scope->environmentUuid])->rows();
+        } catch (Throwable $exception) {
+            throw $this->withoutSql($exception);
+        }
+    }
+
     private function withoutSql(Throwable $exception): ClickHouseException
     {
         return new ClickHouseException(

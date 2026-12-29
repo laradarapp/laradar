@@ -2,18 +2,19 @@
 
 declare(strict_types=1);
 
+use App\Models\Environment;
 use App\Services\ClickHouse\ClickHouse;
 use App\Services\ClickHouse\ClickHouseException;
+use App\Services\ClickHouse\EventScope;
 use Illuminate\Support\Str;
 
 beforeEach(function (): void {
     $this->clickHouse = app(ClickHouse::class);
 
     $this->clickHouse->statement(<<<'SQL'
-        CREATE TABLE IF NOT EXISTS clickhouse_service_test (id UInt32, value String)
+        CREATE OR REPLACE TABLE clickhouse_service_test (id UInt32, value String)
         ENGINE = MergeTree ORDER BY id SETTINGS non_replicated_deduplication_window = 1000
         SQL);
-    $this->clickHouse->statement('TRUNCATE TABLE clickhouse_service_test');
 });
 
 it('stores values unchanged', function (): void {
@@ -104,3 +105,30 @@ it('reports an unreachable server', function (): void {
 
     $unreachable->insert('clickhouse_service_test', [['id' => 1, 'value' => 'a']], (string) Str::uuid7());
 })->throws(ClickHouseException::class);
+
+it('reads only the rows of the scoped environment', function (): void {
+    [$own, $other] = Environment::factory()->count(2)->create();
+
+    $row = fn (Environment $environment, string $path): array => [
+        'environment_uuid' => $environment->uuid,
+        'group_hash' => hash('xxh128', $path),
+        'timestamp' => now()->format('Y-m-d H:i:s.u'),
+        'path' => $path,
+    ];
+
+    $this->clickHouse->insert(
+        'request_events',
+        [$row($own, '/a'), $row($other, '/b'), $row($own, '/c')],
+        Str::uuid7().':request_events',
+    );
+
+    $rows = $this->clickHouse->select(EventScope::forEnvironment($own), 'request_events', ['path'], 'ORDER BY path LIMIT 10');
+
+    expect($rows)->toBe([['path' => '/a'], ['path' => '/c']]);
+});
+
+it('reports a failed read', function (): void {
+    $this->clickHouse->select(
+        EventScope::forEnvironment(Environment::factory()->create()), 'table_that_does_not_exist', ['path'], '',
+    );
+})->throws(ClickHouseException::class, 'table_that_does_not_exist');
