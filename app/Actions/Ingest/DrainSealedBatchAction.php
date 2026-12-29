@@ -9,7 +9,9 @@ use App\Services\ClickHouse\ClickHouse;
 use App\Services\ClickHouse\ClickHouseException;
 use App\Services\Spool\BatchReader;
 use App\Services\Spool\Spool;
+use App\Services\Spool\UnreadableBatchException;
 use Generator;
+use RuntimeException;
 
 final readonly class DrainSealedBatchAction
 {
@@ -83,8 +85,18 @@ final readonly class DrainSealedBatchAction
     {
         [$environmentUuid] = $this->spool->identify($source);
 
-        foreach ($this->reader->records($source) as $record) {
-            yield RequestEventDto::fromRecord($environmentUuid, $record)->toRow();
+        try {
+            foreach ($this->reader->lines($source) as $number => $line) {
+                $record = json_decode($line, associative: true);
+
+                if (! is_array($record)) {
+                    throw new RuntimeException("Line {$number} of {$source} is not a JSON object.");
+                }
+
+                yield RequestEventDto::fromRecord($environmentUuid, $record)->toRow();
+            }
+        } catch (UnreadableBatchException $exception) {
+            throw new RuntimeException("{$source}: {$exception->getMessage()}");
         }
     }
 
