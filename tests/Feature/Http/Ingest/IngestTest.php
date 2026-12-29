@@ -79,6 +79,41 @@ it('refuses a bad request and keeps nothing', function (array $headers, int $sta
     'batch id that is a path' => [['Laradar-Batch-Id' => '../../evil'], 400],
 ]);
 
+it('refuses a cut-off upload, keeps nothing and accepts its retry', function (int $received): void {
+    ($this->ingest)(body: substr(formatFixture('batch.ndjson.gz'), 0, $received))->assertStatus(422);
+
+    expect(($this->stored)())->toBe([]);
+
+    ($this->ingest)()->assertStatus(202);
+
+    expect(($this->stored)())->toHaveCount(1);
+})->with([
+    'half of the body' => fn (): int => intdiv(strlen(formatFixture('batch.ndjson.gz')), 2),
+    'no body' => 0,
+]);
+
+it('confirms a batch that is still waiting again, and keeps one copy', function (): void {
+    ($this->ingest)()->assertStatus(202);
+    ($this->ingest)()->assertStatus(202);
+
+    $name = "{$this->environment->uuid}_{$this->golden['batch_id']}.gz";
+
+    expect(($this->stored)())->toBe([$name])
+        ->and(file_get_contents($this->spoolPath("incoming/{$name}")))->toBe(formatFixture('batch.ndjson.gz'));
+});
+
+it('keeps the same batch id of two environments apart', function (): void {
+    $other = Environment::factory()->create();
+
+    ($this->ingest)()->assertStatus(202);
+    ($this->ingest)(['Authorization' => "Bearer {$other->token}"])->assertStatus(202);
+
+    expect(($this->stored)())->toEqualCanonicalizing([
+        "{$this->environment->uuid}_{$this->golden['batch_id']}.gz",
+        "{$other->uuid}_{$this->golden['batch_id']}.gz",
+    ]);
+});
+
 it('accepts a body of exactly 9 MB', function (): void {
     $body = str_repeat('x', 9 * 1024 * 1024);
 
