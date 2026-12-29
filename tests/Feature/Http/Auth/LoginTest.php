@@ -134,6 +134,23 @@ it('logs out and discards the session', function (): void {
     $this->assertGuest();
 });
 
+it('makes the browser history unreadable after logging out', function (): void {
+    $page = function (string $url): array {
+        $this->get($url)->assertInertia(function (AssertableInertia $page) use (&$props): void {
+            $props = $page->toArray();
+        });
+
+        return $props;
+    };
+
+    $this->actingAs($this->user)->post('/logout');
+
+    expect($page('https://localhost/login'))->toMatchArray(['encryptHistory' => true, 'clearHistory' => true])
+        ->and($page('https://localhost/login'))->toHaveKey('encryptHistory')->not->toHaveKey('clearHistory')
+        // Browsers cannot encrypt over plain HTTP, and Inertia would fail to open the page.
+        ->and($page('http://localhost/login'))->not->toHaveKey('encryptHistory');
+});
+
 it('offers no registration', function (): void {
     $this->get('/register')->assertNotFound();
 
