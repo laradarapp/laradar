@@ -4,11 +4,8 @@ declare(strict_types=1);
 
 namespace App\DTOs\Events;
 
-use RuntimeException;
-
 /**
- * One request record, version 1, as specified in tests/Formats. Its messages name the field but never the
- * value, because they are logged.
+ * One request record, version 1, as specified in tests/Formats.
  */
 final readonly class RequestEventDto
 {
@@ -32,15 +29,20 @@ final readonly class RequestEventDto
     /**
      * The environment comes from the ingest token through the file name. Nothing in the record can change it.
      *
-     * Integers are limited to the range of their column. ClickHouse would store some of the others as a
-     * different number, and refuse the rest together with every other row of the insert.
+     * Every value is fitted to its column where it has one obvious reading. ClickHouse would store some of the
+     * others as a different number, and refuse the rest together with every other row of the insert.
      *
-     * @param  array<string, mixed>  $record
+     * This may only ever accept more. If a newer release refused what an older one accepted, an upgrade
+     * part-way through a drain batch would lose or double records.
+     *
+     * @param  array<mixed>  $record
+     *
+     * @throws UnreadableRecordException
      */
     public static function fromRecord(string $environmentUuid, array $record): self
     {
         if (($record['v'] ?? null) !== 1 || ($record['type'] ?? null) !== 'request') {
-            throw new RuntimeException('The record has an unknown version or type.');
+            throw new UnreadableRecordException('The record has an unknown version or type.');
         }
 
         return new self(
@@ -54,6 +56,24 @@ final readonly class RequestEventDto
             path: self::string($record, 'path'),
             status: self::integer($record, 'status', self::MAX_STATUS),
         );
+    }
+
+    /**
+     * Reads a number without limiting it. PHP decodes an integer beyond 64 bits as a float.
+     *
+     * @param  array<mixed>  $record
+     *
+     * @throws UnreadableRecordException
+     */
+    public static function number(array $record, string $field): int|float
+    {
+        $value = $record[$field] ?? null;
+
+        if (! is_numeric($value)) {
+            throw new UnreadableRecordException("The record's {$field} is missing or not a number.");
+        }
+
+        return $value + 0;
     }
 
     /**
@@ -77,27 +97,28 @@ final readonly class RequestEventDto
     }
 
     /**
-     * @param  array<string, mixed>  $record
+     * @param  array<mixed>  $record
+     *
+     * @throws UnreadableRecordException
      */
     private static function integer(array $record, string $field, int $max): int
     {
-        $value = $record[$field] ?? null;
-
-        // PHP decodes an integer beyond 64 bits, or one written as 200.0, as a float.
-        if (! is_int($value) && ! (is_float($value) && floor($value) === $value)) {
-            throw new RuntimeException("The record's {$field} is missing or not an integer.");
-        }
-
-        return (int) max(0, min($max, $value));
+        return (int) max(0, min($max, self::number($record, $field)));
     }
 
     /**
-     * @param  array<string, mixed>  $record
+     * @param  array<mixed>  $record
+     *
+     * @throws UnreadableRecordException
      */
     private static function string(array $record, string $field): string
     {
         $value = $record[$field] ?? null;
 
-        return is_string($value) ? $value : throw new RuntimeException("The record's {$field} is missing or not a string.");
+        if (! is_string($value) && ! is_int($value) && ! is_float($value)) {
+            throw new UnreadableRecordException("The record's {$field} is missing or not text.");
+        }
+
+        return (string) $value;
     }
 }

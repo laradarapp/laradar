@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\DTOs\Events\RequestEventDto;
+use App\DTOs\Events\UnreadableRecordException;
 
 const ENVIRONMENT_UUID = '0b8f7a52-6f0e-4c39-9d52-2f1f0a8f4c11';
 
@@ -53,7 +54,7 @@ it('ignores unknown fields and never takes the environment from the record', fun
     expect($row)->toBe(($this->row)());
 });
 
-it('limits integers to the range of their column', function (string $field, int|float $value, int|string $expected): void {
+it('fits numbers to their column', function (string $field, int|float|string $value, int|string $expected): void {
     expect(($this->row)([$field => $value])[$field])->toBe($expected);
 })->with([
     ['status', 70_000, 65_535],
@@ -65,6 +66,13 @@ it('limits integers to the range of their column', function (string $field, int|
     ['duration', PHP_INT_MAX, PHP_INT_MAX],
     ['duration', 1e30, PHP_INT_MAX],
     ['duration', -1e30, 0],
+    ['status', '200', 200],
+    ['status', 200.7, 200],
+    ['status', '200.7', 200],
+    ['status', '1e30', 65_535],
+    ['duration', -0.5, 0],
+    ['duration', '9223372036854775808', PHP_INT_MAX],
+    ['timestamp', '1790000000000042', '2026-09-21 14:13:20.000042'],
     ['timestamp', -500_000, '1970-01-01 00:00:00.000000'],
     ['timestamp', PHP_INT_MIN, '1970-01-01 00:00:00.000000'],
     ['timestamp', 0, '1970-01-01 00:00:00.000000'],
@@ -74,14 +82,30 @@ it('limits integers to the range of their column', function (string $field, int|
     ['timestamp', 1e30, '2149-06-06 23:59:59.999999'],
 ]);
 
-it('refuses a record it cannot read, without quoting it', function (array $changes): void {
-    expect(fn () => ($this->row)($changes))->toThrow(function (RuntimeException $exception): void {
-        expect($exception->getMessage())->not->toContain('marker');
+it('stores numbers as text where the column holds text', function (int|float $value, string $expected): void {
+    expect(($this->row)(['path' => $value])['path'])->toBe($expected);
+})->with([[5, '5'], [5.5, '5.5'], [-1, '-1']]);
+
+it('refuses a record of an unknown version or type', function (array $changes): void {
+    expect(fn () => ($this->row)($changes))
+        ->toThrow(UnreadableRecordException::class, 'The record has an unknown version or type.');
+})->with([[['v' => 2]], [['v' => null]], [['type' => 'marker']], [['type' => null]]]);
+
+it('refuses a value that does not fit its column, and names the field but not the value', function (string $field, mixed $value): void {
+    expect(fn () => ($this->row)([$field => $value]))->toThrow(function (UnreadableRecordException $exception) use ($field): void {
+        expect($exception->getMessage())->toContain($field)->not->toContain('marker');
     });
-})->with([
-    'unknown version' => [['v' => 2]],
-    'unknown type' => [['type' => 'marker']],
-    'missing field' => [['path' => null]],
-    'wrong type' => [['status' => 'marker']],
-    'fraction' => [['status' => 200.5]],
-]);
+})->with(['timestamp', 'duration', 'status', 'trace_id', 'execution_id', 'method', 'domain', 'path'])
+    ->with([true, false, null, [[]], [['marker' => 'marker']]]);
+
+it('refuses text that is not a number where the column holds a number', function (string $field, string $value): void {
+    expect(fn () => ($this->row)([$field => $value]))->toThrow(function (UnreadableRecordException $exception) use ($field): void {
+        expect($exception->getMessage())->toContain($field)->not->toContain('marker');
+    });
+})->with(['timestamp', 'duration', 'status'])->with(['marker', '', '200 marker', '0x1F']);
+
+it('refuses a record with a missing field', function (string $field): void {
+    unset($this->record[$field]);
+
+    expect(fn () => ($this->row)())->toThrow(UnreadableRecordException::class);
+})->with(['v', 'type', 'timestamp', 'duration', 'status', 'trace_id', 'execution_id', 'method', 'domain', 'path']);

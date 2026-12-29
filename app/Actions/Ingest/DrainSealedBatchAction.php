@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Ingest;
 
 use App\DTOs\Events\RequestEventDto;
+use App\DTOs\Events\UnreadableRecordException;
 use App\Services\ClickHouse\ClickHouse;
 use App\Services\ClickHouse\ClickHouseException;
 use App\Services\Spool\BatchReader;
@@ -95,7 +96,7 @@ final readonly class DrainSealedBatchAction
 
                 yield RequestEventDto::fromRecord($environmentUuid, $record)->toRow();
             }
-        } catch (UnreadableBatchException $exception) {
+        } catch (UnreadableBatchException|UnreadableRecordException $exception) {
             throw new RuntimeException("{$source}: {$exception->getMessage()}");
         }
     }
