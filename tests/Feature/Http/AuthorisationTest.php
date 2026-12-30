@@ -45,6 +45,7 @@ const MEMBER_ROUTES = [
     'GET environments/{environment}/logs',
     'GET environments/{environment}/users',
     'GET environments/{environment}/settings',
+    'PUT environments/{environment}',
 ];
 
 /**
