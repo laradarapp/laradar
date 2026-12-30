@@ -233,7 +233,7 @@ web "/teams/$team/environments/create" >/dev/null
 page=$(web "/teams/$team/environments" '{"name":"Shop","classification":"Testing"}')
 ENVIRONMENT=$(jq --exit-status --raw-output .props.environment.uuid <<<"$page") || fail 'could not create an environment'
 TOKEN=$(web "/environments/$ENVIRONMENT/settings" | jq --exit-status --raw-output .props.token) || fail 'no token'
-recorded 'length == 0' >/dev/null || fail 'the new environment is not empty'
+recorded '. == []' >/dev/null || fail 'the new environment is not empty'
 ok 'logged in, created an environment and read its token'
 
 stage 'A monitored app with cached configuration, and no watcher'
