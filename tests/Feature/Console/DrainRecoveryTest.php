@@ -346,6 +346,44 @@ it('keeps an earlier decision even if it can now read those records', function (
     'after the marker' => [true, true],
 ]);
 
+it('finishes a batch that an older release began, and stores what that release did not know when it is replayed', function (bool $isMarked): void {
+    $query = eventRecord('query');
+    $request = eventRecord('request', ['user' => '']);
+    [$environmentUuid, $batchId] = $this->acceptBatch(gzencode("{$request}\n{$query}"));
+    $sealed = app(Spool::class)->seal(app(Spool::class)->waiting());
+    [$file] = app(Spool::class)->sources($sealed);
+
+    app(Spool::class)->decide($file, [['line' => 2, 'reason' => 'The record has an unknown version or type.', 'data' => $query]]);
+    app(ClickHouse::class)->insert(
+        'request_events',
+        [Arr::except(decodedRow($request, $environmentUuid), 'user')],
+        // With another token, the request would be stored twice if the marker were ignored.
+        ($isMarked ? Str::uuid7() : basename($sealed)).':request_events',
+    );
+
+    if ($isMarked) {
+        app(Spool::class)->markStored($sealed, 'request_events');
+    }
+
+    $this->artisan('laradar:drain --once')->assertSuccessful();
+
+    expect($this->everythingStored($environmentUuid))->toBe([
+        'rows' => ['request_events' => 1], 'summarised' => ['request' => 1], 'received' => 1, 'receipts' => 1,
+    ])
+        ->and($this->spoolFiles('quarantine/records'))->toBe(["{$environmentUuid}_{$batchId}.set-aside"])
+        ->and($this->spoolFiles('*'))->toBe([]);
+
+    $this->artisan('laradar:drain --retry-quarantined')->assertSuccessful();
+    $this->artisan('laradar:drain --once')->assertSuccessful();
+
+    expect($this->everythingStored($environmentUuid))->toBe([
+        'rows' => ['query_events' => 1, 'request_events' => 1],
+        'summarised' => ['query' => 1, 'request' => 1],
+        'received' => 2,
+        'receipts' => 2,
+    ])->and([...$this->spoolFiles('*'), ...$this->spoolFiles('quarantine/records')])->toBe([]);
+})->with(['after the marker' => true, 'between the insert and its marker' => false]);
+
 /**
  * The one accepted duplicate. ClickHouse remembers the last 1,000 insert blocks of each table, and counts one for
  * every daily partition of an insert. A batch whose insert has an unknown outcome is therefore stored twice when it
