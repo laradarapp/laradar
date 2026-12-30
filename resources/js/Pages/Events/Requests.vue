@@ -1,61 +1,70 @@
 <script setup>
-import AppPageHeader from '@/Components/AppPageHeader.vue';
-import AppStorageUnavailable from '@/Components/AppStorageUnavailable.vue';
+import { computed } from 'vue';
+import AppEventChart from '@/Components/AppEventChart.vue';
+import AppEventPage from '@/Components/AppEventPage.vue';
+import AppSummaryStrip from '@/Components/AppSummaryStrip.vue';
 import AppTable from '@/Components/AppTable.vue';
-import { formatDuration } from '@/composables/formatDuration.js';
+import { countColumn, durationColumn, mainColumn, troubleColumn } from '@/composables/eventColumns.js';
+import { periods as names } from '@/composables/periods.js';
+import { responseFigures, responseSeries } from '@/composables/responses.js';
 
-defineProps({
-    team: { type: Object, required: true },
-    environment: { type: Object, required: true },
-    // null when ClickHouse is unavailable
-    requests: { type: [Array, null], required: true },
+defineOptions({ inheritAttrs: false });
+
+const props = defineProps({
+    period: { type: Object, required: true },
+    periods: { type: Array, required: true },
+    query: { type: Object, required: true },
+    summary: { type: [Object, null], default: undefined },
+    chart: { type: [Object, null], default: undefined },
+    table: { type: [Object, null], default: undefined },
 });
+
+const figures = computed(() => responseFigures('Requests', props.summary, props.period.value));
 
 const columns = [
-    { key: 'time', label: 'Time', class: 'w-44' },
-    { key: 'method', label: 'Method', class: 'w-24' },
-    { key: 'path', label: 'Route' },
-    { key: 'status', label: 'Status', align: 'right', class: 'w-24' },
-    { key: 'duration', label: 'Duration', align: 'right', class: 'w-28' },
+    { key: 'method', label: 'Method', class: 'w-[90px]', cell: 'text-xs text-ink-muted', sortable: true },
+    { key: 'route', label: 'Route', sortable: true },
+    countColumn('success', '1/2/3xx', 'w-28'),
+    countColumn('client_errors', '4xx', 'w-[102px]'),
+    troubleColumn('server_errors', '5xx', 'w-23'),
+    mainColumn('total', 'Total', 'w-[122px]'),
+    durationColumn('average', 'Average', 'w-[102px]'),
+    durationColumn('p95', 'p95', 'w-[116px]'),
 ];
-
-const time = new Intl.DateTimeFormat('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-});
-
-function statusColour(status) {
-    if (status >= 500) {
-        return 'text-error';
-    }
-
-    return status >= 400 ? 'text-warning' : 'text-ink-secondary';
-}
 </script>
 
 <template>
-    <AppPageHeader title="Requests" :subtitle="`${environment.name}, ${environment.classification}`" />
-
-    <AppStorageUnavailable v-if="requests === null" />
-    <AppTable v-else :columns="columns" :rows="requests" row-key="execution_id" empty="No requests recorded yet.">
-        <template #time="{ row }">
-            <time :datetime="row.time" class="text-ink-muted tabular-nums">{{ time.format(new Date(row.time)) }}</time>
-        </template>
-        <template #method="{ row }">
-            <span class="text-ink-muted">{{ row.method }}</span>
-        </template>
-        <template #path="{ row }">
-            <span v-if="row.path" class="font-mono break-all">{{ row.path }}</span>
-            <span v-else class="text-ink-muted">No matching route</span>
-        </template>
-        <template #status="{ row }">
-            <span :class="statusColour(row.status)">{{ row.status }}</span>
-        </template>
-        <template #duration="{ row }">
-            <span class="text-ink-muted">{{ formatDuration(row.duration) }}</span>
-        </template>
-    </AppTable>
+    <AppEventPage
+        title="Requests"
+        noun="requests"
+        source="Request"
+        :period="period"
+        :periods="periods"
+        :summary="summary"
+        :chart="chart"
+        :table="table"
+    >
+        <AppSummaryStrip :figures="figures" />
+        <AppEventChart
+            :title="`Requests by response per ${names[period.value].unit}`"
+            :chart="chart"
+            :width="period.width"
+            :series="responseSeries"
+        />
+        <AppTable
+            :columns="columns"
+            :rows="table.rows"
+            row-key="id"
+            empty="No route matches this search."
+            :query="query"
+            :paging="table"
+            :noun="['route', 'routes']"
+            search-label="Search routes"
+        >
+            <template #route="{ row }">
+                <span v-if="row.route" class="block truncate font-mono text-xs" :title="row.route">{{ row.route }}</span>
+                <span v-else class="text-ink-muted">No matching route</span>
+            </template>
+        </AppTable>
+    </AppEventPage>
 </template>

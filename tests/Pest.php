@@ -2,7 +2,10 @@
 
 declare(strict_types=1);
 
+use App\Models\Environment;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia;
 use Tests\TestCase;
 
 pest()->extend(TestCase::class)
@@ -65,4 +68,35 @@ function eventRecord(string $type, array $changes = []): string
     }
 
     throw new InvalidArgumentException("There is no sample of the type {$type}.");
+}
+
+/**
+ * Opens an event page as the browser does: first the page, then the figures that it asks for afterwards.
+ *
+ * @return array<string, mixed> its props
+ */
+function eventPage(User $user, string $url): array
+{
+    $props = [];
+
+    test()->actingAs($user)->get($url)->assertOk()->assertInertia(function (AssertableInertia $page) use (&$props): void {
+        $props = $page->missing('summary')->missing('chart')->missing('table')->toArray()['props'];
+
+        $page->loadDeferredProps('figures', function (AssertableInertia $page) use (&$props): void {
+            $props = [...$props, ...$page->toArray()['props']];
+        });
+    });
+
+    return $props;
+}
+
+/**
+ * Stores records as the watcher and the drainer do.
+ *
+ * @param  list<string>  $records
+ */
+function storeRecords(Environment $environment, array $records): void
+{
+    test()->acceptBatch(gzencode(implode("\n", $records)), $environment->uuid);
+    test()->artisan('laradar:drain --once')->assertSuccessful();
 }

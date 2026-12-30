@@ -1,0 +1,68 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Requests\Events;
+
+use App\DTOs\Events\EventPageQueryDto;
+use App\DTOs\Events\TableQueryDto;
+use App\Enums\Period;
+use App\Services\ClickHouse\Definitions\EventDefinition;
+use Illuminate\Foundation\Http\FormRequest;
+
+/**
+ * The query string of an event page. These addresses are shared and kept, so a value that cannot be used becomes the
+ * default and is never an error.
+ */
+final class ShowEventsRequest extends FormRequest
+{
+    private const int LONGEST_SEARCH = 200;
+
+    private const int LAST_PAGE = 1_000_000;
+
+    public function authorize(): bool
+    {
+        return $this->user()->can('view', $this->route('environment'));
+    }
+
+    /**
+     * @return array<string, list<string>>
+     */
+    public function rules(): array
+    {
+        return [];
+    }
+
+    public function toDto(EventDefinition $definition): EventPageQueryDto
+    {
+        // AppServiceProvider has refused anything but a whole number.
+        $retentionDays = (int) config('laradar.retention_days');
+        $period = Period::fromQuery($this->text('period'), $retentionDays);
+        $sort = $this->text('sort');
+        $isKnown = in_array($sort, $definition->sorts(), true);
+
+        return new EventPageQueryDto(
+            period: $period,
+            periods: Period::offered($retentionDays),
+            table: new TableQueryDto(
+                window: $period->window($retentionDays),
+                search: mb_substr($this->text('search'), 0, self::LONGEST_SEARCH),
+                sort: $isKnown ? $sort : $definition->defaultSort(),
+                descending: ! $isKnown || $this->text('direction') !== 'asc',
+                page: filter_var($this->text('page'), FILTER_VALIDATE_INT, [
+                    'options' => ['min_range' => 1, 'max_range' => self::LAST_PAGE, 'default' => 1],
+                ]),
+            ),
+        );
+    }
+
+    /**
+     * A parameter may also be missing, a list, or bytes that are no text and could not be sent back as JSON.
+     */
+    private function text(string $parameter): string
+    {
+        $value = $this->query($parameter);
+
+        return is_string($value) && mb_check_encoding($value, 'UTF-8') ? $value : '';
+    }
+}
