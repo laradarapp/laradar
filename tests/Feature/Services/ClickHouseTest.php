@@ -133,15 +133,16 @@ it('stores the largest drain batch as a single block, and so does its summary', 
 
 // In this file for the same reason.
 it('lists the newest of many log lines', function (): void {
-    $environment = Environment::factory()->create();
-    $list = fn (string $search, int $page): array => app(ListLogsAction::class)(
+    $list = fn (Environment $environment, string $search, int $page): array => app(ListLogsAction::class)(
         EventScope::forEnvironment($environment),
         new TableQueryDto(Period::Day->window(30), $search, sort: 'time', descending: true, page: $page),
     );
     $now = now()->format('Y-m-d H:i:s');
 
     // Filled inside ClickHouse, in small blocks. The server is shared, and may be out of memory for a moment.
-    $fill = function () use ($now, $environment): void {
+    // Each attempt has its own environment, because one that failed may leave rows.
+    $fill = function () use ($now): Environment {
+        $environment = Environment::factory()->create();
         $this->emptyTables('log_events');
         $this->clickHouse->statement(<<<SQL
             INSERT INTO log_events (environment_uuid, timestamp, execution_id, level, message, context)
@@ -150,6 +151,8 @@ it('lists the newest of many log lines', function (): void {
             FROM numbers(500000)
             SETTINGS max_threads = 1, max_block_size = 10000, min_insert_block_size_rows = 0, min_insert_block_size_bytes = 0
             SQL);
+
+        return $environment;
     };
 
     // Merging lines that are deleted in a moment would take more memory than writing and reading them.
@@ -157,16 +160,16 @@ it('lists the newest of many log lines', function (): void {
     $this->clickHouse->statement('SYSTEM STOP MERGES event_rollups');
 
     try {
-        retry(20, $fill, 500, fn (Throwable $exception): bool => $exception->getCode() === 241);
+        $environment = retry(20, $fill, 500, fn (Throwable $exception): bool => $exception->getCode() === 241);
 
         foreach ([1, 10_000] as $page) {
-            $result = $list('', $page);
+            $result = $list($environment, '', $page);
 
             expect($result['total'])->toBe(500_000)
                 ->and($result['rows'][0]['message'])->toBe('Line '.(($page - 1) * 25));
         }
 
-        expect($list('line 49999', 1)['total'])->toBe(11);
+        expect($list($environment, 'line 49999', 1)['total'])->toBe(11);
     } finally {
         $this->clickHouse->statement('SYSTEM START MERGES log_events');
         $this->clickHouse->statement('SYSTEM START MERGES event_rollups');
