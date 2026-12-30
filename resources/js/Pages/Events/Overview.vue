@@ -61,6 +61,21 @@ const figures = computed(() => {
 
 const line = { key: 'p95', label: 'p95 duration', colour: '--accent' };
 
+// From the left of a job's bar to its right.
+const outcomes = [
+    { key: 'failed', colour: 'bg-error' },
+    { key: 'released', colour: 'bg-warning' },
+    { key: 'processed', colour: 'bg-ok' },
+];
+
+const outcomesOf = (job) => outcomes.filter(({ key }) => job[key] > 0);
+
+/** Says in words what the bar of a job shows. */
+const describeOutcomes = (job) =>
+    outcomesOf(job)
+        .map(({ key }) => `${formatCount(job[key])} ${key}`)
+        .join(', ') || 'Never tried';
+
 const linkTo = (path, text) => ({
     text,
     href: changeQuery(`/environments/${props.environment.uuid}/${path}`, { period: props.period.value }),
@@ -117,16 +132,14 @@ const exceptionsLink = computed(() => {
                 empty="No jobs in this period."
             >
                 <span class="min-w-0 flex-1 truncate font-mono text-xs" :title="row.job">{{ shortClassName(row.job) }}</span>
-                <!-- The share of failed attempts, which is visible however small it is. -->
-                <span
-                    class="flex h-1.5 w-30 overflow-hidden rounded-[3px]"
-                    :class="row.total === 0 ? 'bg-sunken' : 'bg-ok'"
-                    aria-hidden="true"
-                >
+                <!-- Each part is visible however small its share is. -->
+                <span class="flex h-1.5 w-30 shrink-0 overflow-hidden rounded-[3px] bg-sunken" role="img" :aria-label="describeOutcomes(row)">
                     <span
-                        v-if="row.failed > 0"
-                        class="rounded-[3px] bg-error"
-                        :style="{ width: `max(2px, ${(row.failed / row.total) * 100}%)` }"
+                        v-for="{ key, colour } in outcomesOf(row)"
+                        :key="key"
+                        class="min-w-0.5 basis-0"
+                        :class="colour"
+                        :style="{ flexGrow: row[key] }"
                     />
                 </span>
                 <span class="min-w-14 text-right tabular-nums">{{ formatCount(row.total) }}<span class="sr-only"> attempts,</span></span>

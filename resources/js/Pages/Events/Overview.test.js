@@ -54,21 +54,31 @@ it('leads to the pages in the same period', async () => {
 });
 
 it('is not empty while the only event is a queued job', async () => {
-    const row = { id: 'a', job: 'App\\Jobs\\ChargeCustomer', total: 0, failed: 0, average: null };
+    const row = { id: 'a', job: 'App\\Jobs\\ChargeCustomer', total: 0, processed: 0, released: 0, failed: 0, average: null };
     const html = await render({ jobs: { events: 1, attempts: 0, failed: 0 } }, { jobs: [row] });
 
     expect(text(html)).toContain('\nChargeCustomer\n0\nattempts,\n0\nfailed, average\n–\n');
     expect(text(html)).toContain('No exceptions in this period.').toContain('Average duration\n–\np95 –\n').not.toContain('µs');
-    expect(html).toContain('title="App\\Jobs\\ChargeCustomer"').not.toContain('bg-ok');
+    expect(html).toContain('title="App\\Jobs\\ChargeCustomer"').toContain('aria-label="Never tried"').not.toMatch(/bg-(ok|warning|error)/);
 });
 
 it('is empty without requests, exceptions and jobs', async () => {
     expect(await render({ events: 0 })).toContain('No requests, exceptions or jobs in the last 7 days');
 });
 
-it('keeps one failure among many attempts visible', async () => {
-    const row = { id: 'a', job: 'App\\Jobs\\ChargeCustomer', average: 1_000 };
-    const html = await render({}, { jobs: [{ ...row, total: 100_000, failed: 1 }, { ...row, id: 'b', total: 4, failed: 0 }] });
+it('draws the attempts of a job by how they ended, and says the same', async () => {
+    const job = (id, processed, released, failed) => ({
+        id, job: 'App\\Jobs\\ChargeCustomer', processed, released, failed, total: processed + released + failed, average: 1_000,
+    });
+    const html = await render({}, { jobs: [job('a', 99_998, 1, 1), job('b', 0, 3, 0), job('c', 4, 0, 0)] });
+    const bars = [...html.matchAll(/role="img" aria-label="([^"]+)">(.*?)<\/span><!--\]--><\/span>/g)].map(([, label, parts]) => [
+        label,
+        [...parts.matchAll(/class="bg-(\w+) min-w-0\.5[^"]*" style="flex-grow:(\d+)/g)].map(([, colour, share]) => `${colour} ${share}`),
+    ]);
 
-    expect(html.match(/width:\s*max\(2px, [^)]+\)/g)).toEqual(['width:max(2px, 0.001%)']);
+    expect(bars).toEqual([
+        ['1 failed, 1 released, 99,998 processed', ['error 1', 'warning 1', 'ok 99998']],
+        ['3 released', ['warning 3']],
+        ['4 processed', ['ok 4']],
+    ]);
 });
