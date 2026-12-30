@@ -27,10 +27,10 @@ beforeEach(function (): void {
     };
 });
 
-it('drops events beyond the retention, and moves the expiry of the others', function (string $table, string $source, Closure $record): void {
+it('drops events beyond the retention, and moves the expiry of the others', function (string $table, string $source, bool $hasDuration, Closure $record): void {
     try {
         ($this->keep)(90);
-        // Each event lasts as long as it is old, so that it can be recognised.
+        // Each event is numbered by its age, so that it can be recognised.
         [$environmentUuid] = $this->acceptBatch(gzencode(implode("\n", array_map(
             fn (int $daysAgo): string => $record($daysAgo, $daysAgo),
             [0, 5, 20, 40, 80],
@@ -40,8 +40,8 @@ it('drops events beyond the retention, and moves the expiry of the others', func
         $kept = fn (): array => array_map(
             fn (string $sql): array => array_map(intval(...), array_column($this->clickHouseRows($sql), 'age')),
             [
-                "SELECT duration AS age FROM {$table} WHERE environment_uuid = '{$environmentUuid}' ORDER BY age",
-                "SELECT duration_sum AS age FROM event_rollups WHERE environment_uuid = '{$environmentUuid}' AND source = '{$source}' ORDER BY age",
+                "SELECT toUInt32(trace_id) AS age FROM {$table} WHERE environment_uuid = '{$environmentUuid}' ORDER BY age",
+                "SELECT dateDiff('day', toDate(bucket), today()) AS age FROM event_rollups WHERE environment_uuid = '{$environmentUuid}' AND source = '{$source}' ORDER BY age",
             ],
         );
         // How many days after its own day a part expires, in both tables.
@@ -65,7 +65,7 @@ it('drops events beyond the retention, and moves the expiry of the others', func
         ($this->waitFor)([61], $lifetimes);
 
         expect($kept())->toBe([[0, 5], [0, 5]])
-            ->and($this->storedFigures([$environmentUuid], $table, $source)['received'])->toBe(5);
+            ->and($this->storedFigures([$environmentUuid], $table, $source, $hasDuration)['received'])->toBe(5);
     } finally {
         ($this->keep)(30);
     }

@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 use App\Actions\Ingest\ApplyRetentionAction;
-use App\DTOs\Events\RequestEventDto;
 use App\Services\ClickHouse\ClickHouse;
+use App\Services\Spool\RecordDecoder;
 use App\Services\Spool\SetAsideFile;
 use App\Services\Spool\Spool;
 use Illuminate\Support\Arr;
@@ -81,12 +81,20 @@ function runUntilKilled(string $command, int $change): never
     exit(98);
 }
 
+/**
+ * @return array<string, int|string> the row that a drainer makes of a current record
+ */
+function decodedRow(string $line, string $environmentUuid): array
+{
+    return app(RecordDecoder::class)->decode($line, $environmentUuid, (int) now()->getPreciseTimestamp(6))->toRow();
+}
+
 beforeEach(function (): void {
     // Once, before a test adds a thousand partitions, or the drainer would take a minute to change them all.
     app(ApplyRetentionAction::class)();
 });
 
-it('stores every event exactly once wherever the drainer is killed', function (string $table, string $source, Closure $record): void {
+it('stores every event exactly once wherever the drainer is killed', function (string $table, string $source, bool $hasDuration, Closure $record): void {
     killAtEveryChange(
         prepare: function () use ($record): array {
             [$first] = $this->acceptBatch(gzencode(implode("\n", [$record(0, 1), $record(1, 10), 'broken', $record(2, 100)])));
@@ -103,20 +111,20 @@ it('stores every event exactly once wherever the drainer is killed', function (s
 
             return [$first, $second, $damaged, $resent[0]];
         },
-        assert: function (array $prepared, string $when) use ($table, $source): void {
+        assert: function (array $prepared, string $when) use ($table, $source, $hasDuration): void {
             [$first, $second, $damaged, $resent] = $prepared;
 
-            expect($this->storedFigures([$first], $table, $source))->toBe([
+            expect($this->storedFigures([$first], $table, $source, $hasDuration))->toBe([
                 'rows' => 3, 'duration' => 111, 'summarised_rows' => 3, 'summarised_duration' => 111, 'received' => 3, 'receipts' => 1,
             ], $when)
-                ->and($this->storedFigures([$second], $table, $source))->toBe([
+                ->and($this->storedFigures([$second], $table, $source, $hasDuration))->toBe([
                     'rows' => 2, 'duration' => 11_000, 'summarised_rows' => 2, 'summarised_duration' => 11_000, 'received' => 2, 'receipts' => 1,
                 ], $when)
-                ->and($this->storedFigures([$damaged], $table, $source))->toBe([
+                ->and($this->storedFigures([$damaged], $table, $source, $hasDuration))->toBe([
                     'rows' => 0, 'duration' => 0, 'summarised_rows' => 0, 'summarised_duration' => 0, 'received' => 0, 'receipts' => 1,
                 ], $when)
                 // It was stored before this test, as far as the drainer can know.
-                ->and($this->storedFigures([$resent], $table, $source))->toBe([
+                ->and($this->storedFigures([$resent], $table, $source, $hasDuration))->toBe([
                     'rows' => 0, 'duration' => 0, 'summarised_rows' => 0, 'summarised_duration' => 0, 'received' => 1, 'receipts' => 1,
                 ], $when)
                 ->and($this->spoolFiles('*'))->toBe([], $when);
@@ -135,24 +143,24 @@ it('stores every event exactly once wherever the drainer is killed', function (s
     );
 })->with('recorded events');
 
-it('quarantines a refused batch wherever the drainer is killed', function (string $table, string $source, Closure $record): void {
+it('quarantines a refused batch wherever the drainer is killed', function (string $table, string $source, bool $hasDuration, Closure $record): void {
     killAtEveryChange(
         prepare: function () use ($table, $record): array {
-            $this->refuseRows($table, 'duration = 7');
+            $this->refuseRows($table, "trace_id = '7'");
             $refused = $this->acceptBatch(gzencode(implode("\n", [$record(0, 7), $record(1, 10), 'broken'])));
             $sealed = basename(app(Spool::class)->seal(app(Spool::class)->waiting()));
             $next = $this->acceptBatch(gzencode($record(0, 100)));
 
             return [$refused, $sealed, $next];
         },
-        assert: function (array $prepared, string $when) use ($table, $source): void {
+        assert: function (array $prepared, string $when) use ($table, $source, $hasDuration): void {
             [$refused, $sealed, $next] = $prepared;
             $name = implode('_', $refused);
 
             expect($this->spoolFiles('quarantine'))->toBe([$sealed], $when)
                 ->and($this->spoolFiles("quarantine/{$sealed}"))->toBe(["{$name}.gz", "{$name}.set-aside"], $when)
-                ->and($this->storedFigures([$refused[0]], $table, $source)['receipts'])->toBe(0, $when)
-                ->and($this->storedFigures([$next[0]], $table, $source))->toBe([
+                ->and($this->storedFigures([$refused[0]], $table, $source, $hasDuration)['receipts'])->toBe(0, $when)
+                ->and($this->storedFigures([$next[0]], $table, $source, $hasDuration))->toBe([
                     'rows' => 1, 'duration' => 100, 'summarised_rows' => 1, 'summarised_duration' => 100, 'received' => 1, 'receipts' => 1,
                 ], $when);
 
@@ -160,7 +168,7 @@ it('quarantines a refused batch wherever the drainer is killed', function (strin
             $this->artisan('laradar:drain --retry-quarantined')->assertSuccessful();
             $this->artisan('laradar:drain --once')->assertSuccessful();
 
-            expect($this->storedFigures([$refused[0]], $table, $source))->toBe([
+            expect($this->storedFigures([$refused[0]], $table, $source, $hasDuration))->toBe([
                 'rows' => 2, 'duration' => 17, 'summarised_rows' => 2, 'summarised_duration' => 17, 'received' => 2, 'receipts' => 1,
             ], $when)
                 ->and($this->spoolFiles('quarantine/records'))->toContain("{$name}.set-aside")
@@ -173,14 +181,14 @@ it('quarantines a refused batch wherever the drainer is killed', function (strin
  * Checks what a replay stored: each of these environments has one batch. A request that is repeated may add a
  * receipt without events for a file that still cannot be read, so receipts are not counted.
  */
-function expectReplayed(array $environmentUuids, int $rows, int $duration, string $table, string $source, string $when): void
+function expectReplayed(array $environmentUuids, int $rows, int $duration, string $table, string $source, bool $hasDuration, string $when): void
 {
-    expect(Arr::except(test()->storedFigures($environmentUuids, $table, $source), 'receipts'))->toBe([
+    expect(Arr::except(test()->storedFigures($environmentUuids, $table, $source, $hasDuration), 'receipts'))->toBe([
         'rows' => $rows, 'duration' => $duration, 'summarised_rows' => $rows, 'summarised_duration' => $duration, 'received' => $rows,
     ], $when)->and(test()->spoolFiles('*'))->toBe([], $when);
 }
 
-it('stores everything in quarantine exactly once wherever a replay is killed', function (string $table, string $source, Closure $record): void {
+it('stores everything in quarantine exactly once wherever a replay is killed', function (string $table, string $source, bool $hasDuration, Closure $record): void {
     killAtEveryChange(
         prepare: function () use ($record): array {
             File::cleanDirectory($this->spoolPath('quarantine/records'));
@@ -194,11 +202,11 @@ it('stores everything in quarantine exactly once wherever a replay is killed', f
 
             return [$whole, array_column($setAside, 0), $unreadable];
         },
-        assert: function (array $prepared, string $when) use ($table, $source): void {
+        assert: function (array $prepared, string $when) use ($table, $source, $hasDuration): void {
             [$whole, $setAside, $unreadable] = $prepared;
 
-            expectReplayed([$whole], 2, 11, $table, $source, $when);
-            expectReplayed($setAside, 11, 6_000, $table, $source, $when);
+            expectReplayed([$whole], 2, 11, $table, $source, $hasDuration, $when);
+            expectReplayed($setAside, 11, 6_000, $table, $source, $hasDuration, $when);
 
             $left = implode('_', $unreadable).'.set-aside';
 
@@ -209,7 +217,7 @@ it('stores everything in quarantine exactly once wherever a replay is killed', f
     );
 })->with('recorded events');
 
-it('takes back what a killed drainer had claimed wherever it is killed again', function (string $table, string $source, Closure $record): void {
+it('takes back what a killed drainer had claimed wherever it is killed again', function (string $table, string $source, bool $hasDuration, Closure $record): void {
     killAtEveryChange(
         prepare: function () use ($record): array {
             [$claimed] = $this->acceptBatch(gzencode($record(0, 1)));
@@ -228,28 +236,28 @@ it('takes back what a killed drainer had claimed wherever it is killed again', f
 
             return [$claimed, array_column($gathered, 0)];
         },
-        assert: function (array $prepared, string $when) use ($table, $source): void {
+        assert: function (array $prepared, string $when) use ($table, $source, $hasDuration): void {
             [$claimed, $gathered] = $prepared;
 
-            expectReplayed([$claimed], 1, 1, $table, $source, $when);
-            expectReplayed($gathered, 2, 110, $table, $source, $when);
+            expectReplayed([$claimed], 1, 1, $table, $source, $hasDuration, $when);
+            expectReplayed($gathered, 2, 110, $table, $source, $hasDuration, $when);
             expect($this->spoolFiles('quarantine/records'))->toBe([], $when);
         },
     );
 })->with('recorded events');
 
-it('takes a request again whose command was killed', function (string $table, string $source, Closure $record): void {
+it('takes a request again whose command was killed', function (string $table, string $source, bool $hasDuration, Closure $record): void {
     killAtEveryChange(
         prepare: fn (): string => $this->setAsideRecords([[1, $record(0, 1)]])[0],
-        assert: function (string $environmentUuid, string $when) use ($table, $source): void {
-            expectReplayed([$environmentUuid], 1, 1, $table, $source, $when);
+        assert: function (string $environmentUuid, string $when) use ($table, $source, $hasDuration): void {
+            expectReplayed([$environmentUuid], 1, 1, $table, $source, $hasDuration, $when);
             expect(array_diff(scandir($this->spoolPath('replaying')), ['.', '..']))->toBe([], $when);
         },
         command: 'laradar:drain --retry-quarantined',
     );
 })->with('recorded events');
 
-it('keeps an earlier decision even if it can now read those records', function (string $table, string $source, Closure $record, bool $isInserted, bool $isMarked): void {
+it('keeps an earlier decision even if it can now read those records', function (string $table, string $source, bool $hasDuration, Closure $record, bool $isInserted, bool $isMarked): void {
     $lines = [$record(0, 1), $record(1, 10), $record(2, 100)];
     [$environmentUuid] = $this->acceptBatch(gzencode(implode("\n", $lines)));
     $sealed = app(Spool::class)->seal(app(Spool::class)->waiting());
@@ -261,7 +269,7 @@ it('keeps an earlier decision even if it can now read those records', function (
 
     if ($isInserted) {
         $rows = array_map(
-            fn (string $line): array => RequestEventDto::fromRecord($environmentUuid, json_decode($line, true))->toRow(),
+            fn (string $line): array => decodedRow($line, $environmentUuid),
             [$lines[0], $lines[2]],
         );
         app(ClickHouse::class)->insert($table, $rows, basename($sealed).":{$table}");
@@ -273,7 +281,7 @@ it('keeps an earlier decision even if it can now read those records', function (
 
     $this->artisan('laradar:drain --once')->assertSuccessful();
 
-    expect($this->storedFigures([$environmentUuid], $table, $source))->toBe([
+    expect($this->storedFigures([$environmentUuid], $table, $source, $hasDuration))->toBe([
         'rows' => 2, 'duration' => 101, 'summarised_rows' => 2, 'summarised_duration' => 101, 'received' => 2, 'receipts' => 1,
     ])
         ->and(iterator_to_array(app(SetAsideFile::class)->entries($this->spoolPath('quarantine/records/'.$this->spoolFiles('quarantine/records')[0]))))
@@ -291,9 +299,9 @@ it('keeps an earlier decision even if it can now read those records', function (
  * is quarantined and only replayed after 1,000 or more newer blocks. The summary remembers 8,000, because several
  * views write to it, and so still counts that batch once here.
  */
-it('recognises a replayed insert until 1,000 newer blocks have reached its table', function (string $table, string $source, Closure $record, int $newerBlocks, int $copies): void {
+it('recognises a replayed insert until 1,000 newer blocks have reached its table', function (string $table, string $source, bool $hasDuration, Closure $record, int $newerBlocks, int $copies): void {
     $line = $record(0, 7);
-    $row = fn (string $environmentUuid): array => RequestEventDto::fromRecord($environmentUuid, json_decode($line, true))->toRow();
+    $row = fn (string $environmentUuid): array => decodedRow($line, $environmentUuid);
     [$environmentUuid] = $this->acceptBatch(gzencode($line));
     $sealed = app(Spool::class)->seal(app(Spool::class)->waiting());
     // Stored, but the drainer was killed before its marker. Then an operator moved it by hand.
@@ -310,7 +318,7 @@ it('recognises a replayed insert until 1,000 newer blocks have reached its table
         $this->artisan('laradar:drain --retry-quarantined')->assertSuccessful();
         $this->artisan('laradar:drain --once')->assertSuccessful();
 
-        expect($this->storedFigures([$environmentUuid], $table, $source))->toBe([
+        expect($this->storedFigures([$environmentUuid], $table, $source, $hasDuration))->toBe([
             'rows' => $copies, 'duration' => 7 * $copies,
             'summarised_rows' => 1, 'summarised_duration' => 7,
             'received' => 1, 'receipts' => 1,

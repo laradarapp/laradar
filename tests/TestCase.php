@@ -12,6 +12,7 @@ use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Illuminate\Testing\ParallelTesting;
+use PHPUnit\Framework\Assert;
 use RuntimeException;
 
 abstract class TestCase extends BaseTestCase
@@ -117,15 +118,24 @@ abstract class TestCase extends BaseTestCase
      * and the receipts all say the same.
      *
      * @param  list<string>  $environmentUuids
+     * @param  bool  $hasDuration  false for a type without one. Its durations must be 0, and the numbers that the
+     *                             shared dataset gives its records are added up in their place
      * @return array{rows: int, duration: int, summarised_rows: int, summarised_duration: int, received: int, receipts: int}
      */
-    public function storedFigures(array $environmentUuids, string $table = 'request_events', string $source = 'request'): array
+    public function storedFigures(array $environmentUuids, string $table = 'request_events', string $source = 'request', bool $hasDuration = true): array
     {
         $where = "WHERE environment_uuid IN ('".implode("', '", $environmentUuids)."')";
 
         [$raw] = $this->clickHouseRows("SELECT count() AS a, sum(duration) AS b FROM {$table} {$where}");
         [$summary] = $this->clickHouseRows("SELECT sum(events) AS a, sum(duration_sum) AS b FROM event_rollups {$where} AND source = '{$source}'");
         [$receipts] = $this->clickHouseRows("SELECT sum(event_count) AS a, count() AS b FROM ingest_receipts {$where}");
+
+        if (! $hasDuration) {
+            Assert::assertSame([0, 0], [(int) $raw['b'], (int) $summary['b']], "A row of {$table} has a duration.");
+
+            [$raw['b']] = array_column($this->clickHouseRows("SELECT sum(toUInt64(trace_id)) AS b FROM {$table} {$where}"), 'b');
+            $summary['b'] = $raw['b'];
+        }
 
         return [
             'rows' => (int) $raw['a'],
