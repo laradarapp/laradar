@@ -22,6 +22,8 @@ dataset('event pages', [
     'jobs' => ['jobs', 'Events/Jobs', 'processed'],
     'commands' => ['commands', 'Events/Commands', 'total'],
     'scheduled tasks' => ['scheduled-tasks', 'Events/ScheduledTasks', 'processed'],
+    'mail' => ['mail', 'Events/Mail', 'sent'],
+    'notifications' => ['notifications', 'Events/Notifications', 'sent'],
     'exceptions' => ['exceptions', 'Events/Exceptions', 'total'],
     'users' => ['users', 'Events/Users', 'total'],
     'logs' => ['logs', 'Events/Logs', 'time'],

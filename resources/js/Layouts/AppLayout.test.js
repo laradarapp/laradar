@@ -31,6 +31,8 @@ it('keeps the period, and nothing else, on the way to another event page', async
         'jobs?period=7D',
         'commands?period=7D',
         'scheduled-tasks?period=7D',
+        'mail?period=7D',
+        'notifications?period=7D',
         'exceptions?period=7D',
         'logs?period=7D',
         'users?period=7D',

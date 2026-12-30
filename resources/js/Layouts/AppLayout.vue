@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
-import { Activity, Archive, Bug, Clock, Database, ExternalLink, Layers, ScrollText, Server, Settings, Terminal, Users } from '@lucide/vue';
+import { Activity, Archive, Bell, Bug, Clock, Database, ExternalLink, Layers, Mail, ScrollText, Server, Settings, Terminal, Users } from '@lucide/vue';
 import AppBadge from '@/Components/AppBadge.vue';
 import AppLogo from '@/Components/AppLogo.vue';
 import AppNavItem from '@/Components/AppNavItem.vue';
@@ -39,6 +39,13 @@ const groups = [
             { label: 'Jobs', path: 'jobs', component: 'Events/Jobs', icon: Layers },
             { label: 'Commands', path: 'commands', component: 'Events/Commands', icon: Terminal },
             { label: 'Scheduled tasks', path: 'scheduled-tasks', component: 'Events/ScheduledTasks', icon: Clock },
+        ],
+    },
+    {
+        heading: 'Messages',
+        items: [
+            { label: 'Mail', path: 'mail', component: 'Events/Mail', icon: Mail },
+            { label: 'Notifications', path: 'notifications', component: 'Events/Notifications', icon: Bell },
         ],
     },
     {
