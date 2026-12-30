@@ -22,7 +22,6 @@ it('writes the figures of a period', () => {
     ]);
 });
 
-it('is red only when there are server errors, and empty without figures', () => {
+it('is red only when there are server errors', () => {
     expect(responseFigures('Requests', { ...summary, server_errors: 0 }, '24H')[2]).toMatchObject({ value: '0', note: '0% of requests', tone: undefined });
-    expect(responseFigures('Requests', null, '24H')).toEqual([]);
 });

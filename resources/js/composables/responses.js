@@ -15,14 +15,10 @@ export const responseSeries = [
 
 /**
  * @param {string} label of the first figure
- * @param {object|null|undefined} summary null or undefined while there are no figures
+ * @param {object} summary
  * @param {string} period such as "24H"
  */
 export function responseFigures(label, summary, period) {
-    if (!summary) {
-        return [];
-    }
-
     return [
         { label, value: formatHeadline(summary.events), note: comparePeriods(summary.events, summary.previous, period) },
         {
