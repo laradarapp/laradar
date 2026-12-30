@@ -5,11 +5,13 @@ import { Activity, Server, Settings } from '@lucide/vue';
 import AppBadge from '@/Components/AppBadge.vue';
 import AppLogo from '@/Components/AppLogo.vue';
 import AppNavItem from '@/Components/AppNavItem.vue';
+import AppPipelineBanner from '@/Components/AppPipelineBanner.vue';
 import AppUserMenu from '@/Components/AppUserMenu.vue';
 
 const page = usePage();
 const team = computed(() => page.props.team);
 const environment = computed(() => page.props.environment);
+const pipeline = computed(() => page.props.pipeline);
 </script>
 
 <template>
@@ -66,6 +68,7 @@ const environment = computed(() => page.props.environment);
                 </AppNavItem>
             </nav>
             <main class="flex min-w-0 flex-1 flex-col gap-4 px-8 py-6">
+                <AppPipelineBanner v-if="pipeline" :behind="pipeline.behind" :quarantined="pipeline.quarantined" />
                 <slot />
             </main>
         </div>

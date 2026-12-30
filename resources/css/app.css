@@ -29,6 +29,7 @@
     --chart-bar: #9db4c2;
     --ok: #2e9e6b;
     --warning: #d9892b;
+    --warning-surface: #fbf3e4;
     --error: #d43f4f;
     --topbar: #0f2230;
     --topbar-ink: #ffffff;
@@ -56,6 +57,7 @@
         --chart-bar: #3a586b;
         --ok: #3dbb82;
         --warning: #e7a13f;
+        --warning-surface: #2a2414;
         --error: #f0616f;
         --topbar: #06111a;
         --topbar-muted: #8aa0ae;
@@ -84,6 +86,7 @@
     --color-chart-bar: var(--chart-bar);
     --color-ok: var(--ok);
     --color-warning: var(--warning);
+    --color-warning-surface: var(--warning-surface);
     --color-error: var(--error);
     --color-topbar: var(--topbar);
     --color-topbar-ink: var(--topbar-ink);
