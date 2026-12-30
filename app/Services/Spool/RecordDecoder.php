@@ -4,8 +4,15 @@ declare(strict_types=1);
 
 namespace App\Services\Spool;
 
+use App\DTOs\Events\CacheEventDto;
+use App\DTOs\Events\EventDto;
+use App\DTOs\Events\ExceptionEventDto;
+use App\DTOs\Events\LogEventDto;
+use App\DTOs\Events\OutgoingRequestEventDto;
+use App\DTOs\Events\QueryEventDto;
 use App\DTOs\Events\RequestEventDto;
 use App\DTOs\Events\UnreadableRecordException;
+use App\DTOs\Events\UserDetailsDto;
 
 /**
  * Turns one line of a batch into an event, or says why it cannot be stored. What it decides depends on nothing
@@ -13,6 +20,21 @@ use App\DTOs\Events\UnreadableRecordException;
  */
 final readonly class RecordDecoder
 {
+    /**
+     * Every type of record that can be stored.
+     *
+     * @var array<string, class-string<EventDto>>
+     */
+    private const array EVENTS = [
+        'request' => RequestEventDto::class,
+        'query' => QueryEventDto::class,
+        'outgoing_request' => OutgoingRequestEventDto::class,
+        'exception' => ExceptionEventDto::class,
+        'cache_event' => CacheEventDto::class,
+        'log' => LogEventDto::class,
+        'user' => UserDetailsDto::class,
+    ];
+
     private const int MAX_LINE_BYTES = 256 * 1024;
 
     private const int DAY = 86_400 * 1_000_000;
@@ -23,11 +45,12 @@ final readonly class RecordDecoder
     /**
      * @param  int  $sealedAt  when the drain batch was sealed, in microseconds since the epoch. Never the
      *                         current time, or a retry could choose other rows under the same token
-     * @return RequestEventDto|null null for an event past the longest retention
+     * @param  string|null  $table  to read only the records of one table
+     * @return EventDto|null null for an event past the longest retention, or of another table
      *
      * @throws UnreadableRecordException
      */
-    public function decode(string $line, string $environmentUuid, int $sealedAt): ?RequestEventDto
+    public function decode(string $line, string $environmentUuid, int $sealedAt, ?string $table = null): ?EventDto
     {
         if (strlen($line) > self::MAX_LINE_BYTES) {
             throw new UnreadableRecordException('The line is over 256 KB.');
@@ -39,8 +62,19 @@ final readonly class RecordDecoder
             throw new UnreadableRecordException('The line is not a JSON object.');
         }
 
+        $type = $record['type'] ?? null;
+        $class = is_string($type) ? self::EVENTS[$type] ?? null : null;
+
+        if ($class === null) {
+            throw RecordFields::unknown();
+        }
+
+        if ($table !== null && $class::table() !== $table) {
+            return null;
+        }
+
         // First, because a timestamp only has this meaning in a version we know.
-        $event = RequestEventDto::fromRecord($environmentUuid, $record);
+        $event = $class::fromRecord($environmentUuid, $record);
 
         // The time as it was sent. The event holds it limited to its column.
         $timestamp = RecordFields::number($record, 'timestamp');

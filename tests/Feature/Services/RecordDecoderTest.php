@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\DTOs\Events\EventDto;
 use App\DTOs\Events\RequestEventDto;
 use App\DTOs\Events\UnreadableRecordException;
 use App\Services\Spool\RecordDecoder;
@@ -11,10 +12,10 @@ beforeEach(function (): void {
     $this->sealedAt = 1_798_539_305_000_000;
     $this->record = json_decode(formatFixture('chunk-no-final-newline.ndjson'), true);
 
-    $this->decodeLine = fn (string $line): ?RequestEventDto => app(RecordDecoder::class)
-        ->decode($line, $this->environmentUuid, $this->sealedAt);
+    $this->decodeLine = fn (string $line, ?string $table = null): ?EventDto => app(RecordDecoder::class)
+        ->decode($line, $this->environmentUuid, $this->sealedAt, $table);
 
-    $this->decode = fn (array $changes): ?RequestEventDto => ($this->decodeLine)(json_encode([...$this->record, ...$changes]));
+    $this->decode = fn (array $changes): ?EventDto => ($this->decodeLine)(json_encode([...$this->record, ...$changes]));
 });
 
 it('decodes every record of the golden batch', function (): void {
@@ -22,6 +23,70 @@ it('decodes every record of the golden batch', function (): void {
         expect(($this->decodeLine)($line)->toRow())
             ->toBe(RequestEventDto::fromRecord($this->environmentUuid, json_decode($line, true))->toRow());
     }
+});
+
+it('decodes a record of every type', function (): void {
+    $rows = array_map(function (string $line): array {
+        $event = ($this->decodeLine)($line);
+
+        return [$event::table() => $event->toRow()];
+    }, explode("\n", trim(formatFixture('chunk-all-types.ndjson'))));
+
+    $common = fn (string $microseconds, ?string $group): array => [
+        'environment_uuid' => $this->environmentUuid,
+        ...($group === null ? [] : ['group_hash' => hash('xxh128', $group)]),
+        'timestamp' => "2026-12-29 10:15:10.{$microseconds}",
+        'trace_id' => '01a2c14b-f42b-7c31-9e0b-5d2f7a4486c1',
+        'execution_id' => '01a2c14b-f42b-73d8-b14a-e60c95b2f73d',
+    ];
+
+    expect($rows)->toBe([
+        ['cache_events' => [...$common('127666', 'products:featured'), 'event' => 'hit', 'key' => 'products:featured']],
+        ['query_events' => [
+            ...$common('129576', "select * from \"products\" where \"id\" in (?)\0pgsql"),
+            'duration' => 1_840, 'sql' => 'select * from "products" where "id" in (?)', 'connection' => 'pgsql',
+        ]],
+        ['outgoing_request_events' => [
+            ...$common('132491', 'stock.example.com'), 'duration' => 84_210, 'host' => 'stock.example.com', 'status' => 200,
+        ]],
+        ['log_events' => [
+            ...$common('217336', null),
+            'level' => 'info', 'message' => 'Stock checked', 'context' => '{}',
+            'execution_type' => 'request', 'execution_name' => 'POST /orders',
+        ]],
+        ['outgoing_request_events' => [
+            ...$common('217866', 'payments.example.com'), 'duration' => 30_127, 'host' => 'payments.example.com', 'status' => 0,
+        ]],
+        ['log_events' => [
+            ...$common('248446', null),
+            'level' => 'warning', 'message' => 'Payment for Zoë delayed',
+            'context' => '{"customer":"Zoë Müller","payment":{"card_number":"[redacted]","amount":129.5}}',
+            'execution_type' => 'request', 'execution_name' => 'POST /orders',
+        ]],
+        ['exception_events' => [
+            ...$common('251796', "Illuminate\\Database\\UniqueConstraintViolationException\0app/Actions/PlaceOrder.php\x0042"),
+            'user' => '1207',
+            'class' => 'Illuminate\Database\UniqueConstraintViolationException',
+            'message' => 'SQLSTATE[23505] insert into "orders" ("number", "user_id") values (?, ?)',
+            'file' => 'app/Actions/PlaceOrder.php', 'line' => 42, 'handled' => 1,
+        ]],
+        ['request_events' => [
+            ...$common('123456', "POST\0\0/orders"),
+            'user' => '1207', 'duration' => 131_502, 'method' => 'POST', 'domain' => '', 'path' => '/orders', 'status' => 201,
+        ]],
+        ['user_details' => [
+            'environment_uuid' => $this->environmentUuid,
+            'user_id' => '1207', 'name' => 'Zoë Müller', 'username' => 'zoe@example.com',
+            'timestamp' => '2026-12-29 10:15:10.254958',
+        ]],
+    ]);
+});
+
+it('reads no field of a record of another table', function (): void {
+    $broken = '{"v":1,"type":"query"}';
+
+    expect(($this->decodeLine)($broken, 'request_events'))->toBeNull()
+        ->and(fn () => ($this->decodeLine)($broken, 'query_events'))->toThrow(UnreadableRecordException::class);
 });
 
 it('refuses a line that is no JSON object, without quoting it', function (string $line): void {

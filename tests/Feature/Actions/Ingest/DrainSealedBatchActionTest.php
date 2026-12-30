@@ -58,6 +58,48 @@ it('stores a receipt for every batch, once', function (): void {
         ->toMatchArray(['rows' => 3, 'summarised_rows' => 3, 'received' => 3, 'receipts' => 3]);
 });
 
+it('stores a batch of every type', function (): void {
+    $all = $this->acceptBatch(recentBatch('chunk-all-types.ndjson'));
+    $requests = $this->acceptBatch(recentBatch(), $all[0]);
+
+    ($this->drain)(($this->seal)());
+
+    $counts = fn (string $sql): array => array_map(intval(...), array_column($this->clickHouseRows($sql), 'number', 'name'));
+    $tables = [
+        'request_events', 'query_events', 'outgoing_request_events', 'exception_events', 'cache_events', 'log_events', 'user_details',
+    ];
+
+    expect($counts(implode(' UNION ALL ', array_map(
+        fn (string $table): string => "SELECT '{$table}' AS name, count() AS number FROM {$table} WHERE environment_uuid = '{$all[0]}'",
+        $tables,
+    ))))->toEqual([
+        'request_events' => 5, 'query_events' => 1, 'outgoing_request_events' => 2, 'exception_events' => 1,
+        'cache_events' => 1, 'log_events' => 2, 'user_details' => 1,
+    ])
+        ->and($counts("SELECT source AS name, sum(events) AS number FROM event_rollups WHERE environment_uuid = '{$all[0]}' GROUP BY source"))
+        // The request and the exception of the signed-in user are both in "user" as well.
+        ->toEqual(['request' => 5, 'user' => 2, 'query' => 1, 'outgoing_request' => 2, 'exception' => 1, 'cache_event' => 1, 'log' => 2])
+        ->and(array_column(($this->receipts)($all[0]), 'event_count', 'batch_id'))->toEqual([$all[1] => 9, $requests[1] => 4])
+        ->and($this->spoolFiles('quarantine/records'))->toBe([])
+        ->and($this->spoolFiles('*'))->toBe([]);
+});
+
+it('writes no marker for a table without rows', function (): void {
+    $lines = explode("\n", trim(gzdecode(recentBatch('chunk-all-types.ndjson'))));
+    $this->acceptBatch(gzencode(implode("\n", preg_grep('/"type":"(log|query)"/', $lines))));
+    $sealed = ($this->seal)();
+    $clickHouse = app(ClickHouse::class);
+    $clickHouse->statement('RENAME TABLE ingest_receipts TO ingest_receipts_away');
+
+    try {
+        expect(fn () => ($this->drain)($sealed))->toThrow(ClickHouseException::class, 'UNKNOWN_TABLE');
+    } finally {
+        $clickHouse->statement('RENAME TABLE ingest_receipts_away TO ingest_receipts');
+    }
+
+    expect(array_values(preg_grep('/\.stored$/', $this->spoolFiles('sealed/*'))))->toBe(['log_events.stored', 'query_events.stored']);
+});
+
 it('removes an empty sealed directory without asking ClickHouse', function (): void {
     config(['laradar.clickhouse.port' => 1]);
     app()->forgetInstance(ClickHouse::class);

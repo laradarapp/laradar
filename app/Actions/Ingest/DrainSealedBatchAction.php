@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions\Ingest;
 
-use App\DTOs\Events\RequestEventDto;
+use App\DTOs\Events\EventDto;
 use App\DTOs\Events\UnreadableRecordException;
 use App\Services\ClickHouse\ClickHouse;
 use App\Services\ClickHouse\ClickHouseException;
@@ -19,6 +19,20 @@ use RuntimeException;
 
 final readonly class DrainSealedBatchAction
 {
+    /**
+     * The tables of all types of record, in the order in which they are filled. The receipts follow them, because
+     * a receipt says that everything else is stored.
+     */
+    private const array TABLES = [
+        'request_events',
+        'query_events',
+        'outgoing_request_events',
+        'exception_events',
+        'cache_events',
+        'log_events',
+        'user_details',
+    ];
+
     public function __construct(
         private Spool $spool,
         private BatchReader $reader,
@@ -58,9 +72,11 @@ final readonly class DrainSealedBatchAction
     }
 
     /**
-     * Reads every source twice. The first time decides what is set aside, before anything is sent, and counts
-     * the rows. The second time sends them. Memory stays flat, and a gzip that turns out to be damaged at its
-     * end needs no undoing.
+     * Reads every source once to decide what is set aside, before anything is sent, and to count the rows. Then
+     * reads them again for each table that has rows, and sends those. Memory stays flat, and a gzip that turns out
+     * to be damaged at its end needs no undoing.
+     *
+     * A table without rows gets no marker. A retry finds none for it either.
      *
      * @return array{set_aside: int, too_old: int} what was not stored
      */
@@ -69,18 +85,26 @@ final readonly class DrainSealedBatchAction
         // The time inside the drain batch id, never the current time: a retry must make the same choices.
         $sealedAt = (int) hexdec(substr(str_replace('-', '', basename($sealed)), 0, 12));
         $eventCounts = [];
+        $rowCounts = array_fill_keys(self::TABLES, 0);
         $left = ['set_aside' => 0, 'too_old' => 0];
 
         foreach ($this->spool->sources($sealed) as $source) {
             $counts = $this->examine($source, $sealedAt);
 
-            $eventCounts[$source] = $counts['stored'];
+            $eventCounts[$source] = array_sum($counts['stored']);
+
+            foreach ($counts['stored'] as $table => $count) {
+                $rowCounts[$table] += $count;
+            }
+
             $left['set_aside'] += $counts['set_aside'];
             $left['too_old'] += $counts['too_old'];
         }
 
-        if (! $this->spool->isStored($sealed, 'request_events')) {
-            $this->insert($sealed, 'request_events', $this->rows(array_keys($eventCounts), $sealedAt));
+        foreach (array_filter($rowCounts) as $table => $count) {
+            if (! $this->spool->isStored($sealed, $table)) {
+                $this->insert($sealed, $table, $this->rows(array_keys($eventCounts), $sealedAt, $table));
+            }
         }
 
         $this->insert($sealed, 'ingest_receipts', $this->receipts($eventCounts, $sealedAt));
@@ -102,16 +126,16 @@ final readonly class DrainSealedBatchAction
      * existing decision is final, even if this version could read those records: a newer version may have
      * replaced the one that decided, after it had inserted the rest.
      *
-     * @return array{stored: int, set_aside: int, too_old: int}
+     * @return array{stored: array<string, int>, set_aside: int, too_old: int} the records to store by table
      */
     private function examine(string $source, int $sealedAt): array
     {
-        $counts = ['stored' => 0, 'set_aside' => 0, 'too_old' => 0];
+        $counts = ['stored' => [], 'set_aside' => 0, 'too_old' => 0];
         $decision = $this->spool->decision($source);
 
         if ($decision !== null) {
             foreach ($this->events($source, $sealedAt) as $event) {
-                $counts[$event === null ? 'too_old' : 'stored']++;
+                $this->count($event, $counts);
             }
 
             return [...$counts, 'set_aside' => count($this->setAside->lineNumbers($decision))];
@@ -122,14 +146,26 @@ final readonly class DrainSealedBatchAction
         } catch (UnreadableBatchException $exception) {
             $this->spool->decide($source, $this->wholeBatch($source, $exception->getMessage()));
 
-            return ['stored' => 0, 'set_aside' => 1, 'too_old' => 0];
+            return ['stored' => [], 'set_aside' => 1, 'too_old' => 0];
         }
 
         return $counts;
     }
 
     /**
-     * @param  array{stored: int, set_aside: int, too_old: int}  $counts
+     * @param  array{stored: array<string, int>, set_aside: int, too_old: int}  $counts
+     */
+    private function count(?EventDto $event, array &$counts): void
+    {
+        if ($event === null) {
+            $counts['too_old']++;
+        } else {
+            $counts['stored'][$event::table()] = ($counts['stored'][$event::table()] ?? 0) + 1;
+        }
+    }
+
+    /**
+     * @param  array{stored: array<string, int>, set_aside: int, too_old: int}  $counts
      * @return Generator<array{line: int, reason: string, data: string}>
      *
      * @throws UnreadableBatchException possibly after some records
@@ -140,8 +176,7 @@ final readonly class DrainSealedBatchAction
 
         foreach ($this->reader->lines($source) as $number => $line) {
             try {
-                $event = $this->decoder->decode($line, $environmentUuid, $sealedAt * 1_000);
-                $counts[$event === null ? 'too_old' : 'stored']++;
+                $this->count($this->decoder->decode($line, $environmentUuid, $sealedAt * 1_000), $counts);
             } catch (UnreadableRecordException $exception) {
                 $counts['set_aside']++;
 
@@ -172,9 +207,10 @@ final readonly class DrainSealedBatchAction
     /**
      * Reads the records of one source that are not set aside.
      *
-     * @return Generator<RequestEventDto|null> null for each event that is too old to store
+     * @param  string|null  $table  to read only the records of one table
+     * @return Generator<EventDto|null> null for each event that is too old to store, or of another table
      */
-    private function events(string $source, int $sealedAt): Generator
+    private function events(string $source, int $sealedAt, ?string $table = null): Generator
     {
         [$environmentUuid] = $this->spool->identify($source);
         $decision = $this->spool->decision($source);
@@ -187,7 +223,7 @@ final readonly class DrainSealedBatchAction
         try {
             foreach ($this->reader->lines($source) as $number => $line) {
                 if (! isset($setAside[$number])) {
-                    yield $this->decoder->decode($line, $environmentUuid, $sealedAt * 1_000);
+                    yield $this->decoder->decode($line, $environmentUuid, $sealedAt * 1_000, $table);
                 }
             }
         } catch (UnreadableBatchException|UnreadableRecordException $exception) {
@@ -203,10 +239,10 @@ final readonly class DrainSealedBatchAction
      * @param  list<string>  $sources
      * @return Generator<array<string, int|string>>
      */
-    private function rows(array $sources, int $sealedAt): Generator
+    private function rows(array $sources, int $sealedAt, string $table): Generator
     {
         foreach ($sources as $source) {
-            foreach ($this->events($source, $sealedAt) as $event) {
+            foreach ($this->events($source, $sealedAt, $table) as $event) {
                 if ($event !== null) {
                     yield $event->toRow();
                 }
