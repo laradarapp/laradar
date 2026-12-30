@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Actions\Ingest\ApplyRetentionAction;
 use App\Actions\Ingest\DrainSealedBatchAction;
 use App\Services\ClickHouse\ClickHouse;
 use App\Services\ClickHouse\ClickHouseException;
@@ -209,6 +210,33 @@ it('reads records that were set aside earlier, and keeps those that still cannot
         ->and(($this->setAside)($environmentUuid, $batchIds[2]))->toBe([['line' => 0, 'reason' => 'Old.', 'data' => 'damaged']])
         ->and($this->spoolFiles('quarantine/records'))->toHaveCount(2)
         ->and($this->spoolFiles('*'))->toBe([]);
+});
+
+it('judges the age of events by when they were sealed, however late they are drained', function (): void {
+    $keep = function (int $days): void {
+        config(['laradar.retention_days' => $days]);
+        app(ApplyRetentionAction::class)();
+    };
+    // Or ClickHouse would delete the old event.
+    $keep(90);
+
+    try {
+        $batch = $this->acceptBatch(gzencode(implode("\n", [
+            requestRecord(['timestamp' => (int) now()->subDays(89)->getPreciseTimestamp(6), 'duration' => 7]),
+            requestRecord(['timestamp' => (int) now()->addDays(2)->getPreciseTimestamp(6), 'duration' => 5]),
+        ])));
+        $sealed = ($this->seal)();
+        // By now the first event is too old, and the second is no longer in the future.
+        $this->travel(2)->days();
+
+        ($this->drain)($sealed);
+
+        expect($this->storedFigures([$batch[0]]))->toMatchArray(['rows' => 1, 'duration' => 7])
+            ->and(array_column(($this->setAside)(...$batch), 'line'))->toBe([2])
+            ->and($this->spoolFiles('quarantine/records'))->toHaveCount(1);
+    } finally {
+        $keep(30);
+    }
 });
 
 it('stops when a record that was readable no longer is', function (): void {
