@@ -243,13 +243,14 @@ function expectReplayed(array $environmentUuids, int $rows, int $duration, strin
 
 it('stores everything in quarantine exactly once wherever a replay is killed', function (string $table, string $source, bool $hasDuration, Closure $record): void {
     killAtEveryChange(
+        // Six files, which make two drain batches. All of one day, because each insert makes a part for every day.
         prepare: function () use ($record): array {
             File::cleanDirectory($this->spoolPath('quarantine/records'));
-            [$whole] = $this->acceptBatch(gzencode($record(0, 1)."\n".$record(2, 10)));
+            [$whole] = $this->acceptBatch(gzencode($record(0, 1)."\n".$record(0, 10)));
             $spool = app(Spool::class);
             $spool->quarantine($spool->seal($spool->waiting()));
 
-            $setAside = array_map(fn (): array => $this->setAsideRecords([[4, $record(1, 100)]]), range(1, 10));
+            $setAside = array_map(fn (): array => $this->setAsideRecords([[4, $record(0, 100)]]), range(1, 5));
             $setAside[] = $unreadable = $this->setAsideRecords([[2, 'broken'], [6, $record(0, 5_000)]]);
             $spool->requestReplay();
 
@@ -259,7 +260,7 @@ it('stores everything in quarantine exactly once wherever a replay is killed', f
             [$whole, $setAside, $unreadable] = $prepared;
 
             expectReplayed([$whole], 2, 11, $table, $source, $hasDuration, $when);
-            expectReplayed($setAside, 11, 6_000, $table, $source, $hasDuration, $when);
+            expectReplayed($setAside, 6, 5_500, $table, $source, $hasDuration, $when);
 
             $left = implode('_', $unreadable).'.set-aside';
 
@@ -389,6 +390,9 @@ it('finishes a batch that an older release began, and stores what that release d
  * every daily partition of an insert. A batch whose insert has an unknown outcome is therefore stored twice when it
  * is quarantined and only replayed after 1,000 or more newer blocks. The summary remembers 8,000, because several
  * views write to it, and so still counts that batch once here.
+ *
+ * Only for one table with a duration and one without: a thousand partitions take much of a small server's memory for
+ * minutes, and the tests of the tables compare the setting of each.
  */
 it('recognises a replayed insert until 1,000 newer blocks have reached its table', function (string $table, string $source, bool $hasDuration, Closure $record): void {
     $line = $record(0, 7);
@@ -437,7 +441,7 @@ it('recognises a replayed insert until 1,000 newer blocks have reached its table
     expect($this->clickHouseRows(
         "SELECT name FROM system.parts WHERE database = currentDatabase() AND table IN ('{$table}', 'event_rollups') AND active",
     ))->toBe([]);
-})->with('recorded events');
+})->with('recorded events with and without a duration');
 
 it('recognises a replayed insert in the summary too, although several tables write to it', function (): void {
     $line = eventRecord('request', ['user' => '1207']);
@@ -448,12 +452,13 @@ it('recognises a replayed insert in the summary too, although several tables wri
     rename($sealed, $this->spoolPath('quarantine/'.basename($sealed)));
 
     try {
-        // Each adds a block for every day to its own table, and together four for every day to the summary.
+        // Each adds a block for every day to its own table, and together four for every day to the summary: more than
+        // the 1,000 that the other tables remember.
         foreach (['request' => 'request_events', 'query' => 'query_events', 'cache_event' => 'cache_events'] as $type => $table) {
             $other = decodedRow(eventRecord($type), (string) Str::uuid());
             app(ClickHouse::class)->insert($table, array_map(
                 fn (int $day): array => [...$other, 'timestamp' => now()->addDays($day)->format('Y-m-d H:i:s.u')],
-                range(1, 999),
+                range(1, 300),
             ), Str::uuid7().":{$table}");
         }
 

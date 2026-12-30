@@ -65,3 +65,28 @@ dataset('recorded events', [
         ]),
     ],
 ]);
+
+/**
+ * One type with a duration and one without, for what is too expensive to repeat for every type.
+ */
+dataset('recorded events with and without a duration', [
+    'request' => [
+        'request_events',
+        'request',
+        true,
+        fn (int $daysAgo, int $number): string => eventRecord('request', [
+            'timestamp' => (int) now()->subDays($daysAgo)->getPreciseTimestamp(6),
+            'trace_id' => (string) $number,
+            'duration' => $number,
+        ]),
+    ],
+    'cache_event' => [
+        'cache_events',
+        'cache_event',
+        false,
+        fn (int $daysAgo, int $number): string => eventRecord('cache_event', [
+            'timestamp' => (int) now()->subDays($daysAgo)->getPreciseTimestamp(6),
+            'trace_id' => (string) $number,
+        ]),
+    ],
+]);

@@ -10,6 +10,12 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 beforeEach(function (): void {
+    // Every change of the retention writes a new part for each one that other tests left.
+    $this->emptyTables(
+        'request_events', 'query_events', 'outgoing_request_events', 'exception_events', 'cache_events', 'log_events',
+        'user_details', 'event_rollups',
+    );
+
     $this->keep = function (int $days): void {
         config(['laradar.retention_days' => $days]);
         app(ApplyRetentionAction::class)();

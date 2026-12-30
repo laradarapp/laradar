@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Services\ClickHouse\ClickHouse;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 
 dataset('event tables', [
@@ -87,4 +88,18 @@ it('stores rows of more than 100 days once when the same insert is sent twice', 
     } finally {
         $this->emptyTables($table, 'event_rollups');
     }
-})->with('event tables');
+})->with(['request_events', 'cache_events']);
+
+it('has one way to insert into any table, which allows any number of days', function (): void {
+    $inserts = [];
+
+    foreach (File::allFiles(app_path()) as $file) {
+        if (preg_match('/insert into \S+ \S+|streamWrite\(/i', $file->getContents())) {
+            $inserts[$file->getRelativePathname()] = $file->getContents();
+        }
+    }
+
+    expect(array_keys($inserts))->toBe(['Services/ClickHouse/ClickHouse.php'])
+        ->and(preg_match_all('/streamWrite\(/', $inserts['Services/ClickHouse/ClickHouse.php']))->toBe(1)
+        ->and($inserts['Services/ClickHouse/ClickHouse.php'])->toContain("'max_partitions_per_insert_block = 0, '");
+});

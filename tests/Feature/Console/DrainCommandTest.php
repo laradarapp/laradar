@@ -167,6 +167,8 @@ it('stores a backlog of 90 days, skips older events, and stores it only once whe
             ->toMatchArray(['rows' => 90, 'summarised_rows' => 90, 'received' => 90, 'receipts' => 1])
             ->and($this->spoolFiles('*'))->toBe([]);
     } finally {
+        // Or each of these days gets another part.
+        $this->emptyTables('request_events', 'event_rollups');
         ($this->keep)(30);
     }
 });
