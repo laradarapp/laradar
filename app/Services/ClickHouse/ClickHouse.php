@@ -97,7 +97,9 @@ final readonly class ClickHouse
             .'max_partitions_per_insert_block = 0, '
             // Parsing in parallel is faster, but takes up to a third more memory. An insert that ran a small server
             // out of memory would be retried forever, and hold up every environment behind it.
-            .'input_format_parallel_parsing = 0, '.self::ONE_BLOCK.' FORMAT JSONEachRow';
+            .'input_format_parallel_parsing = 0, '
+            // By default ClickHouse drops the values of a column that the table lacks, as before a migration has run.
+            .'input_format_skip_unknown_fields = 0, '.self::ONE_BLOCK.' FORMAT JSONEachRow';
 
         $this->client->setTimeout(self::PIPELINE_SECONDS);
 

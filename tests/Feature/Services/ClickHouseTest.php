@@ -353,6 +353,34 @@ it('recognises data that a view refuses', function (): void {
         ->and($exception->isBadData())->toBeTrue();
 });
 
+it('refuses rows with a column that the table lacks, and stores them under the same token once it has it', function (): void {
+    $this->clickHouse->statement(<<<'SQL'
+        CREATE OR REPLACE TABLE clickhouse_service_test_older (id UInt32)
+        ENGINE = MergeTree ORDER BY id SETTINGS non_replicated_deduplication_window = 1000
+        SQL);
+    $token = (string) Str::uuid7();
+    $insert = fn () => $this->clickHouse->insert('clickhouse_service_test_older', [['id' => 1], ['id' => 2, 'user' => '7']], $token);
+
+    foreach ([1, 2] as $attempt) {
+        $exception = null;
+
+        try {
+            $insert();
+        } catch (ClickHouseException $exception) {
+        }
+
+        // Not bad data, so the drainer keeps the batch and tries again.
+        expect([$exception?->getCode(), $exception?->errorName, $exception?->isBadData()])->toBe([117, 'INCORRECT_DATA', false]);
+    }
+
+    $this->clickHouse->statement('ALTER TABLE clickhouse_service_test_older ADD COLUMN user String');
+    $insert();
+    $insert();
+
+    expect($this->clickHouseRows('SELECT id, user FROM clickhouse_service_test_older ORDER BY id'))
+        ->toBe([['id' => 1, 'user' => ''], ['id' => 2, 'user' => '7']]);
+});
+
 it('does not take an outage or a missing table for bad data', function (int $code, Closure $call): void {
     try {
         $call($this->clickHouse);
