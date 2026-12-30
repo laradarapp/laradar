@@ -46,7 +46,7 @@ it('says that the figures could not be loaded when their request ends without th
     // Inertia shows no window of its own.
     expect(listeners.httpException()).toBe(false);
 
-    mounted.find('button', 'Try again').props.onClick();
+    mounted.all('button')[0].props.onClick();
     expect(router.reload.mock.calls[0][0].only).toContain('summary');
     await finish({});
     expect(mounted.text()).toContain('Request data could not be loaded');

@@ -37,7 +37,8 @@ export function mount(component, props, slots) {
 
     return {
         text: () => textOf(root),
-        find: (type, text = '') => all().find((child) => child.type === type && textOf(child).includes(text)),
+        /** The elements of a type, each with its `props`, listeners included. */
+        all: (type) => all().filter((child) => child.type === type),
         /** Every virtual node, for what is not in the output, such as keys. */
         vnodes: () => vnodesOf(app._instance.subTree),
         unmount: () => app.unmount(),

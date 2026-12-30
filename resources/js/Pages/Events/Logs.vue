@@ -136,7 +136,7 @@ function executionName({ execution_type: type, execution_name: name }) {
                     <p v-if="row.context === null" class="text-ink-muted">This context cannot be read.</p>
                     <p v-else-if="row.context.length === 0" class="text-ink-muted">This line has no context.</p>
                     <dl v-else class="flex flex-col gap-1.5 font-mono">
-                        <div v-for="{ key, value } in row.context" :key="key" class="flex gap-3">
+                        <div v-for="({ key, value }, index) in row.context" :key="index" class="flex gap-3">
                             <dt class="w-37.5 shrink-0 break-words text-ink-muted">{{ key }}</dt>
                             <dd class="min-w-0 break-words whitespace-pre-wrap">{{ value }}</dd>
                         </div>
