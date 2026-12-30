@@ -39,7 +39,7 @@ const series = [{ key: 'users', label: 'Active users', colour: '--chart-bar' }];
 
 const columns = [
     { key: 'name', label: 'User', sortable: true },
-    { key: 'id', label: 'User ID', class: 'w-28', sortable: true },
+    { key: 'id', label: 'User ID', class: 'w-[276px]', sortable: true },
     mainColumn('total', 'Requests', 'w-28'),
     troubleColumn('exceptions', 'Exceptions', 'w-28'),
     {
