@@ -138,7 +138,9 @@ LARADAR_TRUSTED_PROXIES=172.18.0.1
 
   Everybody else who reaches the ports may seem to come from there as well. **So trust it only while both ports begin with
   `127.0.0.1:`.** Look again after `docker compose down`: the next network may have another address. A proxy on another server has an
-  address of its own; name that one, and let a firewall admit only it.
+  address of its own; name that one, and let only it reach the ports. **`ufw` does not do this:** Docker's published ports go around it. Use the firewall of your
+  hosting provider, or bind both ports to a private address, such as `LARADAR_HTTP_PORT=10.0.0.5:8080`. A proxy
+  in a container of the network `laradar_default` has an address of its own there, and Laradar sees the IPv6 one.
 - **What goes wrong without it.** Everybody behind the proxy shares one limit on attempts to log in or reset a password. Laradar also takes
   the visit for plain HTTP, and does not encrypt what the browser keeps.
 - **What the proxy has to send:** the headers `Host`, `X-Forwarded-For` and `X-Forwarded-Proto`. Caddy does this by itself.
