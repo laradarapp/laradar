@@ -43,7 +43,7 @@ final readonly class RecordDecoder
         $event = RequestEventDto::fromRecord($environmentUuid, $record);
 
         // The time as it was sent. The event holds it limited to its column.
-        $timestamp = RequestEventDto::number($record, 'timestamp');
+        $timestamp = RecordFields::number($record, 'timestamp');
 
         // One bad clock could otherwise create many stray partitions.
         if ($timestamp > $sealedAt + self::DAY) {

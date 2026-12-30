@@ -16,6 +16,7 @@ beforeEach(function (): void {
         'timestamp' => (int) now()->getPreciseTimestamp(6),
         'traceId' => 'trace',
         'executionId' => (string) Str::uuid7(),
+        'user' => '',
         'duration' => 1_000,
         'method' => 'GET',
         'domain' => '',
@@ -81,7 +82,7 @@ it('counts each signed-in user once and guests never', function (): void {
     foreach ([['1', '2', ''], ['1', '', ''], ['', '3', '1']] as $users) {
         app(ClickHouse::class)->insert(
             'request_events',
-            array_map(fn (string $user): array => [...($this->request)(), 'user' => $user], $users),
+            array_map(fn (string $user): array => ($this->request)(['user' => $user]), $users),
             Str::uuid7().':request_events',
         );
     }

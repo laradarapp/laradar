@@ -31,6 +31,7 @@ it('turns a record into a row', function (): void {
         'timestamp' => '2026-09-21 14:13:20.000042',
         'trace_id' => 'trace',
         'execution_id' => 'execution',
+        'user' => '',
         'duration' => 1_234,
         'method' => 'GET',
         'domain' => '',
@@ -38,6 +39,20 @@ it('turns a record into a row', function (): void {
         'status' => 200,
     ]);
 });
+
+it('reads the signed-in user, and takes a request without one for that of a guest', function (array $changes, string $user): void {
+    expect(($this->row)($changes)['user'])->toBe($user);
+})->with([
+    'absent' => [[], ''],
+    'null' => [['user' => null], ''],
+    'empty' => [['user' => ''], ''],
+    'text' => [['user' => '1207'], '1207'],
+    'number' => [['user' => 1207], '1207'],
+]);
+
+it('refuses a user that is neither text nor a number', function (mixed $user): void {
+    ($this->row)(['user' => $user]);
+})->with([[['id' => 'marker']], [[]], true])->throws(UnreadableRecordException::class, "The record's user is missing or not text.");
 
 it('groups by method, domain and route', function (): void {
     $hash = ($this->row)()['group_hash'];
