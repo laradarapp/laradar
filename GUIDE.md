@@ -1,0 +1,521 @@
+# Installing and running Laradar
+
+For a Laravel developer with a Linux server. You need to know neither PostgreSQL nor ClickHouse.
+
+> **The commands with containers (`docker …`) have not been run yet.** The image has never been built, and nothing is
+> published. The steps for quarantine, stuck batches and the backup of PostgreSQL were rehearsed without containers. What is still to be shown stands
+> [at the end](#not-shown-yet).
+
+<!-- ADDRESS-TO-FILL-IN: RELEASE below, and the image in compose.yaml. -->
+
+```bash
+VERSION=0.1.0
+RELEASE=ADDRESS-TO-FILL-IN     # holds compose.yaml and compose.env.example of this version
+```
+
+**Install:** [Before you begin](#before-you-begin) · [First steps](#first-steps) · [Settings](#settings) ·
+[Address, certificates and a proxy](#address-certificates-and-a-proxy) · [Mail](#mail) · [Users](#users)
+
+**Connect an app:** [Connecting an app](#connecting-an-app) · [Shared file permissions](#shared-file-permissions) ·
+[Apps in containers](#apps-in-containers) · [Measured overhead](#measured-overhead) ·
+[A slow or network disk](#a-slow-or-network-disk) · [Sampled counts are not totals](#sampled-counts-are-not-totals)
+
+**Plan:** [Sizing](#sizing) · [A disk for the spool](#a-disk-for-the-spool) · [Backups](#backups) · [Retention](#retention) ·
+[When events can still be lost](#when-events-can-still-be-lost) · [Limits](#limits)
+
+**Operate:** [Watching it](#watching-it) · [A stuck batch](#a-stuck-batch) · [Replaying quarantine](#replaying-quarantine) ·
+[Purging quarantine](#purging-quarantine) · [Removing an environment](#removing-an-environment) · [Upgrading](#upgrading) ·
+[Versions](#versions)
+
+## Before you begin
+
+- A Linux server, x86_64 or arm64, with Docker and its Compose plugin.
+- The disk of Docker's volumes formatted with **ext4 or XFS**. Other file systems are not supported, because Laradar relies on
+  a rename surviving a power cut.
+- **More than 5 GB free on that disk, or no event is accepted.** Laradar keeps this much free on the disk of its spool.
+- At least 4 GB of memory for ClickHouse, 8 GB recommended, and about 1 GB for the rest. See [Sizing](#sizing).
+- A host name that leads to the server, with ports 80 and 443 reachable from the internet. Or a proxy that has one already.
+
+Three pieces of software run in four containers:
+
+| Container | What it does |
+| --- | --- |
+| `app` | Laradar's pages, and the address to which your apps send |
+| `drain` | Laradar again: it moves accepted events from the *spool*, a directory on disk, into ClickHouse |
+| `postgres` | Users, teams and environments |
+| `clickhouse` | The events |
+
+An event counts as accepted once it is in the spool. So none is lost while ClickHouse is away.
+
+## First steps
+
+1. Make a directory for the install, and fetch the two files into it. All later commands are typed in this directory.
+
+   ```bash
+   mkdir laradar && cd laradar
+   curl --fail --location --remote-name "$RELEASE/compose.yaml"
+   curl --fail --location --output .env "$RELEASE/compose.env.example"
+   chmod 600 .env
+   ```
+
+2. Make the secrets: the first line is for `APP_KEY`, the others are for `DB_PASSWORD` and `CLICKHOUSE_PASSWORD`.
+
+   ```bash
+   echo "base64:$(openssl rand -base64 32)"
+   openssl rand -hex 32
+   openssl rand -hex 32
+   ```
+
+3. Fill in the five required settings at the top of `.env`: those three, `APP_URL` such as `https://laradar.example.com`, and
+   `LARADAR_ADDRESS` such as `laradar.example.com`. Behind a proxy, read
+   [Address, certificates and a proxy](#address-certificates-and-a-proxy) first. **Keep a copy of `APP_KEY` elsewhere.**
+4. Start the databases, create the tables in both, then start everything:
+
+   ```bash
+   docker compose up -d --wait postgres clickhouse
+   docker compose run --rm app php artisan migrate --force
+   docker compose up -d
+   ```
+
+5. Create yourself and a team. The command asks for what it needs:
+
+   ```bash
+   docker compose exec app php artisan laradar:user
+   ```
+
+6. Open the address and log in. Create an environment: one deployment of one app, such as *Shop, production*. Its settings page
+   shows the token, and what to do in the app.
+7. [Connect the app](#connecting-an-app).
+
+## Settings
+
+All of them are in `.env`, beside `compose.yaml`. **After a change run `docker compose up -d`.** `docker compose restart` keeps the
+old values. A value that contains a `$` goes between single quotes.
+
+| Setting | Default | Meaning, and what a mistake looks like |
+| --- | --- | --- |
+| `APP_KEY` | required | Encrypts tokens, two-factor secrets and sessions. Never change it: see [Backups](#backups) |
+| `APP_URL` | required | The address that people and apps use. A mistake shows as links in mails that lead nowhere |
+| `LARADAR_ADDRESS` | required | A host name, or `:80` behind a proxy. A mistake shows as a certificate error, or an empty page |
+| `DB_PASSWORD`, `CLICKHOUSE_PASSWORD` | required | Taken by the databases at their first start only. Changed in `.env` alone afterwards, Laradar cannot log in: `laradar:status` says that the database does not answer |
+| `LARADAR_TRUSTED_PROXIES` | nobody | Addresses or ranges of proxies, separated by commas. `*` is ignored, and the log says so |
+| `LARADAR_HTTP_PORT`, `LARADAR_HTTPS_PORT` | `80`, `443` | Ports of the server. `127.0.0.1:8080` is reachable from the server itself only. A taken port shows as `address already in use` |
+| `LARADAR_RETENTION_DAYS` | `30` | From 1 to 90. **Lowering it deletes events for good.** With a value such as `100`, every page answers `500` and `drain` restarts again and again |
+| `LARADAR_SPOOL_MIN_FREE_BYTES` | `5368709120` (5 GB) | Free space below which no event is accepted. Digits only: with `5GB`, nothing is accepted and `drain` restarts again and again |
+| `CLICKHOUSE_MEMORY` | `4g` | Memory limit of ClickHouse. Never less than `4g`: large batches would be refused again and again |
+| `LARADAR_SPOOL_VOLUME`, `POSTGRES_VOLUME`, `CLICKHOUSE_VOLUME` | volumes of Docker | For each, the full path of a directory of the server instead. Choose before the first start: in another place Laradar begins empty |
+| `MAIL_MAILER` | `array`, which is off | `smtp` turns mail on. See [Mail](#mail) |
+| `MAIL_SCHEME` | empty | Empty uses TLS if the server offers it. `smtps` insists on it from the start |
+| `MAIL_HOST`, `MAIL_PORT` | `127.0.0.1`, `587` | The mail server |
+| `MAIL_USERNAME`, `MAIL_PASSWORD` | empty | The account on it |
+| `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME` | `laradar@example.com`, `Laradar` | The sender. Many mail servers refuse an address that is not of the account |
+
+While a required one is empty, Compose refuses every command and names it.
+
+## Address, certificates and a proxy
+
+**Laradar has its own certificate.** Set `LARADAR_ADDRESS` to the host name. The certificate is fetched and renewed by itself, for which
+ports 80 and 443 must be reachable from the internet.
+
+**A proxy in front has the certificate,** such as nginx or Caddy on the same server:
+
+```ini
+APP_URL=https://laradar.example.com
+LARADAR_ADDRESS=:80
+LARADAR_HTTP_PORT=127.0.0.1:8080
+LARADAR_HTTPS_PORT=127.0.0.1:8443
+LARADAR_TRUSTED_PROXIES=172.18.0.1
+```
+
+- **Which address to trust.** A proxy on the server itself, outside of Docker, seems to come from the address of Docker's gateway. This
+  prints it:
+
+  ```bash
+  docker network inspect laradar_default --format '{{(index .IPAM.Config 0).Gateway}}'
+  ```
+
+  Everybody else who reaches the ports may seem to come from there as well. **So trust it only while both ports begin with
+  `127.0.0.1:`.** Look again after `docker compose down`: the next network may have another address. A proxy on another server has an
+  address of its own; name that one, and let a firewall admit only it.
+- **What goes wrong without it.** Everybody behind the proxy shares one limit on attempts to log in or reset a password. Laradar also takes
+  the visit for plain HTTP, and does not encrypt what the browser keeps.
+- **What the proxy has to send:** the headers `Host`, `X-Forwarded-For` and `X-Forwarded-Proto`. Caddy does this by itself.
+- **It must allow bodies of 9 MiB** (9,437,184 bytes), or large batches are refused with `413` again and again. In nginx: `client_max_body_size 10m;`.
+- **Its access log holds secret links:** `/reset-password/…` and `/invitations/…`. They work once and expire, but let nobody else read
+  that log. Laradar itself keeps no access log.
+
+**Plain HTTP without a proxy** is for a trial only. Passwords and tokens cross the network readable, and ingest tokens stay readable in the
+browser's history even after logging out.
+
+## Mail
+
+Laradar sends invitations and links to reset a password. Mail is off until `.env` has an SMTP server:
+
+```ini
+MAIL_MAILER=smtp
+MAIL_HOST=smtp.example.com
+MAIL_PORT=587
+MAIL_USERNAME=laradar@example.com
+MAIL_PASSWORD='the password'
+MAIL_FROM_ADDRESS=laradar@example.com
+```
+
+- Every link in a mail begins with `APP_URL`.
+- If a mail cannot be sent, the page of the invitation says so, and `docker compose logs app` has the kind of error. "Forgot password" never
+  says whether a mail was sent, because that would tell who has an account.
+- Use `smtp` only. The mailers `log` and `array`, and any `failover` or `roundrobin` with one of them, count as off, so that no link reaches a
+  log. A `failover` between real servers logs the address of the recipient when one fails.
+
+## Users
+
+Nobody can sign up. The first user comes from the command line, all others by invitation.
+
+```bash
+docker compose exec app php artisan laradar:user                        # a user, and a team they own
+docker compose exec app php artisan laradar:user --reset-password       # a new password, and logged out everywhere
+docker compose exec app php artisan laradar:user --disable-two-factor   # for a lost phone and lost recovery codes
+```
+
+- The last two can be used together. `--email` says who is meant. Passwords have at least 12 characters.
+- Without mail, an owner copies the link of an invitation from the page of the team and sends it themselves.
+
+## Connecting an app
+
+An app needs two things: the package **laradar-beacon**, which writes events to a directory of the app, and the program **laradar-watcher**, which
+sends them. Each has a README with all steps. The order matters, because the watcher waits for a directory that the app makes:
+
+<!-- ADDRESS-TO-FILL-IN: link both READMEs here. -->
+
+1. In the app: `composer require laradarapp/laradar-beacon`. README of laradar-beacon, *Installation*.
+2. Prepare the [shared directory](#shared-file-permissions).
+3. In the app's `.env`: `LARADAR_ENABLED=true`. If its configuration is cached, run `php artisan optimize`. Restart its queue workers.
+4. Open a page of the app. A file appears in `storage/laradar/ready`.
+5. Install the watcher as its README says, and give it three settings from the environment's page in Laradar:
+
+   | Variable | Value |
+   | --- | --- |
+   | `LARADAR_URL` | The address of Laradar |
+   | `LARADAR_TOKEN` | The token of the environment |
+   | `LARADAR_SPOOL` | The full path of the app's `storage/laradar` |
+
+6. Run `laradar-watcher check` **as the user of the watcher**. Every line has to begin with `ok:`. Before step 4 it fails, because there is
+   nothing to check yet.
+7. Start the watcher. The page of the environment says when the first events have arrived.
+
+**One watcher for each environment.** If several servers run the same app, each has a watcher of its own with the same token.
+
+## Shared file permissions
+
+**The likeliest thing to go wrong.** The web server, the queue workers and the watcher often run as different users, and all three write to
+`storage/laradar`. Give them one common group, on Debian and Ubuntu `www-data`. With `deploy` as the user of the queue workers and the scheduler:
+
+```bash
+sudo usermod --append --groups www-data deploy
+sudo install --directory --group=www-data --mode=2775 storage/laradar
+```
+
+- Restart PHP and the queue workers afterwards: a process learns its groups when it starts.
+- All of these users must also be able to enter every directory above it.
+- The service of the watcher runs with the group `www-data` already. For another group, change it there.
+- `laradar-watcher check` names what it may not do, such as `cannot create …: Permission denied`. What the *app* may not do stands in the app's
+  log, in a line that begins with `Laradar could not record:`.
+
+## Apps in containers
+
+- The app, its queue workers and the watcher have to share **one persistent volume**, mounted at the app's `storage/laradar`.
+- **Without it, everything not yet sent is lost with the container,** so at every deploy.
+- Run the watcher as the user and group of the app. `docker compose exec app id`, typed where your *app* runs, shows them.
+- The README of laradar-watcher has a Compose example.
+- Platforms without a lasting local disk, such as Vapor, are not supported.
+
+## Measured overhead
+
+What recording costs an app. **These are measurements, not a promise.** They were made on 30 December 2026 on an Apple M4 with macOS that also
+did other work. Linux figures do not exist yet.
+
+| In one process, median | PHP 8.3 | PHP 8.4 | Our budget |
+| --- | --- | --- | --- |
+| Added to a request with 100 events | **0.27 ms** | **0.31 ms** | 0.25 ms |
+| Added to a request with 500 events | **1.3 ms** | **1.1 ms** | 1 ms |
+| After the response, 100 events | 0.20 ms | 0.21 ms | 0.5 ms |
+| After the response, 100 events, 99th percentile | 0.27 ms | 0.30 ms | 2 ms |
+| Memory, 500 events | 0.12 MB | 0.12 MB | 1 MB |
+
+| Fewer requests a second, in an app that does almost nothing else | PHP 8.3 | PHP 8.4 | Our budget |
+| --- | --- | --- | --- |
+| Two clients, no events | **17%** | **17%** | 15% |
+| Two clients, 100 events a request | **19%** | **19%** | 15% |
+| All workers busy, no events | 27% | 26% | 30% |
+| All workers busy, 100 events a request | 24% | **33%** | 30% |
+
+**The figures in bold are over the budget** that we set ourselves. The runs with PHP 8.4 in the second table were badly disturbed by other
+programs. A real app spends far more time on a request, so its share is smaller. `tests/benchmark.md` and `tests/load.md` of laradar-beacon have
+every run.
+
+## A slow or network disk
+
+The app writes a file for every recorded request, and that write has no timeout. **If the disk below `storage/laradar` hangs, it can tie up every
+PHP worker and stop the whole site.**
+
+- Keep that directory on a healthy local disk, never on NFS or another network disk.
+- `LARADAR_ENABLED=false` in the app turns recording off. If its configuration is cached, run `php artisan optimize`. Then restart its queue workers.
+
+## Sampled counts are not totals
+
+An app can record a share of its requests, jobs, commands or tasks, with `LARADAR_SAMPLE_REQUESTS=0.1` and the like.
+
+- **Laradar shows what was recorded, and never scales it up.** At `0.1` you see about a tenth of the requests.
+- What is left out is left out with everything in it. Sampling requests therefore **also hides their exceptions**, and the jobs that they queued do not
+  count as queued. A job that a worker runs is decided on by itself.
+
+## Sizing
+
+**These are estimates.** They rest on 100 to 150 bytes for each stored event, which was calculated, and not measured on an install in use.
+An event is a request, but also each query, cache access, log line and so on: one page view can make dozens.
+
+| Events a day | Disk for 30 days | Disk for 90 days | Memory for ClickHouse |
+| --- | --- | --- | --- |
+| 100,000 | under 1 GB | 1 to 2 GB | 4 GB |
+| 1 million | 3 to 5 GB | 9 to 14 GB | 4 GB |
+| 10 million | 30 to 45 GB | 90 to 135 GB | 8 GB |
+| 100 million | 300 to 450 GB | 0.9 to 1.35 TB | 16 GB or more |
+
+- Leave as much free again as ClickHouse uses, because it merges its files into new ones. Add the 5 GB of the spool's floor.
+- `CLICKHOUSE_MEMORY` is the one setting for memory. **Never set it below `4g`.** If the log of `drain` repeats an error with code `241`, ClickHouse has
+  too little: raise it and run `docker compose up -d`.
+- What the containers print is limited to 50 MB for each of the four. ClickHouse also keeps text logs of its own inside its container, in
+  `/var/log/clickhouse-server`, which can grow to several GB. They go when the container is replaced.
+
+## A disk for the spool
+
+If ClickHouse fills the disk that the spool lies on, Laradar stops accepting events, and your apps have to hold them. A disk of its own for the
+spool keeps the two apart. Do this **before the first start**:
+
+1. Mount it, formatted with ext4 or XFS. Then make a directory on it that belongs to the user 1000, which Laradar runs as:
+
+   ```bash
+   sudo install --directory --owner=1000 --group=1000 --mode=0750 /mnt/laradar/spool
+   ```
+
+2. In `.env`: `LARADAR_SPOOL_VOLUME=/mnt/laradar/spool`, then `docker compose up -d`.
+
+- **With the wrong owner nothing is accepted.** Sending answers `500`, and `drain` restarts again and again with `Could not create` in its log.
+  The same `install` command repairs it.
+- The disk needs more than `LARADAR_SPOOL_MIN_FREE_BYTES` free, and beyond that room for as long as ClickHouse may be away.
+- **Never delete or edit anything in it,** except as this guide says. It may be the only copy.
+
+## Backups
+
+Nothing is backed up by itself. In order of importance:
+
+| What | If you lose it |
+| --- | --- |
+| `.env`, with `APP_KEY` | With another key, tokens can no longer be shown and two-factor login fails for everybody who uses it. Apps still deliver. Replace each token on its environment's page, and use `laradar:user --disable-two-factor` |
+| PostgreSQL | All users, teams, environments and tokens. **The stored events can no longer be reached,** because new environments get new ids. Apps keep their events and are refused until they have a new token |
+| ClickHouse | The history of events. New ones are recorded as before, once the tables exist again |
+| The spool | What was accepted but not yet stored, and everything in quarantine |
+
+PostgreSQL is small, so copy it every day, together with `.env`, to another machine:
+
+```bash
+docker compose exec -T postgres pg_dump --username=laradar --format=custom laradar >laradar.dump
+```
+
+It goes back into an empty database, before `migrate`:
+
+```bash
+docker compose exec -T postgres pg_restore --username=laradar --dbname=laradar <laradar.dump
+```
+
+For ClickHouse, use its own `BACKUP` statement, which its documentation explains. Or stop everything with `docker compose stop` and copy the directories
+of all volumes together. A copy of a running database's files is worth nothing.
+
+## Retention
+
+- `LARADAR_RETENTION_DAYS` is a whole number from 1 to 90, for all environments. `drain` applies it when it starts.
+- **Lowering it deletes the older events for good,** within a short time after `docker compose up -d`.
+- Raising it brings nothing back. It only keeps longer what is still there.
+- Events leave a whole day at a time, so up to a day later than the number says.
+- The record of which batches arrived is always kept for 90 days. It holds no content, only counts and times.
+
+## Watching it
+
+```bash
+docker compose ps                                       # app, postgres and clickhouse must be "healthy"
+docker compose exec app php artisan laradar:status      # what waits, what is in quarantine, and whether both databases answer
+docker compose logs --since 1h drain                    # or app
+docker compose restart drain                            # restarts one part alone
+```
+
+- `laradar:status` ends with status 1 if a database does not answer or the spool cannot be read, so a monitoring tool can call it.
+- Every page shows a **banner** once the oldest batch has waited for more than five minutes, or when something is in quarantine.
+- **`drain` ends every hour and is started again. That is no fault,** and neither is a growing number of restarts. It has no health check:
+  `laradar:status` tells how it does.
+
+| What is stopped | What you see | What happens to events |
+| --- | --- | --- |
+| `drain` | Pages work, new events are missing, then the banner | They wait in the spool |
+| `clickhouse` | Pages say that the figures are unavailable, then the banner | They are accepted and wait in the spool |
+| `postgres` | No page opens. The watcher logs `503` | They wait on the servers of your apps. What was accepted is still stored |
+| `app`, or the whole server | Nothing answers | They wait on the servers of your apps |
+| A watcher | "Last event" on Home grows old | They wait on that server |
+
+**How long an app's server can hold its events:** up to 250,000 files or 5 GB, whichever comes first. At ten requests or jobs a second that is
+estimated at 7 hours, at 100 a second at 40 minutes. Afterwards new events are lost. The README of laradar-beacon, *Limits*, has both settings.
+
+## A stuck batch
+
+`drain` stores batches in order. If ClickHouse refuses one for a reason that Laradar does not know, it is tried again for ever, and everything
+behind it waits. Nothing is lost, but nothing new appears either.
+
+**You see it** in the log of `drain`, which repeats one line with the same `drain_batch`:
+
+```text
+Could not drain the spool. Nothing is lost: the same batch is tried again. {"drain_batch":"…","code":395,…}
+```
+
+First exclude the ordinary causes: does ClickHouse answer (`laradar:status`), does it have memory (code `241`) and disk space (code `243`), and has `migrate` run?
+Those pass by themselves once they are repaired. If only this one batch is refused, move it aside:
+
+1. Stop `drain`. **Never move anything while it runs.**
+
+   ```bash
+   docker compose stop drain
+   ```
+
+2. Move the directory that the log names. It goes through `app`, which sees the same spool:
+
+   ```bash
+   ID=the-drain-batch-of-the-log
+   docker compose exec app mv "storage/spool/sealed/$ID" storage/spool/quarantine/
+   ```
+
+3. Start it again. What waited behind is stored now.
+
+   ```bash
+   docker compose start drain
+   ```
+
+Nothing in that directory may be changed: it also records which part of it is stored already. The banner stays until it is [replayed](#replaying-quarantine).
+
+## Replaying quarantine
+
+Quarantine holds accepted events that could not be stored: whole batches that ClickHouse refused, and single records that Laradar could not read, such as
+those of a newer laradar-beacon. A replay helps **once the reason is gone**: after an upgrade, or after ClickHouse was repaired.
+
+```bash
+docker compose exec drain php artisan laradar:drain --retry-quarantined
+```
+
+- `drain` acts on it within seconds. `laradar:status` then shows what is left in quarantine. What is refused again goes back there, and nothing is lost by trying.
+- What was stored already is recognised and not stored twice, with one exception: if a batch was stored in part, and more than 1,000 newer
+  inserts followed before the replay, some of its events can be counted twice. So do not leave it for weeks.
+- Events older than 90 days are skipped, and those older than your retention are deleted soon after.
+
+## Purging quarantine
+
+**Quarantine never expires,** and it holds events as they were sent, possibly with personal data. What can never be stored has to be deleted by
+hand. **This is for good.** Try a replay first.
+
+```bash
+docker compose stop drain
+docker compose exec app ls storage/spool/quarantine storage/spool/quarantine/records
+docker compose exec app rm storage/spool/quarantine/records/NAME.set-aside     # single records of one batch
+docker compose exec app rm -r storage/spool/quarantine/ID                      # a whole batch, of all apps in it
+docker compose start drain
+```
+
+Never delete the directory `records` itself, nor anything elsewhere in the spool. If a batch was stored in part before it was refused, that part stays and expires with
+your retention.
+
+### After deleting an environment
+
+Its events in quarantine stay. The names of the files begin with the id of the environment, so **note the id before you delete it**: it stands in the address of its
+pages, after `/environments/`. Afterwards:
+
+```bash
+ENVIRONMENT=the-id-you-noted
+docker compose stop drain
+docker compose exec app sh -c 'rm -f -- storage/spool/quarantine/records/"$1"_*' sh "$ENVIRONMENT"
+docker compose exec app sh -c 'for d in storage/spool/quarantine/*-*; do echo "$d"; ls "$d" | grep -v "\.stored$"; done'
+```
+
+The last command lists the whole batches with their files.
+
+- **Every file of one begins with that id:** delete that directory with `rm -r` as above.
+- **There are other ids as well:** it also holds events of other environments. **Leave it as it is, and never delete single files from it.** [Replay](#replaying-quarantine) it once
+  the reason is gone. The rows of the deleted environment are then stored where nobody can see them, and expire within 90 days.
+
+Then `docker compose start drain`.
+
+## Removing an environment
+
+Its owner deletes it on its settings page. It disappears at once, but removing the stored events can take up to 90 days. Stop its watcher and set `LARADAR_ENABLED=false` in the app:
+otherwise the watcher keeps everything and is refused with `401`. Look at [quarantine](#after-deleting-an-environment) as well.
+
+## When events can still be lost
+
+An accepted event survives the failure of any one part, but not of the disk it lies on. Events are lost when:
+
+1. **The app's server reaches a limit** while nothing is sent: 250,000 files, 5 GB, or less than 1 GB free. New events are discarded, and the app's log says so.
+2. **The app cannot write its file,** because of permissions or a full disk. The app's log says so.
+3. **The PHP process is killed** before it has written: by `kill -9`, for want of memory, or by `SIGTERM` where nothing handles it. That loses what it recorded last, usually under five seconds.
+4. **The app's server loses power or its disk,** or a container goes that has no persistent volume.
+5. **An event is older than 90 days** when it is stored at last.
+
+## Upgrading
+
+**The server first, then laradar-beacon in your apps.** An older server puts the newer kinds of records in quarantine. Your apps hold their events while
+Laradar is away.
+
+1. [Back up](#backups) PostgreSQL and `.env`. **Going back to an older version is not supported.**
+2. Replace `compose.yaml` by that of the new version, and compare its `compose.env.example` with your `.env` for new settings.
+3. Then, in this order:
+
+   ```bash
+   docker compose pull
+   docker compose up -d --wait postgres clickhouse
+   docker compose run --rm app php artisan migrate --force
+   docker compose up -d
+   docker compose exec drain php artisan laradar:drain --retry-quarantined
+   ```
+
+   The last one stores what the older version could not read.
+4. Then in each app:
+
+   ```bash
+   composer update laradarapp/laradar-beacon
+   php artisan optimize          # if its configuration is cached. Do not leave it out then
+   php artisan queue:restart     # and Horizon or Octane, if it uses them
+   ```
+
+A watcher is upgraded by itself: replace its program and restart it.
+
+## Versions
+
+- Laradar, laradar-beacon and laradar-watcher have versions of their own.
+- `compose.yaml` names the exact versions of PostgreSQL and ClickHouse. **Do not change them yourself.** They change with a release of Laradar, which was tested with them.
+- ClickHouse is 26.12 for now, because that is what Laradar is tested on. A later release moves to a version with long-term support, once the tests have run on it.
+
+## Limits
+
+- One server. Laradar cannot be spread over several.
+- A batch may have 9 MiB. The watcher keeps to it; a proxy in between has to allow it.
+- The watcher uses no outgoing proxy, and accepts only certificates of public authorities.
+- What the package cannot record stands in the README of laradar-beacon, *Settings for what is recorded* and *What is never recorded*.
+- The pages are made for a desktop screen.
+
+## Not shown yet
+
+This section goes once each point was shown with the released image.
+
+- **All commands of this guide that begin with `docker`,** and `curl` for the two files.
+- **The databases are not reported healthy while they set themselves up.** Start from empty volumes several times: `migrate` has to work straight after
+  `up -d --wait`.
+- **PHP's settings in the web process,** read there with `ini_get_all()`: `enable_post_data_reading`, `post_max_size`, `memory_limit`, `display_errors`, `log_errors`, and
+  `max_execution_time`. In this image that last one counts time on the clock, waiting included. So also send a batch of nearly 9 MiB slowly, for longer than that
+  time (`curl --limit-rate`): it has to be accepted.
+- **No secret link in the logs.** Make the web server itself fail for an address with `/reset-password/` in it, for example by ending PHP during the request, and search
+  `docker compose logs app` for the address.
+- **"Forgot password" takes equally long** for an address with an account and one without, while the mail server does not answer.
+- **The address that Laradar sees** behind a proxy, and without one.
