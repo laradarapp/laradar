@@ -3,8 +3,19 @@
 declare(strict_types=1);
 
 /*
- * What can be read off the files of the release without running a container.
+ * What can be read off the files of the release without running a container. compose.yaml is read as text, because no
+ * package here parses YAML.
  */
+
+beforeEach(function (): void {
+    $this->compose = file_get_contents(base_path('compose.yaml'));
+    // With what follows the name: ":?" and a text, or ":-" and the default.
+    preg_match_all('/\$\{([A-Z_]+)([^}]*)\}/', $this->compose, $matches);
+    $this->used = array_combine($matches[1], $matches[2]);
+
+    preg_match_all('/^(# )?([A-Z_]+)=(.*)$/m', file_get_contents(base_path('compose.env.example')), $matches, PREG_SET_ORDER);
+    $this->offered = $matches;
+});
 
 it('lets the web server pass on the largest batch', function (): void {
     preg_match('/^\s*max_size (\d+)([A-Za-z]*)$/m', file_get_contents(base_path('Caddyfile')), $size);
@@ -35,4 +46,47 @@ it('leaves everything in the build that the Dockerfile copies', function (): voi
             expect(fnmatch(str_replace('**/', '', $pattern), $source))->toBeFalse("{$source} is excluded by {$pattern}");
         }
     }
+});
+
+it('offers exactly the settings that the Compose file reads, each with its default', function (): void {
+    $required = [];
+    $optional = [];
+
+    foreach ($this->offered as [, $comment, $name, $value]) {
+        if ($comment === '') {
+            $required[$name] = $value;
+        } else {
+            $optional[$name] = ":-{$value}";
+        }
+    }
+
+    $isRequired = fn (string $use): bool => str_starts_with($use, ':?');
+
+    expect($required)->toEqual(array_fill_keys(['APP_KEY', 'APP_URL', 'LARADAR_ADDRESS', 'DB_PASSWORD', 'CLICKHOUSE_PASSWORD'], ''))
+        ->and(array_keys($required))->toEqualCanonicalizing(array_keys(array_filter($this->used, $isRequired)))
+        // With neither ":?" nor ":-", a line that is missing would become an empty text, which Laradar refuses.
+        ->and($optional)->toEqual(array_filter($this->used, fn (string $use): bool => ! $isRequired($use)));
+});
+
+it('has the same defaults as the application', function (): void {
+    $settings = require config_path('laradar.php');
+
+    expect($this->used['LARADAR_RETENTION_DAYS'])->toBe(":-{$settings['retention_days']}")
+        ->and($this->used['LARADAR_SPOOL_MIN_FREE_BYTES'])->toBe(":-{$settings['spool']['min_free_bytes']}");
+});
+
+it('gives Laradar only variables that are read', function (): void {
+    preg_match('/^x-laradar:.*?^  environment:\n(.*?)\n\n/ms', $this->compose, $block);
+    preg_match_all('/^    ([A-Z_]+):/m', $block[1], $names);
+
+    $configuration = implode('', array_map(file_get_contents(...), [
+        ...glob(config_path('*.php')),
+        ...glob(base_path('vendor/laravel/framework/config/*.php')),
+    ]));
+    preg_match_all("/env\(\s*'([A-Z_]+)'/", $configuration, $read);
+
+    expect($names[1])->toContain('APP_KEY', 'LARADAR_SPOOL_PATH')
+        // The Caddyfile reads this one.
+        ->and(array_values(array_diff($names[1], $read[1])))->toBe(['LARADAR_ADDRESS'])
+        ->and(file_get_contents(base_path('Caddyfile')))->toContain('{$LARADAR_ADDRESS}');
 });

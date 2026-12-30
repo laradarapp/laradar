@@ -1,0 +1,112 @@
+# Laradar, PostgreSQL and ClickHouse on one host. Every setting of an install is in the file .env beside this one, which
+# starts as a copy of compose.env.example. The guide (GUIDE.md) explains both.
+
+# A fixed name, so that the volumes keep theirs wherever this directory lies.
+name: laradar
+
+x-laradar: &laradar
+  # The version of Laradar, named only here: both processes always run the same one.
+  image: laradar:0.1.0
+  # Not "on-failure": the drainer ends every hour without a fault, and has to be started again.
+  restart: unless-stopped
+  environment:
+    APP_ENV: production
+    APP_DEBUG: "false"
+    APP_KEY: ${APP_KEY:?is missing in .env. See "First steps" in GUIDE.md}
+    APP_URL: ${APP_URL:?is missing in .env. See "First steps" in GUIDE.md}
+    LOG_CHANNEL: stderr
+    LARADAR_ADDRESS: ${LARADAR_ADDRESS:?is missing in .env. See "First steps" in GUIDE.md}
+    LARADAR_TRUSTED_PROXIES: ${LARADAR_TRUSTED_PROXIES:-}
+    LARADAR_RETENTION_DAYS: ${LARADAR_RETENTION_DAYS:-30}
+    LARADAR_SPOOL_PATH: /app/storage/spool
+    LARADAR_SPOOL_MIN_FREE_BYTES: ${LARADAR_SPOOL_MIN_FREE_BYTES:-5368709120}
+    DB_CONNECTION: pgsql
+    DB_HOST: postgres
+    DB_PORT: "5432"
+    DB_DATABASE: laradar
+    DB_USERNAME: laradar
+    DB_PASSWORD: ${DB_PASSWORD:?is missing in .env. See "First steps" in GUIDE.md}
+    SESSION_DRIVER: database
+    CACHE_STORE: database
+    CLICKHOUSE_HOST: clickhouse
+    CLICKHOUSE_PORT: "8123"
+    CLICKHOUSE_DATABASE: laradar
+    CLICKHOUSE_USERNAME: laradar
+    CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?is missing in .env. See "First steps" in GUIDE.md}
+    MAIL_MAILER: ${MAIL_MAILER:-array}
+    MAIL_SCHEME: ${MAIL_SCHEME:-}
+    MAIL_HOST: ${MAIL_HOST:-127.0.0.1}
+    MAIL_PORT: ${MAIL_PORT:-587}
+    MAIL_USERNAME: ${MAIL_USERNAME:-}
+    MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+    MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-laradar@example.com}
+    MAIL_FROM_NAME: ${MAIL_FROM_NAME:-Laradar}
+
+services:
+  # Neither of these two waits for a database. The web process accepts batches while ClickHouse is away, and the drainer
+  # waits for it by itself.
+  app:
+    <<: *laradar
+    ports:
+      - "${LARADAR_HTTP_PORT:-80}:80"
+      - "${LARADAR_HTTPS_PORT:-443}:443"
+    volumes:
+      - ${LARADAR_SPOOL_VOLUME:-spool}:/app/storage/spool
+      - certificates:/data/caddy
+    healthcheck:
+      # Of the web process alone, on an address that is only reachable in here.
+      test: ["CMD", "curl", "--fail", "--silent", "--output", "/dev/null", "http://127.0.0.1:2080/up"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  # Moves accepted events into ClickHouse. It serves nothing, so there is no health check: see laradar:status.
+  drain:
+    <<: *laradar
+    command: ["php", "artisan", "laradar:drain"]
+    volumes:
+      - ${LARADAR_SPOOL_VOLUME:-spool}:/app/storage/spool
+
+  # The databases have no "ports", so nothing outside of this file reaches them.
+  postgres:
+    image: postgres:18.7-trixie
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: laradar
+      POSTGRES_USER: laradar
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?is missing in .env. See "First steps" in GUIDE.md}
+    volumes:
+      # Not the directory "data" below it: since version 18 the image keeps one for each major version here.
+      - ${POSTGRES_VOLUME:-postgres}:/var/lib/postgresql
+    healthcheck:
+      # Over TCP, because the server that runs during the first set-up answers on the socket only.
+      test: ["CMD", "pg_isready", "--quiet", "--host=127.0.0.1", "--username=laradar", "--dbname=laradar"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+
+  clickhouse:
+    # The version that Laradar is tested on. It changes only with a release of Laradar.
+    image: clickhouse/clickhouse-server:26.12.11.7
+    restart: unless-stopped
+    environment:
+      CLICKHOUSE_DB: laradar
+      CLICKHOUSE_USER: laradar
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?is missing in .env. See "First steps" in GUIDE.md}
+    mem_limit: ${CLICKHOUSE_MEMORY:-4g}
+    volumes:
+      - ${CLICKHOUSE_VOLUME:-clickhouse}:/var/lib/clickhouse
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--spider", "http://127.0.0.1:8123/ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+
+volumes:
+  spool:
+  certificates:
+  postgres:
+  clickhouse:
