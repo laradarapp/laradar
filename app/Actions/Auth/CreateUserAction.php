@@ -4,16 +4,19 @@ declare(strict_types=1);
 
 namespace App\Actions\Auth;
 
+use App\Actions\Teams\CreateTeamAction;
 use App\DTOs\Auth\CreateUserDto;
-use App\Enums\TeamRole;
+use App\DTOs\Teams\CreateTeamDto;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Creates a user together with a team they own.
  */
-final class CreateUserAction
+final readonly class CreateUserAction
 {
+    public function __construct(private CreateTeamAction $createTeam) {}
+
     public function __invoke(CreateUserDto $dto): User
     {
         return DB::transaction(function () use ($dto): User {
@@ -23,7 +26,7 @@ final class CreateUserAction
                 'password' => $dto->password,
             ]);
 
-            $user->teams()->create(['name' => $dto->teamName], ['role' => TeamRole::Owner->value, 'joined_at' => now()]);
+            ($this->createTeam)($user, new CreateTeamDto($dto->teamName));
 
             return $user;
         });

@@ -8,6 +8,7 @@ const current = vi.hoisted(() => ({}));
 
 vi.mock('@inertiajs/vue3', () => ({
     Link: (props, { slots }) => h('a', props, slots.default()),
+    router: { on: () => () => {} },
     usePage: () => current,
 }));
 
@@ -46,6 +47,7 @@ it('leads to the members of each team', async () => {
     expect(menu.entries).toEqual([
         ['/teams/1/members', undefined],
         ['/teams/2/members', 'true'],
+        ['/teams/create', undefined],
     ]);
     expect(menu.links).toEqual(['/', '/teams/2/members']);
 });
@@ -59,4 +61,17 @@ it('leads to the overview of each environment of the team, and home', async () =
         ['/environments/def/overview', undefined],
     ]);
     expect(menu.links[0]).toBe('/');
+});
+
+it('offers no team to a user without one', () => {
+    Object.assign(current, {
+        url: '/',
+        component: 'Teams/Create',
+        props: { team: null, switcher: { teams: [], environments: null }, user: { name: 'Zoë' } },
+    });
+    const layout = mount(AppLayout);
+
+    expect(layout.all('a')).toEqual([]);
+    // Only the user menu.
+    expect(layout.all('button')).toHaveLength(1);
 });

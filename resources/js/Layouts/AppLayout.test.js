@@ -7,7 +7,7 @@ const current = vi.hoisted(() => ({}));
 
 vi.mock('@inertiajs/vue3', () => ({
     Link: (props, { slots }) => h('a', props, slots.default()),
-    router: {},
+    router: { on: () => () => {} },
     usePage: () => current,
 }));
 

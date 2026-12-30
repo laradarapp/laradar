@@ -1,16 +1,18 @@
 <script setup>
 import { computed } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
-import { Activity, Archive, Bell, Bug, Clock, Database, ExternalLink, Layers, LayoutDashboard, Mail, ScrollText, Server, Settings, Terminal, Users } from '@lucide/vue';
+import { Activity, Archive, Bell, Bug, Clock, Database, ExternalLink, Layers, LayoutDashboard, Mail, Plus, ScrollText, Server, Settings, Terminal, Users } from '@lucide/vue';
 import AppBadge from '@/Components/AppBadge.vue';
 import AppLogo from '@/Components/AppLogo.vue';
 import AppMenu from '@/Components/AppMenu.vue';
 import AppNavItem from '@/Components/AppNavItem.vue';
 import AppPipelineBanner from '@/Components/AppPipelineBanner.vue';
+import AppToast from '@/Components/AppToast.vue';
 import AppUserMenu from '@/Components/AppUserMenu.vue';
 import { changeQuery } from '@/composables/changeQuery.js';
 
 const page = usePage();
+// null for a user without a team, who can only create one.
 const team = computed(() => page.props.team);
 const environment = computed(() => page.props.environment);
 const switcher = computed(() => page.props.switcher);
@@ -83,8 +85,8 @@ const groups = [
         <header class="flex h-13 items-center justify-between bg-topbar px-5 text-[13px] text-topbar-ink">
             <div class="flex items-center gap-4">
                 <AppLogo class="[--logo-beam:var(--topbar-accent)]" />
-                <span class="h-5 w-px bg-topbar-line" />
-                <div class="flex items-center gap-2">
+                <span v-if="team" class="h-5 w-px bg-topbar-line" />
+                <div v-if="team" class="flex items-center gap-2">
                     <template v-if="environment">
                         <Link href="/" class="text-topbar-muted hover:text-topbar-ink">{{ team.name }}</Link>
                         <span class="text-topbar-line" aria-hidden="true">/</span>
@@ -95,6 +97,15 @@ const groups = [
                     </template>
                     <AppMenu v-else :label="`${team.name}, change team`" :items="teams">
                         <span class="font-medium">{{ team.name }}</span>
+                        <template #footer>
+                            <Link
+                                href="/teams/create"
+                                class="mt-1 flex items-center gap-2 border-t border-line px-3 pt-2.5 pb-1.5 -outline-offset-2 hover:bg-nav-active"
+                            >
+                                <Plus class="size-3.5 text-ink-muted" :stroke-width="1.8" aria-hidden="true" />
+                                Create a team
+                            </Link>
+                        </template>
                     </AppMenu>
                 </div>
             </div>
@@ -117,7 +128,7 @@ const groups = [
                         </AppNavItem>
                     </template>
                 </template>
-                <template v-else>
+                <template v-else-if="team">
                     <AppNavItem href="/" :icon="Server" :active="page.component === 'Environments/Index'">Environments</AppNavItem>
                     <AppNavItem :href="`/teams/${team.id}/members`" :icon="Users" :active="page.component === 'Teams/Members'">
                         Members
@@ -129,5 +140,6 @@ const groups = [
                 <slot />
             </main>
         </div>
+        <AppToast />
     </div>
 </template>
