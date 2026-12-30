@@ -18,6 +18,12 @@ const changesEmail = computed(() => details.email.trim().toLowerCase() !== props
 function saveDetails() {
     details.put('/profile', { preserveScroll: true, onFinish: () => details.reset('password') });
 }
+
+const password = useForm({ current_password: '', password: '', password_confirmation: '' });
+
+function changePassword() {
+    password.put('/profile/password', { preserveScroll: true, onFinish: () => password.reset() });
+}
 </script>
 
 <template>
@@ -64,6 +70,42 @@ function saveDetails() {
                     :error="details.errors.password"
                 />
             </div>
+        </form>
+    </AppCard>
+
+    <AppCard title="Password" description="Changing it logs you out everywhere else.">
+        <form class="flex items-start gap-3" @submit.prevent="changePassword">
+            <div class="w-50">
+                <AppInput
+                    v-model="password.current_password"
+                    label="Current password"
+                    type="password"
+                    autocomplete="current-password"
+                    required
+                    :error="password.errors.current_password"
+                />
+            </div>
+            <div class="w-50">
+                <AppInput
+                    v-model="password.password"
+                    label="New password"
+                    type="password"
+                    placeholder="At least 12 characters"
+                    autocomplete="new-password"
+                    required
+                    :error="password.errors.password"
+                />
+            </div>
+            <div class="w-50">
+                <AppInput
+                    v-model="password.password_confirmation"
+                    label="Repeat new password"
+                    type="password"
+                    autocomplete="new-password"
+                    required
+                />
+            </div>
+            <AppButton type="submit" class="mt-[23px]" :disabled="password.processing">Change</AppButton>
         </form>
     </AppCard>
 </template>
