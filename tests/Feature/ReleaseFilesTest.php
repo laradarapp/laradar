@@ -37,6 +37,11 @@ it('ends a request that does not arrive before PHP gives up on it', function ():
         ->and((int) $php['max_execution_time'])->toBe((int) $arrival[1] + 30);
 });
 
+it('offers HTTP/3 only if its port is published', function (): void {
+    expect(file_get_contents(base_path('Caddyfile')))->toMatch('/^\s*protocols h1 h2$/m')
+        ->and($this->compose)->not->toContain('/udp');
+});
+
 it('keeps addresses out of the logs of the web server', function (): void {
     $lines = array_map(trim(...), file(base_path('Caddyfile')));
 
