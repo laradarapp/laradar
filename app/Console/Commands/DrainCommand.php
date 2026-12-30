@@ -6,6 +6,7 @@ namespace App\Console\Commands;
 
 use App\Actions\Ingest\ApplyRetentionAction;
 use App\Actions\Ingest\DrainSealedBatchAction;
+use App\Actions\Ingest\RequireSummaryViewsAction;
 use App\Actions\Ingest\SealNextBatchAction;
 use App\Services\ClickHouse\ClickHouseException;
 use App\Services\Spool\Spool;
@@ -34,7 +35,7 @@ final class DrainCommand extends Command
     /** The sealed directory being drained, for the log. */
     private ?string $sealed = null;
 
-    public function handle(Spool $spool, ApplyRetentionAction $applyRetention, SealNextBatchAction $seal, DrainSealedBatchAction $drain): int
+    public function handle(Spool $spool, RequireSummaryViewsAction $requireViews, ApplyRetentionAction $applyRetention, SealNextBatchAction $seal, DrainSealedBatchAction $drain): int
     {
         if ($this->option('retry-quarantined')) {
             $spool->requestReplay();
@@ -56,7 +57,7 @@ final class DrainCommand extends Command
 
             $spool->recover();
 
-            return $this->drainUntilTimeIsUp($spool, $applyRetention, $seal, $drain);
+            return $this->drainUntilTimeIsUp($spool, $requireViews, $applyRetention, $seal, $drain);
         } catch (Throwable $exception) {
             // A disk step or our own code failed. Nothing that depends on it may run, so the process ends, and
             // its supervisor starts it again from what is on disk.
@@ -70,19 +71,20 @@ final class DrainCommand extends Command
         }
     }
 
-    private function drainUntilTimeIsUp(Spool $spool, ApplyRetentionAction $applyRetention, SealNextBatchAction $seal, DrainSealedBatchAction $drain): int
+    private function drainUntilTimeIsUp(Spool $spool, RequireSummaryViewsAction $requireViews, ApplyRetentionAction $applyRetention, SealNextBatchAction $seal, DrainSealedBatchAction $drain): int
     {
         $stopAt = now()->addHour();
-        $isRetentionApplied = false;
+        $isPrepared = false;
 
         while (now()->lessThan($stopAt)) {
             $this->sealed = null;
 
             try {
-                // In here, so that an unreachable ClickHouse is waited for like any other time.
-                if (! $isRetentionApplied) {
+                // In here, so that an unreachable or unmigrated ClickHouse is waited for like any other time.
+                if (! $isPrepared) {
+                    $requireViews();
                     $applyRetention();
-                    $isRetentionApplied = true;
+                    $isPrepared = true;
                 }
 
                 // Finish what is sealed before taking more: until then its batches have no receipts, and a

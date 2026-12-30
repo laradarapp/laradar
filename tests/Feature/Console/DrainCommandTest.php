@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Actions\Ingest\ApplyRetentionAction;
 use App\Actions\Ingest\DrainSealedBatchAction;
+use App\Actions\Ingest\RequireSummaryViewsAction;
 use App\Actions\Ingest\SealNextBatchAction;
 use App\Models\Environment;
 use App\Services\ClickHouse\ClickHouse;
@@ -134,6 +135,41 @@ it('waits for ClickHouse at its start, then applies the retention once and drain
         ])])
         ->and($this->storedFigures([$environmentUuid]))
         ->toMatchArray(['rows' => 4, 'summarised_rows' => 4, 'received' => 4, 'receipts' => 1]);
+});
+
+it('stores nothing until every view of the summary exists', function (): void {
+    $environmentUuid = ($this->accept)();
+    $database = config('laradar.clickhouse.database');
+    // A database without any view, for this step alone.
+    $unmigrated = new ClickHouse(config('laradar.clickhouse.host'), config('laradar.clickhouse.port'), 'default', 'default', '');
+    app()->when(RequireSummaryViewsAction::class)->needs(ClickHouse::class)->give(fn (): ClickHouse => $unmigrated);
+
+    $waits = [];
+    Sleep::fake(syncWithCarbon: true);
+    Sleep::whenFakingSleep(function ($duration) use (&$waits, $unmigrated, $database, $environmentUuid): void {
+        $waits[] = [(int) $duration->totalSeconds, $this->storedFigures([$environmentUuid])['rows']];
+
+        if (count($waits) === 2) {
+            (new ReflectionProperty(ClickHouse::class, 'client'))->getValue($unmigrated)->database($database);
+        }
+    });
+
+    $this->artisan('laradar:drain')->assertSuccessful();
+
+    expect(array_slice($waits, 0, 3))->toBe([[5, 0], [5, 0], [1, 4]])
+        ->and(array_map(fn ($message): array => [$message->level, $message->context['error']], $this->logged))
+        ->toBe([['error', 'UNKNOWN_TABLE'], ['error', 'UNKNOWN_TABLE']])
+        ->and($this->storedFigures([$environmentUuid]))
+        ->toMatchArray(['rows' => 4, 'summarised_rows' => 4, 'received' => 4, 'receipts' => 1]);
+});
+
+it('requires every view that fills the summary', function (): void {
+    $views = array_column($this->clickHouseRows(<<<'SQL'
+        SELECT name FROM system.tables
+        WHERE database = currentDatabase() AND engine = 'MaterializedView' AND create_table_query LIKE '%event_rollups%'
+        SQL), 'name');
+
+    expect((new ReflectionClassConstant(RequireSummaryViewsAction::class, 'VIEWS'))->getValue())->toEqualCanonicalizing($views);
 });
 
 it('stores a backlog of 90 days, skips older events, and stores it only once when it is drained again', function (): void {
@@ -417,13 +453,25 @@ it('stores a quarantined batch exactly once when it is replayed, whatever was st
     $this->refuseRows($table, $condition);
 
     if (! $isSummarised) {
-        $clickHouse->statement('DETACH VIEW request_events_rollup SYNC');
+        // Only once the batch is sealed: a drainer does not start without the view.
+        $isDetached = false;
+        app()->instance(Spool::class, new Spool(
+            config('laradar.spool.path'),
+            minimumFreeBytes: 0,
+            afterChange: function () use ($clickHouse, &$isDetached): void {
+                if (! $isDetached && $this->spoolFiles('sealed') !== []) {
+                    $isDetached = true;
+                    $clickHouse->statement('DETACH VIEW request_events_rollup SYNC');
+                }
+            },
+        ));
     }
 
     try {
         $this->artisan('laradar:drain --once')->assertSuccessful();
     } finally {
         if (! $isSummarised) {
+            app()->forgetInstance(Spool::class);
             $clickHouse->statement('ATTACH TABLE request_events_rollup');
         }
     }

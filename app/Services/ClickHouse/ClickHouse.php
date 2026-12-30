@@ -33,6 +33,8 @@ final readonly class ClickHouse
     private const string ONE_BLOCK = 'max_insert_block_size = 2000000, max_insert_block_size_bytes = 0, '
         .'min_insert_block_size_rows = 2000000, min_insert_block_size_bytes = 0';
 
+    private const int UNKNOWN_TABLE = 60;
+
     private Client $client;
 
     public function __construct(string $host, int $port, string $database, string $username, string $password)
@@ -197,6 +199,31 @@ final readonly class ClickHouse
         $this->statement("ALTER TABLE {$table} MODIFY TTL {$ttl}");
 
         return true;
+    }
+
+    /**
+     * Returns only if all these tables or views exist. Otherwise it fails as a query of a missing table does.
+     *
+     * @param  list<string>  $names
+     */
+    public function requireTables(array $names): void
+    {
+        $this->client->setTimeout(self::PIPELINE_SECONDS);
+
+        try {
+            $rows = $this->client->selectWithParams(
+                'SELECT name FROM system.tables WHERE database = currentDatabase() AND name IN {names:Array(String)}',
+                ['names' => $names],
+            )->rows();
+        } catch (Throwable $exception) {
+            throw $this->withoutSql($exception);
+        }
+
+        $missing = array_diff($names, array_column($rows, 'name'));
+
+        if ($missing !== []) {
+            throw new ClickHouseException('Missing in ClickHouse: '.implode(', ', $missing).'.', self::UNKNOWN_TABLE, 'UNKNOWN_TABLE');
+        }
     }
 
     /**
