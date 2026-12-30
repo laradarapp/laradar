@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
-import { Activity, Server, Settings } from '@lucide/vue';
+import { Activity, Archive, Bug, Database, ExternalLink, ScrollText, Server, Settings, Users } from '@lucide/vue';
 import AppBadge from '@/Components/AppBadge.vue';
 import AppLogo from '@/Components/AppLogo.vue';
 import AppNavItem from '@/Components/AppNavItem.vue';
@@ -12,6 +12,30 @@ const page = usePage();
 const team = computed(() => page.props.team);
 const environment = computed(() => page.props.environment);
 const pipeline = computed(() => page.props.pipeline);
+
+const groups = [
+    {
+        heading: 'Web',
+        items: [
+            { label: 'Requests', path: 'requests', component: 'Events/Requests', icon: Activity },
+            { label: 'Queries', path: 'queries', component: 'Events/Queries', icon: Database },
+            { label: 'Outgoing requests', path: 'outgoing-requests', component: 'Events/OutgoingRequests', icon: ExternalLink },
+            { label: 'Cache', path: 'cache', component: 'Events/Cache', icon: Archive },
+        ],
+    },
+    {
+        heading: 'Problems',
+        items: [
+            { label: 'Exceptions', path: 'exceptions', component: 'Events/Exceptions', icon: Bug },
+            { label: 'Logs', path: 'logs', component: 'Events/Logs', icon: ScrollText },
+        ],
+    },
+    { heading: 'People', items: [{ label: 'Users', path: 'users', component: 'Events/Users', icon: Users }] },
+    {
+        heading: 'Environment',
+        items: [{ label: 'Settings', path: 'settings', component: 'Environments/Settings', icon: Settings }],
+    },
+];
 </script>
 
 <template>
@@ -41,22 +65,18 @@ const pipeline = computed(() => page.props.pipeline);
         <div class="flex flex-1">
             <nav class="w-56 shrink-0 border-r border-line bg-sidebar" aria-label="Main">
                 <template v-if="environment">
-                    <h2 class="px-4 pt-4 pb-1.5 text-[11px] font-medium text-ink-faint">Web</h2>
-                    <AppNavItem
-                        :href="`/environments/${environment.uuid}/requests`"
-                        :icon="Activity"
-                        :active="page.component === 'Events/Requests'"
-                    >
-                        Requests
-                    </AppNavItem>
-                    <h2 class="px-4 pt-4 pb-1.5 text-[11px] font-medium text-ink-faint">Environment</h2>
-                    <AppNavItem
-                        :href="`/environments/${environment.uuid}/settings`"
-                        :icon="Settings"
-                        :active="page.component === 'Environments/Settings'"
-                    >
-                        Settings
-                    </AppNavItem>
+                    <template v-for="{ heading, items } in groups" :key="heading">
+                        <h2 class="px-4 pt-4 pb-1.5 text-[11px] font-medium text-ink-faint">{{ heading }}</h2>
+                        <AppNavItem
+                            v-for="{ label, path, component, icon } in items"
+                            :key="path"
+                            :href="`/environments/${environment.uuid}/${path}`"
+                            :icon="icon"
+                            :active="page.component === component"
+                        >
+                            {{ label }}
+                        </AppNavItem>
+                    </template>
                 </template>
                 <AppNavItem
                     v-else
