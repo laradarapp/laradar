@@ -18,6 +18,7 @@ beforeEach(function (): void {
             timestamp: now()->subHour()->addSeconds($second)->getTimestamp() * 1_000_000,
             traceId: 'trace',
             executionId: "{$environment->name}-{$second}",
+            user: '',
             duration: 1_000,
             method: 'GET',
             domain: '',
