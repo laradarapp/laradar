@@ -2,8 +2,8 @@
 
 For a Laravel developer with a Linux server. You need to know neither PostgreSQL nor ClickHouse.
 
-> **Nothing is published yet, and nobody has installed Laradar on a Linux server with this guide.** Its commands were run on 30 December 2026
-> with an image built locally, in Docker on a Mac with an Apple processor. What is still to be shown stands [at the end](#not-shown-yet).
+> **Nothing is published yet.** The commands of this guide were run on 30 December 2026 with images built locally: on a server with Debian 13, x86_64 and
+> ext4, and in Docker on a Mac with an Apple processor. What is still to be shown stands [at the end](#not-shown-yet).
 
 <!-- ADDRESS-TO-FILL-IN: RELEASE below, and the image in compose.yaml. -->
 
@@ -580,14 +580,10 @@ A watcher is upgraded by itself: replace its program and restart it.
 
 This section goes once each point was shown with the released image.
 
-- **The whole guide on a Linux server that has never seen Laradar,** with ext4 or XFS below its volumes. The disk of the Docker used so far has neither.
 - **The published files and image:** `curl` for the two files, and `docker compose pull`. Both were run with addresses on the same machine only.
-- **A certificate from a public authority** for a real host name. So far Laradar has made one of its own, for a name of the same machine.
-- **The address that Laradar sees** on a Linux server, for visitors from another machine: with ports open to everybody, and behind a proxy outside of Docker. On the
-  Mac everybody outside of Docker came from the gateway.
-- **Neither database can be reached** from another machine. Neither has a port on the server.
-- **The image on x86_64.** It was built and run on arm64 only.
-- **All four containers come back** after the server restarts.
+- **A Linux server with an arm64 processor.** The image was run on arm64 in Docker on a Mac only.
+- **XFS below the volumes.** The server had ext4.
+- **A proxy on a Linux server, outside of Docker,** and the address of the gateway that it seems to come from. This was shown on the Mac.
+- **Limits of their own for two visitors over IPv4** who come from two other machines.
 - **A server whose kernel was started without IPv6.** The network of Laradar asks for it. With IPv6 only switched off by `sysctl`, everything starts.
-- **The watcher on a real Linux server:** its x86_64 program, which was only run emulated, and its service after a restart of the server. Its image,
-  its arm64 program and a spool that several users share were shown in containers.
+- **[A stuck batch](#a-stuck-batch), [replaying](#replaying-quarantine) and [purging](#purging-quarantine) quarantine on a Linux server.** They were run as written on the Mac.
