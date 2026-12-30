@@ -1,12 +1,14 @@
 <script setup>
 import AppPageHeader from '@/Components/AppPageHeader.vue';
+import AppStorageUnavailable from '@/Components/AppStorageUnavailable.vue';
 import AppTable from '@/Components/AppTable.vue';
 import { formatDuration } from '@/composables/formatDuration.js';
 
 defineProps({
     team: { type: Object, required: true },
     environment: { type: Object, required: true },
-    requests: { type: Array, required: true },
+    // null when ClickHouse is unavailable
+    requests: { type: [Array, null], required: true },
 });
 
 const columns = [
@@ -37,7 +39,8 @@ function statusColour(status) {
 <template>
     <AppPageHeader title="Requests" :subtitle="`${environment.name}, ${environment.classification}`" />
 
-    <AppTable :columns="columns" :rows="requests" row-key="execution_id" empty="No requests recorded yet.">
+    <AppStorageUnavailable v-if="requests === null" />
+    <AppTable v-else :columns="columns" :rows="requests" row-key="execution_id" empty="No requests recorded yet.">
         <template #time="{ row }">
             <time :datetime="row.time" class="text-ink-muted tabular-nums">{{ time.format(new Date(row.time)) }}</time>
         </template>

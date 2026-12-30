@@ -6,6 +6,8 @@ use App\Models\Environment;
 use App\Models\Team;
 use App\Models\User;
 use App\Services\ClickHouse\ClickHouse;
+use App\Services\ClickHouse\ClickHouseException;
+use Illuminate\Support\Facades\Exceptions;
 use Inertia\Testing\AssertableInertia;
 
 beforeEach(function (): void {
@@ -42,9 +44,25 @@ it('shows an empty list before the first request', function (): void {
         ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page->where('requests', []));
 });
 
-it('does not show an empty list when ClickHouse is unreachable', function (): void {
-    config(['laradar.clickhouse.port' => 1]);
-    app()->forgetInstance(ClickHouse::class);
+describe('when ClickHouse is unreachable', function (): void {
+    beforeEach(function (): void {
+        config(['laradar.clickhouse.port' => 1]);
+        app()->forgetInstance(ClickHouse::class);
+        Exceptions::fake();
+    });
 
-    $this->actingAs($this->user)->get($this->url)->assertServerError();
+    it('does not show an empty list', function (): void {
+        $this->actingAs($this->user)->get($this->url)->assertOk()->assertInertia(
+            fn (AssertableInertia $page): AssertableInertia => $page
+                ->component('Events/Requests')
+                ->where('environment.uuid', $this->environment->uuid)
+                ->where('requests', null),
+        );
+
+        Exceptions::assertReported(ClickHouseException::class);
+    });
+
+    it('still refuses a non-member', function (): void {
+        $this->actingAs(User::factory()->create())->get($this->url)->assertForbidden();
+    });
 });
