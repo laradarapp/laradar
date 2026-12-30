@@ -1,0 +1,117 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Mail\BrandedMail;
+use App\Services\Mail\MailService;
+use Illuminate\Log\Events\MessageLogged;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Route;
+
+const SECRET_LINK = 'https://laradar.example/reset-password/a-secret-token';
+
+beforeEach(function (): void {
+    $this->logged = [];
+    Log::listen(function (MessageLogged $message): void {
+        $this->logged[] = [$message->message, $message->context];
+    });
+    $this->send = fn (): bool => app(MailService::class)
+        ->send('sam@acme.example', 'Subject', 'Heading', 'Paragraph', 'Button', SECRET_LINK, 'Note');
+});
+
+it('is off until somebody sets a mailer', function (): void {
+    // Without what phpunit.xml sets.
+    $variables = ['MAIL_MAILER' => $_ENV['MAIL_MAILER'] ?? null];
+    unset($_ENV['MAIL_MAILER'], $_SERVER['MAIL_MAILER']);
+    putenv('MAIL_MAILER');
+
+    try {
+        $config = require config_path('mail.php');
+    } finally {
+        $_ENV['MAIL_MAILER'] = $_SERVER['MAIL_MAILER'] = $variables['MAIL_MAILER'];
+        putenv("MAIL_MAILER={$variables['MAIL_MAILER']}");
+    }
+
+    expect($config['default'])->toBe('array')
+        ->and($config['mailers']['smtp'])->toHaveKey('timeout', 10)->not->toHaveKey('url');
+});
+
+it('is on only when no mailer it can reach keeps or logs a mail', function (string $default, array $mailers, bool $isOn): void {
+    config(['mail.default' => $default, 'mail.mailers' => [...config('mail.mailers'), ...$mailers]]);
+
+    expect(app(MailService::class)->isOn())->toBe($isOn);
+
+    if (! $isOn) {
+        expect(($this->send)())->toBeFalse()->and($this->logged)->toBe([]);
+    }
+})->with([
+    'smtp' => ['smtp', [], true],
+    'array' => ['array', [], false],
+    'log' => ['log', [], false],
+    'log under another name' => ['ours', ['ours' => ['transport' => 'log']], false],
+    // Of the framework: smtp, then log.
+    'failover to log' => ['failover', [], false],
+    'roundrobin with log' => ['roundrobin', ['roundrobin' => ['transport' => 'roundrobin', 'mailers' => ['log', 'smtp']]], false],
+    'failover within a failover' => [
+        'outer', ['outer' => ['transport' => 'failover', 'mailers' => ['smtp', 'failover']]], false,
+    ],
+    'failover over two servers' => [
+        'both',
+        ['both' => ['transport' => 'failover', 'mailers' => ['smtp', 'second']], 'second' => ['transport' => 'smtp']],
+        true,
+    ],
+    'failover that lists itself' => ['loop', ['loop' => ['transport' => 'failover', 'mailers' => ['smtp', 'loop']]], false],
+    'failover over nothing' => ['none', ['none' => ['transport' => 'failover', 'mailers' => []]], false],
+    'undefined' => ['nobody-made-this', [], false],
+    'no name' => ['', [], false],
+]);
+
+it('says that a mail failed, and logs neither the link nor the address', function (): void {
+    config(['mail.default' => 'smtp', 'mail.mailers.smtp.host' => '127.0.0.1', 'mail.mailers.smtp.port' => 1]);
+
+    expect(($this->send)())->toBeFalse()
+        ->and($this->logged)->toHaveCount(1)
+        ->and($this->logged[0][0])->toBe('A mail could not be sent.')
+        ->and($this->logged[0][1])->toHaveKeys(['error'])->toHaveCount(1)
+        ->and(json_encode($this->logged))->not->toContain('a-secret-token')->not->toContain('sam@');
+});
+
+it('treats a mailer that cannot be built as a failed mail', function (): void {
+    config(['mail.default' => 'odd', 'mail.mailers.odd' => ['transport' => 'carrier-pigeon']]);
+
+    expect(($this->send)())->toBeFalse()
+        ->and($this->logged)->toBe([['A mail could not be sent.', ['error' => InvalidArgumentException::class]]]);
+});
+
+it('sends one mail to the one address', function (): void {
+    mailOn();
+
+    expect(($this->send)())->toBeTrue();
+
+    Mail::assertSentCount(1);
+    Mail::assertSent(BrandedMail::class, fn (BrandedMail $mail): bool => $mail->hasTo('sam@acme.example')
+        && $mail->hasSubject('Subject')
+        && $mail->link === SECRET_LINK);
+});
+
+it('shows the link as a button and as text, and escapes everything', function (): void {
+    $html = (new BrandedMail('<b>1</b>', '<b>2</b>', '<b>3</b>', '<b>4</b>', SECRET_LINK, '<b>5</b>'))->render();
+
+    expect($html)->toContain('href="'.SECRET_LINK.'"', '>'.SECRET_LINK.'<')
+        ->not->toContain('<b>');
+
+    foreach (range(1, 5) as $number) {
+        expect($html)->toContain("&lt;b&gt;{$number}&lt;/b&gt;");
+    }
+});
+
+it('makes links on APP_URL, whatever host the request names', function (): void {
+    config(['app.url' => 'https://laradar.example/']);
+    Route::get('/link-of-a-test/{token}', fn (string $token): string => app(MailService::class)->link('link-of-a-test', ['token' => $token]))
+        ->name('link-of-a-test');
+    Route::getRoutes()->refreshNameLookups();
+
+    $this->get('http://evil.example/link-of-a-test/abc', ['Host' => 'evil.example'])
+        ->assertContent('https://laradar.example/link-of-a-test/abc');
+});

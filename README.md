@@ -52,6 +52,25 @@ The drainer exits from time to time by design, so run it under something that re
 - `php artisan laradar:user --disable-two-factor` turns two-factor login off for a user who lost their phone and their
   recovery codes. Both options can be used together, and `--email` says which user is meant.
 
+### Mail
+
+Laradar mails invitations and links to reset a password. Mail is off until you set these in `.env`:
+
+```ini
+MAIL_MAILER=smtp
+MAIL_HOST=smtp.example.com
+MAIL_PORT=587
+MAIL_USERNAME=
+MAIL_PASSWORD=
+MAIL_FROM_ADDRESS=laradar@example.com
+```
+
+- `APP_URL` must be the address under which people reach Laradar, because every link in a mail begins with it.
+- While mail is off, owners copy the link of an invitation and send it themselves, and `laradar:user --reset-password`
+  replaces the reset link.
+- The mailers `log` and `array`, and any `failover` or `roundrobin` that includes one of them, count as off, so that no
+  link ever reaches a log file.
+
 ### Accepting batches
 
 - PHP needs `enable_post_data_reading = Off` and a `post_max_size` of at least `9M`. Set both in `php.ini`, or for

@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Session;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
@@ -185,6 +186,15 @@ function sessionPayloads(): array
 function twoFactorCode(string $secret, int $steps = 0): string
 {
     return app(Google2FA::class)->oathTotp($secret, intdiv(now()->getTimestamp(), 30) + $steps);
+}
+
+/**
+ * Mail counts as on, and is kept for Mail::assertSent().
+ */
+function mailOn(): void
+{
+    config(['mail.default' => 'smtp']);
+    Mail::fake();
 }
 
 /**
