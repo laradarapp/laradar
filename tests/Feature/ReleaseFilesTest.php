@@ -83,6 +83,12 @@ it('has the same defaults as the application', function (): void {
         ->and($this->used['LARADAR_SPOOL_MIN_FREE_BYTES'])->toBe(":-{$settings['spool']['min_free_bytes']}");
 });
 
+it('limits the logs of every service', function (): void {
+    // Each image stands beside its own limit. The two services of Laradar share theirs.
+    expect(preg_match_all('/^ +image: .+$/m', $this->compose))->toBe(3)
+        ->and(preg_match_all('/^( +)image: .+\n\1logging: \*logging$/m', $this->compose))->toBe(3);
+});
+
 it('does not take the set-up of ClickHouse for its start', function (): void {
     expect($this->compose)->toContain('"http://clickhouse:8123/ping"')->not->toContain('127.0.0.1:8123');
 });

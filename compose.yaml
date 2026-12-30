@@ -4,9 +4,17 @@
 # A fixed name, so that the volumes keep theirs wherever this directory lies.
 name: laradar
 
+# Docker keeps what a container prints without a limit of its own.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "5"
+
 x-laradar: &laradar
   # The version of Laradar, named only here: both processes always run the same one.
   image: laradar:0.1.0
+  logging: *logging
   # Not "on-failure": the drainer ends every hour without a fault, and has to be started again.
   restart: unless-stopped
   environment:
@@ -71,6 +79,7 @@ services:
   # The databases have no "ports", so nothing outside of this file reaches them.
   postgres:
     image: postgres:18.7-trixie
+    logging: *logging
     restart: unless-stopped
     environment:
       POSTGRES_DB: laradar
@@ -90,6 +99,7 @@ services:
   clickhouse:
     # The version that Laradar is tested on. It changes only with a release of Laradar.
     image: clickhouse/clickhouse-server:26.12.11.7
+    logging: *logging
     restart: unless-stopped
     environment:
       CLICKHOUSE_DB: laradar
