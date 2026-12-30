@@ -5,10 +5,9 @@ import AppEventPage from '@/Components/AppEventPage.vue';
 import AppSummaryStrip from '@/Components/AppSummaryStrip.vue';
 import AppTable from '@/Components/AppTable.vue';
 import { comparePeriods } from '@/composables/comparePeriods.js';
-import { countColumn, mainColumn, troubleColumn } from '@/composables/eventColumns.js';
+import { agoColumn, mainColumn, troubleColumn } from '@/composables/eventColumns.js';
 import { formatHeadline } from '@/composables/formatCount.js';
 import { formatShare } from '@/composables/formatPercent.js';
-import { formatAgo } from '@/composables/formatTime.js';
 import { periods as names } from '@/composables/periods.js';
 
 defineOptions({ inheritAttrs: false });
@@ -42,11 +41,7 @@ const columns = [
     { key: 'id', label: 'User ID', class: 'w-[276px]', sortable: true },
     mainColumn('total', 'Requests', 'w-28'),
     troubleColumn('exceptions', 'Exceptions', 'w-28'),
-    {
-        ...countColumn('last_seen', 'Last seen', 'w-[136px]'),
-        cell: 'text-xs text-ink-muted',
-        format: (time) => formatAgo(new Date(time)),
-    },
+    agoColumn('last_seen', 'Last seen', 'w-[136px]'),
 ];
 </script>
 

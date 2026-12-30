@@ -5,9 +5,8 @@ import AppEventPage from '@/Components/AppEventPage.vue';
 import AppSummaryStrip from '@/Components/AppSummaryStrip.vue';
 import AppTable from '@/Components/AppTable.vue';
 import { comparePeriods } from '@/composables/comparePeriods.js';
-import { countColumn, mainColumn } from '@/composables/eventColumns.js';
+import { agoColumn, countColumn, mainColumn } from '@/composables/eventColumns.js';
 import { formatHeadline, formatNumberOf } from '@/composables/formatCount.js';
-import { formatAgo } from '@/composables/formatTime.js';
 import { periods as names } from '@/composables/periods.js';
 
 defineOptions({ inheritAttrs: false });
@@ -54,11 +53,7 @@ const columns = [
     { key: 'is_unhandled', label: 'State', class: 'w-28' },
     mainColumn('total', 'Count', 'w-[82px]'),
     countColumn('users', 'Users', 'w-18'),
-    {
-        ...countColumn('last_seen', 'Last seen', 'w-[116px]'),
-        cell: 'text-xs text-ink-muted',
-        format: (time) => formatAgo(new Date(time)),
-    },
+    agoColumn('last_seen', 'Last seen', 'w-[116px]'),
 ];
 
 /** The end of a path such as "app/Http/Controllers/CheckoutController.php:88". */
