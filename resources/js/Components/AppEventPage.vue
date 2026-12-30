@@ -51,8 +51,14 @@ const stopListening = [
             hasFailed.value = state.value === 'loading' || state.value === 'failed';
         }
     }),
-    // Instead of Inertia's window with the server's error page, which would cover this one.
-    router.on('httpException', () => state.value !== 'loading' && state.value !== 'failed'),
+    // Instead of Inertia's window with the server's error page, which would cover this one. Only for the figures: when a
+    // link fails in the meantime, that window is all there is to see. The first request for them is Inertia's own, so
+    // this is the one place to reach it.
+    router.on('start', ({ detail: { visit } }) => {
+        if (visit.only.includes('summary')) {
+            visit.onHttpException = () => false;
+        }
+    }),
 ];
 onScopeDispose(() => stopListening.forEach((stop) => stop()));
 </script>

@@ -43,8 +43,6 @@ it('says that the figures could not be loaded when their request ends without th
 
     await finish({});
     expect(mounted.text()).toContain('Request data could not be loaded').not.toContain('storage');
-    // Inertia shows no window of its own.
-    expect(listeners.httpException()).toBe(false);
 
     mounted.all('button')[0].props.onClick();
     expect(router.visit.mock.calls[0][0]).toBe('/environments/1/requests');
@@ -55,7 +53,6 @@ it('says that the figures could not be loaded when their request ends without th
     Object.assign(props, { summary: { events: 1 }, chart: {}, table: {} });
     await finish({});
     expect(mounted.text()).toContain('the figures').not.toContain('could not be loaded');
-    expect(listeners.httpException()).toBe(true);
 
     mounted.unmount();
     expect(listeners).toEqual({});

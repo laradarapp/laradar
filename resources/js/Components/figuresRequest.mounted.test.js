@@ -159,3 +159,15 @@ it('loads the page again when trying again finds that Laradar was upgraded', asy
     await tryAgain();
     expect(browser.reloads).toBe(1);
 });
+
+it.each([
+    ['loading', () => new Promise(() => {})],
+    ['failed', () => broken],
+])('still shows that another visit failed while the figures are %s', async (state, figuresAnswer) => {
+    await openPage(figuresAnswer);
+    expect(mounted.text().includes('could not be loaded')).toBe(state === 'failed');
+
+    router.visit('/environments/1/queries');
+    await settle();
+    expect(browser.dialogs).toBe(1);
+});
