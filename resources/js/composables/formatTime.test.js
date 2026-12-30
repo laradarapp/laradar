@@ -24,6 +24,21 @@ describe.each([
     });
 });
 
+it('labels a day of the server with the local date on which it starts', () => {
+    // Days start at midnight UTC, which west of it is still the evening before.
+    const start = new Date('2026-12-29T00:00:00Z');
+
+    for (const [zone, date] of [
+        ['America/New_York', '28 Dec'],
+        ['Pacific/Honolulu', '28 Dec'],
+        ['UTC', '29 Dec'],
+        ['Asia/Kolkata', '29 Dec'],
+    ]) {
+        vi.stubEnv('TZ', zone);
+        expect(formatBucket(start, 86_400), zone).toBe(date);
+    }
+});
+
 it('writes midnight as 00:00', () => {
     vi.stubEnv('TZ', 'UTC');
 
