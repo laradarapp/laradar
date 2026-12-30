@@ -14,7 +14,7 @@ final readonly class ApplyRetentionAction
      * The tables that hold events, with the column that dates them. Receipts are not among them: they always keep
      * 90 days, because resent batches are recognised by them.
      */
-    private const array TABLES = [
+    public const array TABLES = [
         'request_events' => 'timestamp',
         'query_events' => 'timestamp',
         'outgoing_request_events' => 'timestamp',

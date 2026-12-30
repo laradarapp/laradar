@@ -179,6 +179,19 @@ function sessionPayloads(): array
 }
 
 /**
+ * A local port that accepts connections and never answers, until the end of the test.
+ */
+function silentPort(): int
+{
+    $server = stream_socket_server('tcp://127.0.0.1:0');
+    $port = parse_url('tcp://'.stream_socket_get_name($server, false), PHP_URL_PORT);
+    // It closes as soon as nothing refers to it.
+    test()->{"silentPort{$port}"} = $server;
+
+    return $port;
+}
+
+/**
  * Runs several attempts at the same moment, each in a process and on a connection of its own: all of them wait for the
  * lock of one row, which is then let go. What a lock promises cannot be shown on one connection.
  *

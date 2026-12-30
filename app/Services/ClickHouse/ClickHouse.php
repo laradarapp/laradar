@@ -21,6 +21,9 @@ final readonly class ClickHouse
     // Someone is waiting for the page.
     private const int READ_SECONDS = 10;
 
+    // Someone is waiting for this too, and it is one of many: see DeleteEventsAction.
+    private const int DELETE_SECONDS = 3;
+
     // The largest permitted insert took under 3 seconds, and a change of retention over 92 daily parts about 5.
     // A timeout is safe but repeats the same work, so size alone must never reach it.
     private const int PIPELINE_SECONDS = 120;
@@ -167,6 +170,30 @@ final readonly class ClickHouse
         }
 
         return array_map(fn (array $row): array => [$row['environment_uuid'], $row['batch_id']], $rows);
+    }
+
+    /**
+     * Deletes the rows of some environments, without waiting until they are gone: ClickHouse does that when it next
+     * works on the table, and until then they can still be read.
+     *
+     * The table is part of the SQL: it must come from our own constants.
+     *
+     * @param  list<string>  $uuids
+     */
+    public function deleteEnvironments(string $table, array $uuids): void
+    {
+        $this->client->setTimeout(self::DELETE_SECONDS);
+
+        try {
+            $this->client->writeWithParams(
+                "DELETE FROM {$table} WHERE environment_uuid IN {environment_uuids:Array(UUID)} "
+                    // By default the statement returns only once every part has been worked on.
+                    .'SETTINGS lightweight_deletes_sync = 0',
+                ['environment_uuids' => $uuids],
+            );
+        } catch (Throwable $exception) {
+            throw $this->withoutSql($exception);
+        }
     }
 
     /**
