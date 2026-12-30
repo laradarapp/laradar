@@ -11,12 +11,24 @@ it('allows any member of its team', function (TeamRole $role): void {
     $user = User::factory()->create();
     $environment = Environment::factory()->for(Team::factory()->withMember($user, $role))->create();
 
-    expect($user->can('view', $environment))->toBeTrue();
+    expect($user->can('view', $environment))->toBeTrue()
+        ->and($user->can('update', $environment))->toBeTrue();
 })->with(TeamRole::cases());
 
-it('refuses a member of another team', function (): void {
+it('lets only an owner of its team delete it', function (TeamRole $role, bool $isAllowed): void {
+    $user = User::factory()->create();
+    $environment = Environment::factory()->for(Team::factory()->withMember($user, $role))->create();
+
+    expect($user->can('delete', $environment))->toBe($isAllowed);
+})->with([[TeamRole::Owner, true], [TeamRole::Member, false]]);
+
+it('refuses an owner of another team', function (): void {
     $user = User::factory()->create();
     Team::factory()->withMember($user, TeamRole::Owner)->create();
 
-    expect($user->can('view', Environment::factory()->create()))->toBeFalse();
+    $environment = Environment::factory()->create();
+
+    expect($user->can('view', $environment))->toBeFalse()
+        ->and($user->can('update', $environment))->toBeFalse()
+        ->and($user->can('delete', $environment))->toBeFalse();
 });

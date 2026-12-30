@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Enums\TeamRole;
 use App\Models\Environment;
 use App\Models\Team;
+use App\Models\TeamInvitation;
 use App\Models\User;
 use Illuminate\Routing\Route as RegisteredRoute;
 use Illuminate\Support\Facades\Route;
@@ -21,11 +22,39 @@ const PUBLIC_ROUTES = [
 ];
 
 /**
- * @return list<array{string, string}> the method and address of every matching route
+ * What a member of a team may use. Every other route of a team or an environment is for its owners, so a new one that
+ * nobody thought about fails the test below.
  */
-function requestsFor(callable $filter): array
+const MEMBER_ROUTES = [
+    'GET teams/{team}/environments',
+    'POST teams/{team}/environments',
+    'GET teams/{team}/environments/create',
+    'GET environments/{environment}/overview',
+    'GET environments/{environment}/requests',
+    'GET environments/{environment}/queries',
+    'GET environments/{environment}/outgoing-requests',
+    'GET environments/{environment}/cache',
+    'GET environments/{environment}/jobs',
+    'GET environments/{environment}/commands',
+    'GET environments/{environment}/scheduled-tasks',
+    'GET environments/{environment}/mail',
+    'GET environments/{environment}/notifications',
+    'GET environments/{environment}/exceptions',
+    'GET environments/{environment}/logs',
+    'GET environments/{environment}/users',
+    'GET environments/{environment}/settings',
+];
+
+/**
+ * @return list<array{string, string, string}> the method and address of every matching route, and both as the route
+ *                                             names them
+ */
+function requestsFor(callable $filter, ?Environment $environment = null): array
 {
-    $environment = Environment::factory()->create();
+    $environment ??= Environment::factory()->create();
+    $team = $environment->team;
+    $team->users()->attach($member = User::factory()->create(), ['role' => TeamRole::Member->value]);
+    $invitation = TeamInvitation::factory()->for($team)->create();
 
     $requests = [];
 
@@ -34,25 +63,58 @@ function requestsFor(callable $filter): array
             continue;
         }
 
-        $uri = strtr($route->uri(), ['{team}' => $environment->team->id, '{environment}' => $environment->uuid]);
+        $uri = strtr($route->uri(), [
+            '{team}' => $team->id,
+            '{environment}' => $environment->uuid,
+            '{user}' => $member->id,
+            '{invitation}' => $invitation->id,
+            '{token}' => $invitation->token,
+        ]);
 
         expect(str_contains($uri, '{'))->toBeFalse("This test cannot fill in the parameters of {$route->uri()}.");
 
         foreach (array_diff($route->methods(), ['HEAD']) as $method) {
-            $requests[] = [$method, '/'.ltrim($uri, '/')];
+            $requests[] = [$method, '/'.ltrim($uri, '/'), "{$method} {$route->uri()}"];
         }
     }
 
     return $requests;
 }
 
+function belongsToTeam(RegisteredRoute $route): bool
+{
+    return array_intersect($route->parameterNames(), ['team', 'environment']) !== [];
+}
+
+/**
+ * Sends every request of a team as one of its members, except the changes that a member may make.
+ */
+function expectMembersToReachOnlyTheirRoutes(): void
+{
+    $user = User::factory()->create();
+    $environment = Environment::factory()->for(Team::factory()->withMember($user))->create();
+    $requests = requestsFor(belongsToTeam(...), $environment);
+
+    expect($requests)->not->toBeEmpty();
+
+    foreach ($requests as [$method, $uri, $route]) {
+        $isForMembers = in_array($route, MEMBER_ROUTES, true);
+
+        if ($isForMembers && $method !== 'GET') {
+            continue;
+        }
+
+        $status = test()->actingAs($user)->call($method, $uri)->getStatusCode();
+
+        expect($status === 403)->toBe(! $isForMembers, "{$route} answered {$status} to a member.");
+    }
+}
+
 it('refuses a signed-in non-member on every team and environment route', function (): void {
     $user = User::factory()->create();
     Team::factory()->withMember($user, TeamRole::Owner)->create();
 
-    $requests = requestsFor(
-        fn (RegisteredRoute $route): bool => array_intersect($route->parameterNames(), ['team', 'environment']) !== [],
-    );
+    $requests = requestsFor(belongsToTeam(...));
 
     expect($requests)->not->toBeEmpty();
 
@@ -62,6 +124,16 @@ it('refuses a signed-in non-member on every team and environment route', functio
         expect($status)->toBe(403, "{$method} {$uri} answered {$status} to a non-member.");
     }
 });
+
+it('refuses a member on every team and environment route that is not listed for members', function (): void {
+    expectMembersToReachOnlyTheirRoutes();
+});
+
+it('fails for a route that lets members in and is not listed', function (): void {
+    Route::middleware(['web', 'auth', 'can:view,team'])->get('/teams/{team}/things', fn (Team $team): string => '');
+
+    expectMembersToReachOnlyTheirRoutes();
+})->throws(ExpectationFailedException::class, 'GET teams/{team}/things answered 200 to a member.');
 
 it('sends a guest to the login page from every other route', function (): void {
     $requests = requestsFor(fn (RegisteredRoute $route): bool => ! in_array($route->uri(), PUBLIC_ROUTES, true));

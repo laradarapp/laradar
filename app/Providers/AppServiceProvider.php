@@ -34,7 +34,12 @@ final class AppServiceProvider extends ServiceProvider
         // PostgreSQL raises an error for a value of the wrong type, so refuse it as an unknown address.
         // Routes are registered while providers boot, and only pick up patterns that already exist.
         Route::pattern('team', '[0-9]{1,18}');
+        Route::pattern('user', '[0-9]{1,18}');
+        Route::pattern('invitation', '[0-9]{1,18}');
         Route::pattern('environment', '[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}');
+        // Of an invitation or a password reset. Shorter ones match too, so that a link that was cut off still leads to
+        // the page that refuses it.
+        Route::pattern('token', '[A-Za-z0-9]{1,100}');
     }
 
     public function boot(): void
