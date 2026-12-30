@@ -96,3 +96,11 @@ it('tells two jobs of the same name apart', async () => {
         'Shop\\Jobs\\Sync, queue default',
     ]);
 });
+
+it('gives the numbers of every job the same width, however large they are', async () => {
+    const job = (id, count) => ({ id, job: 'Sync', queue: 'default', processed: 0, released: 0, failed: count, total: count, average: 1 });
+    const html = await render({}, { jobs: [job('a', 3), job('b', 1_234_567)] });
+    const widths = [...html.matchAll(/class="([^"]*)"[^>]*>\s*(3|1,234,567)</g)].map(([, classes]) => classes.match(/\S*w-\S+/g));
+
+    expect(widths).toEqual(Array(4).fill(['w-[66px]']));
+});

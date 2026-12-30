@@ -131,7 +131,8 @@ const exceptionsLink = computed(() => {
                 :rows="table.jobs"
                 empty="No jobs in this period."
             >
-                <!-- One class may run on several queues, so the queue stays visible beside a long name. -->
+                <!-- One class may run on several queues, so the queue stays visible beside a long name. All that follows has a
+                     fixed width, with room for a count of seven digits, so that the rows line up. -->
                 <span class="flex min-w-0 flex-1 items-baseline gap-2 text-xs" :title="`${row.job}, queue ${row.queue}`">
                     <span class="truncate font-mono">{{ shortClassName(row.job) }}</span>
                     <span class="max-w-1/2 shrink-0 truncate text-ink-faint"><span class="sr-only">queue </span>{{ row.queue }}</span>
@@ -146,14 +147,14 @@ const exceptionsLink = computed(() => {
                         :style="{ flexGrow: row[key] }"
                     />
                 </span>
-                <span class="min-w-14 text-right tabular-nums">{{ formatCount(row.total) }}<span class="sr-only"> attempts,</span></span>
+                <span class="w-[66px] shrink-0 text-right tabular-nums">{{ formatCount(row.total) }}<span class="sr-only"> attempts,</span></span>
                 <span
-                    class="min-w-10 text-right tabular-nums"
+                    class="w-[66px] shrink-0 text-right tabular-nums"
                     :class="row.failed > 0 ? 'font-medium text-error' : 'text-ink-faint'"
                 >
                     {{ formatCount(row.failed) }}<span class="sr-only"> failed, average</span>
                 </span>
-                <span class="w-[54px] text-right text-xs whitespace-nowrap text-ink-muted">
+                <span class="w-[54px] shrink-0 text-right text-xs whitespace-nowrap text-ink-muted">
                     {{ row.average === null ? '–' : formatDuration(row.average) }}
                 </span>
             </AppOverviewCard>
