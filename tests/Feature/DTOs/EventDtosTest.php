@@ -192,7 +192,11 @@ it('keeps the context of a log line as a JSON object', function (string $context
     'the name of a private property' => ['{"\u0000App\\\\User\u0000name":"x"}', '{"\u0000App\\\\User\u0000name":"x"}'],
     'brackets and quotes in text' => ['{"a":"}],\\"context\\":{","b":"\\\\"}', '{"a":"}],\\"context\\":{","b":"\\\\"}'],
     'a list' => ['[]', '{}'],
-    'a list with values' => ['["a",{}]', '{"0":"a","1":[]}'],
+    'a list with a space' => ["[ \n]", '{}'],
+    'a list with values' => [
+        '["a",{},[],12345678901234567890,1e999,"]"]',
+        '{"list":["a",{},[],12345678901234567890,1e999,"]"]}',
+    ],
 ]);
 
 it('finds the context wherever it is, and however its name is written', function (string $line, string $expected): void {
@@ -205,9 +209,13 @@ it('finds the context wherever it is, and however its name is written', function
     'twice' => ['{"context":{"c":1},"context":{"c":3}}', '{"c":3}'],
 ]);
 
-it('refuses a list as context that cannot be written again', function (): void {
-    eventRow(LogEventDto::class, 'log', ['context' => json_decode('[1e999]', true)]);
-})->throws(UnreadableRecordException::class, "The record's context cannot be written as JSON.");
+it('takes no more space for a list as context than the line did', function (string $value): void {
+    $list = '['.implode(',', array_fill(0, intdiv(262_000, strlen($value) + 1), $value)).']';
+    $line = str_replace('"CONTEXT"', $list, eventRecord('log', ['context' => 'CONTEXT']));
+    $context = LogEventDto::fromRecord('0b8f7a52-6f0e-4c39-9d52-2f1f0a8f4c11', json_decode($line, true), $line)->context;
+
+    expect(strlen($context))->toBe(strlen($list) + strlen('{"list":}'));
+})->with(['0', '{}', '"é"']);
 
 it('reads whether an exception was handled', function (mixed $handled, int $expected): void {
     expect(eventRow(ExceptionEventDto::class, 'exception', ['handled' => $handled])['handled'])->toBe($expected);

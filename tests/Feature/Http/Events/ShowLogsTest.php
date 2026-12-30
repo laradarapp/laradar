@@ -74,6 +74,22 @@ it('shows a context whatever PHP makes of it', function (): void {
     ]);
 });
 
+it('shows a context that was sent as a list', function (): void {
+    storeRecords($this->environment, [
+        str_replace('"CONTEXT"', '["first",{"id":7},{}]', ($this->line)(1, 'info', 'A list', ['context' => 'CONTEXT'])),
+        ($this->line)(2, 'info', 'An empty list', ['context' => []]),
+    ]);
+
+    expect(array_column(($this->show)()['table']['rows'], 'context', 'message'))->toEqual([
+        'A list' => [
+            ['key' => 'list.0', 'value' => 'first'],
+            ['key' => 'list.1.id', 'value' => '7'],
+            ['key' => 'list.2', 'value' => '{}'],
+        ],
+        'An empty list' => [],
+    ]);
+});
+
 it('does not take a context that cannot be read for an empty one', function (): void {
     app(ClickHouse::class)->insert('log_events', [[
         'environment_uuid' => $this->environment->uuid, 'timestamp' => now()->format('Y-m-d H:i:s.u'), 'context' => '{"cut',
