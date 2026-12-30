@@ -99,7 +99,8 @@ services:
     volumes:
       - ${CLICKHOUSE_VOLUME:-clickhouse}:/var/lib/clickhouse
     healthcheck:
-      test: ["CMD", "wget", "--quiet", "--spider", "http://127.0.0.1:8123/ping"]
+      # Over the network and not 127.0.0.1, where the server that runs during the first set-up may answer as well.
+      test: ["CMD", "wget", "--quiet", "--spider", "http://clickhouse:8123/ping"]
       interval: 5s
       timeout: 5s
       retries: 12

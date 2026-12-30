@@ -75,6 +75,10 @@ it('has the same defaults as the application', function (): void {
         ->and($this->used['LARADAR_SPOOL_MIN_FREE_BYTES'])->toBe(":-{$settings['spool']['min_free_bytes']}");
 });
 
+it('does not take the set-up of ClickHouse for its start', function (): void {
+    expect($this->compose)->toContain('"http://clickhouse:8123/ping"')->not->toContain('127.0.0.1:8123');
+});
+
 it('gives Laradar only variables that are read', function (): void {
     preg_match('/^x-laradar:.*?^  environment:\n(.*?)\n\n/ms', $this->compose, $block);
     preg_match_all('/^    ([A-Z_]+):/m', $block[1], $names);
