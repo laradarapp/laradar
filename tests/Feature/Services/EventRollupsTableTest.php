@@ -50,7 +50,7 @@ it('is partitioned by day and keeps every durability setting', function (): void
         ->and($table['sorting_key'])->toBe('environment_uuid, source, group_hash, outcome, bucket')
         ->and($table['engine_full'])
         ->toContain('ttl_only_drop_parts = 1')
-        ->toContain('non_replicated_deduplication_window = 8000')
+        ->toContain('non_replicated_deduplication_window = 14000')
         ->toContain('fsync_after_insert = 1')
         ->toContain('fsync_part_directory = 1')
         ->toContain('materialize_ttl_recalculate_only = 1');

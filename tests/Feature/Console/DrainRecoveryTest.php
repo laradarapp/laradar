@@ -404,7 +404,7 @@ it('drains what an older release sealed, also a request whose user that release 
 /**
  * The one accepted duplicate. ClickHouse remembers the last 1,000 insert blocks of each table, and counts one for
  * every daily partition of an insert. A batch whose insert has an unknown outcome is therefore stored twice when it
- * is quarantined and only replayed after 1,000 or more newer blocks. The summary remembers 8,000, because several
+ * is quarantined and only replayed after 1,000 or more newer blocks. The summary remembers 14,000, because several
  * views write to it, and so still counts that batch once here.
  *
  * Only for one table with a duration and one without: a thousand partitions take much of a small server's memory for
