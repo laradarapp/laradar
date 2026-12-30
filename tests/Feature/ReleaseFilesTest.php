@@ -114,7 +114,11 @@ it('reads a setting in the same way wherever it is used', function (): void {
 });
 
 it('does not take the set-up of ClickHouse for its start', function (): void {
-    expect($this->compose)->toContain('"http://clickhouse:8123/ping"')->not->toContain('127.0.0.1:8123');
+    preg_match('/^  clickhouse:\n.*?^      test: ([^\n]+)$/ms', $this->compose, $check);
+
+    // Its image has no other program, so a check with curl, wget or a shell would never succeed.
+    expect(json_decode($check[1]))->toContain('--host=clickhouse', '--database=laradar')
+        ->and(json_decode($check[1])[1])->toBe('clickhouse-client');
 });
 
 it('gives Laradar only variables that are read', function (): void {

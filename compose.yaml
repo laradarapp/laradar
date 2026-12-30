@@ -110,8 +110,9 @@ services:
     volumes:
       - ${CLICKHOUSE_VOLUME:-clickhouse}:/var/lib/clickhouse
     healthcheck:
-      # Over the network and not 127.0.0.1, where the server that runs during the first set-up may answer as well.
-      test: ["CMD", "wget", "--quiet", "--spider", "http://clickhouse:8123/ping"]
+      # The image holds this program and nothing else, not even a shell. It takes the user and password from the
+      # environment. Over the network and not 127.0.0.1, where the server of the first set-up may answer as well.
+      test: ["CMD", "clickhouse-client", "--host=clickhouse", "--database=laradar", "--query=SELECT 1"]
       interval: 5s
       timeout: 5s
       retries: 12
