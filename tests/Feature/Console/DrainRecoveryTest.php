@@ -288,7 +288,8 @@ it('keeps an earlier decision even if it can now read those records', function (
 /**
  * The one accepted duplicate. ClickHouse remembers the last 1,000 insert blocks of each table, and counts one for
  * every daily partition of an insert. A batch whose insert has an unknown outcome is therefore stored twice when it
- * is quarantined and only replayed after 1,000 or more newer blocks.
+ * is quarantined and only replayed after 1,000 or more newer blocks. The summary remembers 8,000, because several
+ * views write to it, and so still counts that batch once here.
  */
 it('recognises a replayed insert until 1,000 newer blocks have reached its table', function (string $table, string $source, Closure $record, int $newerBlocks, int $copies): void {
     $line = $record(0, 7);
@@ -311,7 +312,7 @@ it('recognises a replayed insert until 1,000 newer blocks have reached its table
 
         expect($this->storedFigures([$environmentUuid], $table, $source))->toBe([
             'rows' => $copies, 'duration' => 7 * $copies,
-            'summarised_rows' => $copies, 'summarised_duration' => 7 * $copies,
+            'summarised_rows' => 1, 'summarised_duration' => 7,
             'received' => 1, 'receipts' => 1,
         ]);
     } finally {
