@@ -24,3 +24,41 @@ It was fixed before the first run and is never changed after seeing a result. A 
 - **(c)** the stored rows, the events in the hourly summary and those in the receipts all equal the events confirmed.
 
 A batch that is answered with anything but `202`, or a drainer that ends early, also fails the run.
+
+## Recorded result
+
+Measured on 30 December 2026 on an Apple M4 (10 cores, 16 GB, macOS 27.2.1) with PHP 8.4.29, ClickHouse 26.12.11.7 and
+PostgreSQL 18.7. Both servers ran natively on that machine, which was also used for other work at the time. No other
+ClickHouse version was measured.
+
+**Two full runs were made. The first failed rule (b), the second passed.**
+
+| | Run 1: failed | Run 2: passed |
+| --- | --- | --- |
+| Load average, seen a few times around or during the run | 28 to 37 | 11 to 38 |
+| (a) events a second, over 300 seconds | 6,179 | 6,200 |
+| (b) most waiting and oldest, first 30 seconds measured | 3 batches, 1 s | 3 batches, 1 s |
+| (b) the same, last 30 seconds | **65 batches, 31 s** | 3 batches, 1 s |
+| (c) events confirmed, and rows, summary and receipts | 2,232,000, all equal | 2,232,000, all equal |
+
+The most batches waiting, and the age of the oldest, in each 30 seconds:
+
+| Seconds | Run 1 | Run 2 |
+| --- | --- | --- |
+| 0 to 30 | 20, 10 s | 3, 1 s |
+| 30 to 60 | 9, 4 s | 3, 1 s |
+| 60 to 90 | 3, 1 s | 3, 1 s |
+| 90 to 120 | 7, 3 s | 6, 3 s |
+| 120 to 150 | 4, 2 s | 3, 1 s |
+| 150 to 180 | 5, 2 s | 4, 2 s |
+| 180 to 210 | 5, 3 s | 8, 4 s |
+| 210 to 240 | 3, 2 s | 9, 5 s |
+| 240 to 270 | 3, 1 s | 3, 1 s |
+| 270 to 300 | 14, 7 s | 3, 1 s |
+| 300 to 330 | 39, 20 s | 3, 1 s |
+| 330 to 360 | 65, 31 s | 3, 1 s |
+
+So this machine can sustain the rate, but did not in every run. The backlog of run 1 began in its last minute and a
+half. Just after it, other programs were using most of the processor and about 57,000 disk operations a second. That
+is the likely cause, but it was not measured during the run. In run 2 the drainer used about 11 seconds of processor
+time in its first four minutes, so it was mostly waiting.
