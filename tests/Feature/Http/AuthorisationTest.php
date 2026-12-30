@@ -19,6 +19,7 @@ const PUBLIC_ROUTES = [
     'forgot-password',
     'invitations/{token}', // for anybody who has the link
     'invitations/{token}/account',
+    'invitations/{token}/login',
     'login',
     'reset-password',
     'reset-password/{token}',

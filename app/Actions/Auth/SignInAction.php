@@ -18,9 +18,10 @@ final readonly class SignInAction
     public function __construct(#[Auth] private StatefulGuard $guard) {}
 
     /**
+     * @param  int|null  $invitationId  an invitation to accept once the code is right. Not its token, which is a secret
      * @return bool whether the user is signed in. Otherwise they still owe a code, and the session remembers who they are
      */
-    public function __invoke(User $user, Session $session): bool
+    public function __invoke(User $user, Session $session, ?int $invitationId = null): bool
     {
         if ($user->two_factor_confirmed_at === null) {
             $session->forget(FindPendingLoginAction::SESSION_KEY);
@@ -34,6 +35,7 @@ final readonly class SignInAction
             'user_id' => $user->id,
             'at' => now()->getTimestamp(),
             'password' => hash('sha256', $user->password),
+            'invitation_id' => $invitationId,
         ]);
         $session->regenerate(destroy: true);
 

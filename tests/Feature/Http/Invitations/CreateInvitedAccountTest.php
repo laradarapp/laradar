@@ -32,7 +32,8 @@ it('shows who invited whom to what', function (): void {
     $this->get($this->link)->assertOk()->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
         ->component('Invitations/CreateAccount')
         ->where('token', $this->invitation->token)
-        ->where('invitation', ['team' => 'Acme', 'email' => 'sam@acme.example', 'role' => 'member', 'invited_by' => 'Maya']));
+        ->where('invitation', ['team' => 'Acme', 'email' => 'sam@acme.example', 'role' => 'member', 'invited_by' => 'Maya'])
+        ->where('is_yours', false));
 });
 
 it('changes nothing when a link is opened', function (): void {

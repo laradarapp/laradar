@@ -11,5 +11,9 @@ use App\Models\User;
  */
 final readonly class PendingLoginDto
 {
-    public function __construct(public User $user) {}
+    public function __construct(
+        public User $user,
+        /** The invitation they logged in to accept, if any */
+        public ?int $invitationId,
+    ) {}
 }

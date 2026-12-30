@@ -7,7 +7,6 @@ namespace App\Http\Controllers\Web\Invitations;
 use App\Actions\Teams\FindInvitationAction;
 use App\Http\Controllers\Controller;
 use App\Models\User;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -19,7 +18,7 @@ use Spatie\RouteAttributes\Attributes\Get;
 final class ShowInvitationController extends Controller
 {
     #[Get('/invitations/{token}', name: 'invitations.show')]
-    public function __invoke(Request $request, string $token, FindInvitationAction $findInvitation): Response|RedirectResponse
+    public function __invoke(Request $request, string $token, FindInvitationAction $findInvitation): Response
     {
         $invitation = $findInvitation($token);
 
@@ -27,11 +26,14 @@ final class ShowInvitationController extends Controller
             return Inertia::render('Invitations/Refused');
         }
 
-        if ($request->user() !== null || User::query()->where('email', $invitation->email)->exists()) {
-            return to_route('login');
-        }
+        $user = $request->user();
+        $page = match (true) {
+            $user !== null => 'Join',
+            User::query()->where('email', $invitation->email)->exists() => 'LogIn',
+            default => 'CreateAccount',
+        };
 
-        return Inertia::render('Invitations/CreateAccount', [
+        return Inertia::render("Invitations/{$page}", [
             // For the address of the form
             'token' => $token,
             'invitation' => [
@@ -41,6 +43,7 @@ final class ShowInvitationController extends Controller
                 // Null when their account is gone.
                 'invited_by' => $invitation->inviter?->name,
             ],
+            'is_yours' => $user?->email === $invitation->email,
         ]);
     }
 }

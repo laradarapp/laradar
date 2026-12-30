@@ -40,6 +40,6 @@ final class FindPendingLoginAction
             return null;
         }
 
-        return new PendingLoginDto($user);
+        return new PendingLoginDto($user, $pending['invitation_id']);
     }
 }
