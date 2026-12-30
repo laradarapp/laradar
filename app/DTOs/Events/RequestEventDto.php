@@ -37,13 +37,15 @@ final readonly class RequestEventDto implements EventDto
     public static function fromRecord(string $environmentUuid, array $record): self
     {
         $fields = RecordFields::of($record, 'request');
+        $user = $record['user'] ?? null;
 
         return new self(
             environmentUuid: $environmentUuid,
             timestamp: $fields->timestamp(),
             traceId: $fields->string('trace_id'),
             executionId: $fields->string('execution_id'),
-            user: $fields->optionalString('user'),
+            // Never refused: the first release stored such a record, and may have begun a drain batch that holds one.
+            user: is_string($user) || is_int($user) || is_float($user) ? (string) $user : '',
             duration: $fields->integer('duration'),
             method: $fields->string('method'),
             domain: $fields->string('domain'),

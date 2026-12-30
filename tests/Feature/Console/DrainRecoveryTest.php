@@ -385,6 +385,21 @@ it('finishes a batch that an older release began, and stores what that release d
     ])->and([...$this->spoolFiles('*'), ...$this->spoolFiles('quarantine/records')])->toBe([]);
 })->with(['after the marker' => true, 'between the insert and its marker' => false]);
 
+it('drains what an older release sealed, also a request whose user that release ignored', function (mixed $user): void {
+    [$environmentUuid] = $this->acceptBatch(gzencode(implode("\n", [
+        requestRecord(['user' => $user]), requestRecord(['user' => '7']), 'broken',
+    ])));
+    $sealed = app(Spool::class)->seal(app(Spool::class)->waiting());
+    [$file] = app(Spool::class)->sources($sealed);
+    app(Spool::class)->decide($file, [['line' => 3, 'reason' => 'The line is not a JSON object.', 'data' => 'broken']]);
+
+    $this->artisan('laradar:drain --once')->assertSuccessful();
+
+    expect($this->everythingStored($environmentUuid))->toBe([
+        'rows' => ['request_events' => 2], 'summarised' => ['request' => 2, 'user' => 1], 'received' => 2, 'receipts' => 1,
+    ])->and($this->spoolFiles('*'))->toBe([]);
+})->with(['an object' => [['id' => 7]], 'a list' => [[7]], 'a boolean' => [true]]);
+
 /**
  * The one accepted duplicate. ClickHouse remembers the last 1,000 insert blocks of each table, and counts one for
  * every daily partition of an insert. A batch whose insert has an unknown outcome is therefore stored twice when it

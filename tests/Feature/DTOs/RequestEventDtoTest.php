@@ -50,9 +50,9 @@ it('reads the signed-in user, and takes a request without one for that of a gues
     'number' => [['user' => 1207], '1207'],
 ]);
 
-it('refuses a user that is neither text nor a number', function (mixed $user): void {
-    ($this->row)(['user' => $user]);
-})->with([[['id' => 'marker']], [[]], true])->throws(UnreadableRecordException::class, "The record's user is missing or not text.");
+it('takes a user that is neither text nor a number for a guest', function (mixed $user): void {
+    expect(($this->row)(['user' => $user]))->toBe(($this->row)());
+})->with([[['id' => 'marker']], [[]], true, false]);
 
 it('groups by method, domain and route', function (): void {
     $hash = ($this->row)()['group_hash'];
