@@ -1,17 +1,35 @@
 .git
 .claude
 CLAUDE.md
-.idea
-**/.DS_Store
 
 # Settings and secrets never enter the image.
 .env*
+auth.json
+
+# What tools leave on this machine, as in .gitignore.
+**/*.log
+**/.DS_Store
+**/Thumbs.db
+**/caddy
+**/*.sqlite*
+.fleet
+.idea
+.nova
+.vscode
+.zed
+.phpactor.json
+**/.phpunit*
+Homestead.json
+Homestead.yaml
+frankenphp
+frankenphp-worker.php
 
 # Made in the image itself. The cached files name packages that are for development only.
 vendor
 node_modules
 public/build
 public/hot
+public/storage
 bootstrap/cache/*.php
 
 # What this machine stored. The Dockerfile makes the empty directories.
