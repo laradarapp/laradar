@@ -2,8 +2,9 @@
 #
 # Proves that the server, laradar-beacon and laradar-watcher work together: from empty databases to a
 # request on the Requests page, then while each part is stopped in turn, for a request that goes wrong, for work of
-# every kind (a queue worker, the scheduler, mail and a signed-in user), and with a full spool. It covers only what no
-# other test does, and is run by hand:
+# every kind (a queue worker, the scheduler, mail and a signed-in user), while the token is replaced, with a full spool,
+# and for a second person, from the invitation to the deletion of an environment. It covers only what no other test
+# does, and is run by hand:
 #
 #   bash tests/EndToEnd/run.sh
 #
@@ -46,10 +47,11 @@ FORWARDER_PID=
 PORTS=()
 
 # Never exported: the monitored app would inherit it. No free-space floor, so that a full disk of this machine
-# does not fail the run. The users and passwords of both databases come from .env.
+# does not fail the run. No mail leaves this machine: links are copied from the pages. The users and passwords of both databases come from .env.
 SETTINGS=(env DB_CONNECTION=pgsql DB_URL= DB_HOST=127.0.0.1 DB_PORT=$POSTGRES_PORT DB_DATABASE="$DATABASE"
     CLICKHOUSE_HOST=127.0.0.1 CLICKHOUSE_PORT=$CLICKHOUSE_PORT CLICKHOUSE_DATABASE="$DATABASE"
-    LARADAR_SPOOL_PATH="$SPOOL" LARADAR_SPOOL_MIN_FREE_BYTES=0 LOG_CHANNEL=stderr)
+    LARADAR_SPOOL_PATH="$SPOOL" LARADAR_SPOOL_MIN_FREE_BYTES=0 LOG_CHANNEL=stderr
+    APP_URL="http://127.0.0.1:$LARADAR_PORT" MAIL_MAILER=array)
 LARADAR=("${SETTINGS[@]}" php8.4 "$SERVER/artisan")
 
 stage() { printf '\n== %s\n' "$1"; }
@@ -128,20 +130,29 @@ if [[ -f $SERVER/public/build/manifest.json ]]; then
     INERTIA_VERSION=$(php8.4 -r 'echo hash_file("xxh128", $argv[1]);' "$SERVER/public/build/manifest.json")
 fi
 
-# web <path> [<json to post, or nothing> [<curl arguments...>]]: prints the page as JSON, after following any redirect
+# The browser that web() is: a file with its cookies. Each person has one.
+COOKIES=$WORK/cookies
+
+# web <path> [<json to post, or nothing> [<curl arguments...>]]: prints the page as JSON, after following any redirect.
+# For a PUT or DELETE, post with ${DELETE[@]} or the like: "--request DELETE" would delete again after a redirect.
 web() {
     local path=$1 json=${2:-}
     shift $(($# > 2 ? 2 : $#))
-    local arguments=(--silent --show-error --fail --location --cookie "$WORK/cookies" --cookie-jar "$WORK/cookies"
+    local arguments=(--silent --show-error --fail --location --cookie "$COOKIES" --cookie-jar "$COOKIES"
         --header 'X-Inertia: true' --header "X-Inertia-Version: $INERTIA_VERSION" --header 'Accept: text/html')
     if [[ -n $json ]]; then
         local token
-        token=$(awk '$6 == "XSRF-TOKEN" { print $7 }' "$WORK/cookies")
+        token=$(awk '$6 == "XSRF-TOKEN" { print $7 }' "$COOKIES")
         token=$(php8.4 -r 'echo rawurldecode($argv[1]);' "$token")
         arguments+=(--header "X-XSRF-TOKEN: $token" --header 'Content-Type: application/json' --data "$json")
     fi
     curl "${arguments[@]}" "$@" "http://127.0.0.1:$LARADAR_PORT$path"
 }
+
+DELETE=(--header 'X-HTTP-Method-Override: DELETE')
+
+# status <arguments of web...>: prints the HTTP status that a refused request got
+status() { web "$@" --output /dev/null --write-out '%{http_code}' 2>/dev/null || true; }
 
 # figures <page> <component>: prints the props of an event page, with the figures that a browser asks for afterwards
 figures() {
@@ -412,13 +423,15 @@ wait_for 5 'one chunk for each visit is in ready/' three_chunks
 
 stage 'Confirmed while ClickHouse is down'
 hang_clickhouse
-AGENT=(env LARADAR_URL="http://127.0.0.1:$LARADAR_PORT" LARADAR_TOKEN="$TOKEN" LARADAR_SPOOL="$APP/storage/laradar"
-    "$WATCHER_BINARY")
-"${AGENT[@]}" check >"$WORK/check.log" 2>&1 || fail 'laradar-watcher check'
+agent() {
+    exec env LARADAR_URL="http://127.0.0.1:$LARADAR_PORT" LARADAR_TOKEN="$TOKEN" LARADAR_SPOOL="$APP/storage/laradar" \
+        "$WATCHER_BINARY" "$@"
+}
+(agent check) >"$WORK/check.log" 2>&1 || fail 'laradar-watcher check'
 ok 'laradar-watcher check finds nothing wrong'
 
 start_watcher() {
-    "${AGENT[@]}" >>"$WORK/watcher.log" 2>&1 &
+    agent >>"$WORK/watcher.log" 2>&1 &
     WATCHER_PID=$!
 }
 stop_watcher() {
@@ -765,6 +778,26 @@ grep -q 'Order placed' "$APP/storage/logs/laravel.log" && grep -q 'Order shipped
 ! grep -qF "$trace" "$APP/storage/logs/laravel.log" || fail "the trace id is in the app's log"
 ok "that id is not in the app's log"
 
+stage 'A new ingest token'
+rejected() { grep -q 'LARADAR_TOKEN is wrong, or was replaced in Laradar' "$WORK/watcher.log"; }
+! rejected || fail 'the watcher was refused before'
+page=$(web "/environments/$ENVIRONMENT/token" '{}')
+new_token=$(jq --exit-status --raw-output .props.token <<<"$page") || fail 'no new token'
+[[ $new_token != "$TOKEN" ]] || fail 'the token is still the old one'
+probe_answers 401 || fail 'the old token still works'
+ok 'the old token is refused'
+for _ in 1 2 3; do visit /hello hello; done
+wait_for 40 "the app answers normally, and the watcher's log says that the token was replaced" rejected
+wait_for 5 'the batch waits on the app host' batch_waits
+expected=$(served)
+stored_requests $((expected - 3)) || fail 'requests arrived with the old token'
+TOKEN=$new_token
+probe_answers 204 || fail 'the new token does not work'
+stop_watcher
+start_watcher
+wait_for 60 "restarted with the new token; rows, summary and receipts all say $expected" everything_agrees "$expected"
+spool_empty || fail 'something still waits on the app host'
+
 stage 'A full spool'
 printf 'LARADAR_SPOOL_MAX_FILES=5\nLARADAR_SPOOL_MAX_BYTES=1000000\n' >>"$APP/.env"
 app_artisan optimize >>"$WORK/app-install.log" 2>&1 || fail 'optimize'
@@ -795,3 +828,111 @@ wait_for 30 'the watcher emptied the spool' spool_empty
 age_usage
 visit /hello hello
 wait_for 60 'recording resumed, and exactly six more requests arrived' stored_requests $((before + 6))
+
+stage 'A second person'
+ALL_TABLES=("${EVENT_TABLES[@]}" event_rollups user_details ingest_receipts)
+# rows_of <environment uuid>: prints how many rows each table holds of it
+rows_of() {
+    local table
+    for table in "${ALL_TABLES[@]}"; do
+        databases query "$DATABASE" "SELECT '$table', count() FROM $table WHERE environment_uuid = '$1'"
+    done
+}
+in_every_table() { [[ $(rows_of "$1" | awk '$2 > 0' | wc -l) -eq 15 ]]; }
+in_no_table() { [[ $(rows_of "$1" | awk '$2 == 0' | wc -l) -eq 15 ]]; }
+# content_of <environment uuid>: prints every value of every row of it
+content_of() {
+    local table
+    for table in "${ALL_TABLES[@]}"; do
+        databases query "$DATABASE" "SELECT '$table' AS table, * FROM $table WHERE environment_uuid = '$1' FORMAT JSONEachRow" | LC_ALL=C sort
+    done
+}
+
+web "/teams/$team/environments/create" >/dev/null
+page=$(web "/teams/$team/environments" '{"name":"Office","classification":"Testing"}')
+second=$(jq --exit-status --raw-output .props.environment.uuid <<<"$page") || fail 'could not create a second environment'
+second_token=$(web "/environments/$second/settings" | jq --exit-status --raw-output .props.token) || fail 'no second token'
+[[ $second != "$ENVIRONMENT" && $second_token != "$TOKEN" ]] || fail 'the second environment is the first'
+cat "$SERVER"/tests/Formats/fixtures/chunk-{all-types,background}.ndjson |
+    jq --compact-output '.timestamp = (now * 1000000 | floor)' | gzip >"$WORK/second.gz"
+answer=$(curl --silent --output /dev/null --write-out '%{http_code}' --data-binary "@$WORK/second.gz" \
+    --header "Authorization: Bearer $second_token" --header 'Content-Type: application/gzip' \
+    --header "Laradar-Batch-Id: $(php8.4 -r 'require $argv[1]; echo Illuminate\Support\Str::uuid7();' "$SERVER/vendor/autoload.php")" \
+    --header "Laradar-Content-SHA256: $(shasum -a 256 "$WORK/second.gz" | cut -d ' ' -f 1)" \
+    "http://127.0.0.1:$LARADAR_PORT/api/v1/ingest")
+[[ $answer == 202 ]] || fail "the batch of the second environment was answered with $answer"
+wait_for 30 'a second environment has rows in all fifteen tables' in_every_table "$second"
+
+page=$(web "/teams/$team/invitations" '{"email":"second@example.com","role":"member"}')
+link=$(jq --exit-status --raw-output '.props.invitations | select(length == 1) | .[0].link' <<<"$page") || fail 'no link to copy'
+[[ $link == "http://127.0.0.1:$LARADAR_PORT/invitations/"* ]] || fail 'the link leads somewhere else'
+ok 'the owner invited somebody, and copied the link'
+
+OWNER=$COOKIES
+MEMBER=$WORK/cookies-member
+COOKIES=$MEMBER
+invitation=${link#"http://127.0.0.1:$LARADAR_PORT"}
+web "$invitation" | jq --exit-status '.component == "Invitations/CreateAccount" and .props.invitation.email == "second@example.com"' \
+    >/dev/null || fail 'the link does not offer an account'
+member_password=$(php8.4 -r 'echo bin2hex(random_bytes(12));')
+web "$invitation/account" "{\"name\":\"Second\",\"password\":\"$member_password\",\"password_confirmation\":\"$member_password\"}" |
+    jq --exit-status '.component == "Environments/Index" and .props.user.name == "Second"' >/dev/null ||
+    fail 'no account was made from the link'
+ok 'the member opened it, and made an account'
+
+# code <seconds from now>: prints the code of an authenticator app
+code() {
+    php8.4 -r 'require $argv[1]; echo (new PragmaRX\Google2FA\Google2FA)->oathTotp($argv[2], intdiv(time() + (int) $argv[3], 30));' \
+        "$SERVER/vendor/autoload.php" "$secret" "$1"
+}
+secret=$(web /profile/two-factor "{\"password\":\"$member_password\"}" |
+    jq --exit-status --raw-output .flash.two_factor_setup.secret) || fail 'no two-factor secret'
+web /profile/two-factor/confirmation "{\"code\":\"$(code 0)\"}" |
+    jq --exit-status '.flash.recovery_codes | length > 0' >/dev/null || fail 'two-factor was not turned on'
+web /logout '{}' | jq --exit-status '.component == "Auth/Login"' >/dev/null || fail 'could not log out'
+page=$(web /login "{\"email\":\"second@example.com\",\"password\":\"$member_password\"}")
+jq --exit-status '.url == "/two-factor" and .props.user == null' <<<"$page" >/dev/null || fail 'the password alone was enough'
+# The code of this moment may be the one that turned two-factor on, and works only once.
+web /two-factor "{\"code\":\"$(code 30)\"}" | jq --exit-status '.props.user.name == "Second"' >/dev/null ||
+    fail 'could not log in with a code'
+ok 'the member turned two-factor on, logged out, and logged in with a code'
+
+# Home of whoever COOKIES are: both environments, each with as many events as its receipts say.
+home_shows_both() {
+    local receipts
+    receipts=$(databases query "$DATABASE" "SELECT environment_uuid, sum(event_count) AS events FROM ingest_receipts GROUP BY environment_uuid FORMAT JSONEachRow" |
+        jq --slurp 'map({key: .environment_uuid, value: (.events | tonumber)}) | from_entries')
+    web / | jq --exit-status --argjson receipts "$receipts" \
+        '(.props.environments | map(.uuid) | sort) == ($receipts | keys) and ($receipts | length) == 2' &&
+        web / '' --header 'X-Inertia-Partial-Component: Environments/Index' --header 'X-Inertia-Partial-Data: figures' |
+        jq --exit-status --argjson receipts "$receipts" \
+            '.props.figures | map_values(.this_month + .last_month) == $receipts'
+}
+for COOKIES in "$OWNER" "$MEMBER"; do
+    home_shows_both >/dev/null || fail "Home does not show both environments with the figures of their receipts to ${COOKIES##*/}"
+done
+ok 'Home shows both environments and their figures to both people'
+
+[[ $(status "/environments/$ENVIRONMENT" "{\"password\":\"$member_password\"}" "${DELETE[@]}") == 403 ]] ||
+    fail 'the deletion by the member was not refused with 403'
+ok 'the member may not delete an environment'
+COOKIES=$OWNER
+[[ $(curl --silent --output /dev/null --write-out '%{http_code}' --cookie "$COOKIES" --header 'Content-Type: application/json' \
+    --data '{}' "http://127.0.0.1:$LARADAR_PORT/environments/$ENVIRONMENT/token") == 419 ]] ||
+    fail 'a POST without a CSRF token was not refused with 419'
+probe_answers 204 || fail 'a POST without a CSRF token replaced the ingest token'
+ok 'a POST without a CSRF token is refused'
+
+drainer_idle() { [[ -z $(find "$SPOOL/incoming" "$SPOOL/sealing" "$SPOOL/sealed" "$SPOOL/replaying" -mindepth 1 2>/dev/null) ]]; }
+wait_for 30 'the drainer has nothing to do' drainer_idle
+in_every_table "$ENVIRONMENT" || fail "the first environment does not have rows in every table: $(rows_of "$ENVIRONMENT" | xargs)"
+content_of "$second" >"$WORK/second-before"
+web "/environments/$ENVIRONMENT" "{\"password\":\"$PASSWORD\"}" "${DELETE[@]}" |
+    jq --exit-status --arg second "$second" '.component == "Environments/Index" and (.props.environments | map(.uuid)) == [$second]' \
+        >/dev/null || fail 'the owner could not delete the first environment'
+wait_for 30 'the owner deleted the first environment, and its rows are gone from all fifteen tables' in_no_table "$ENVIRONMENT"
+probe_answers 401 || fail 'its token still works'
+ok 'its token is refused'
+content_of "$second" >"$WORK/second-after"
+cmp -s "$WORK/second-before" "$WORK/second-after" || fail 'the rows of the second environment changed'
+ok "every table still holds exactly what it held of the second: $(wc -l <"$WORK/second-after" | tr -d ' ') rows"
