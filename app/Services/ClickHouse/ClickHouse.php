@@ -111,7 +111,7 @@ final readonly class ClickHouse
         try {
             $this->client->streamWrite(new StreamWrite($stream), $sql);
         } catch (Throwable $exception) {
-            throw $this->withoutRows($table, $exception);
+            throw $this->withoutMessage("Insert into {$table}", $exception);
         }
     }
 
@@ -192,7 +192,7 @@ final readonly class ClickHouse
                 ['environment_uuids' => $uuids],
             );
         } catch (Throwable $exception) {
-            throw $this->withoutSql($exception);
+            throw $this->withoutMessage("Deletion from {$table}", $exception);
         }
     }
 
@@ -278,13 +278,15 @@ final readonly class ClickHouse
 
     /**
      * ClickHouse quotes the value it could not parse, so nothing of the original message is kept.
+     *
+     * @param  string  $what  was tried
      */
-    private function withoutRows(string $table, Throwable $exception): ClickHouseException
+    private function withoutMessage(string $what, Throwable $exception): ClickHouseException
     {
         $name = $this->errorName($exception);
 
         return new ClickHouseException(
-            "Insert into {$table} failed with error {$exception->getCode()} (".($name ?? 'no ClickHouse error name').').',
+            "{$what} failed with error {$exception->getCode()} (".($name ?? 'no ClickHouse error name').').',
             $exception->getCode(),
             $name,
         );

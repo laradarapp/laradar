@@ -114,6 +114,17 @@ it('gives up after one try when ClickHouse cannot be used, and says so once', fu
     'silent' => [fn (): int => silentPort()],
 ]);
 
+it('logs nothing that ClickHouse quotes in an error', function (): void {
+    // ClickHouse repeats a value that it cannot read.
+    $uuid = (string) Str::uuid();
+
+    ($this->delete)("spoiled-{$uuid}");
+
+    expect($this->logged)->toHaveCount(1)
+        ->and($this->logged[0]['error'])->toMatch('/^Deletion from request_events failed with error \d+ \([A-Z_]+\)\.$/')
+        ->and(json_encode($this->logged))->not->toContain('spoiled')->not->toContain($uuid)->not->toContain('DELETE');
+});
+
 it('stops after five seconds, and names the tables that are left', function (): void {
     $time = CarbonImmutable::now();
     // Every look at the clock takes two seconds: one at the start, and one before each table.
