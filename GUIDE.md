@@ -387,7 +387,7 @@ Those pass by themselves once they are repaired. If only this one batch is refus
 
    ```bash
    ID=the-drain-batch-of-the-log
-   docker compose exec app mv "storage/spool/sealed/$ID" storage/spool/quarantine/
+   docker compose exec app mv "storage/spool/sealed/${ID:?}" storage/spool/quarantine/
    ```
 
 3. Start it again. What waited behind is stored now.
@@ -407,15 +407,18 @@ those of a newer laradar-beacon. A replay helps **once the reason is gone**: aft
 docker compose exec drain php artisan laradar:drain --retry-quarantined
 ```
 
-- `drain` acts on it within seconds. `laradar:status` then shows what is left in quarantine. What is refused again goes back there, and nothing is lost by trying.
+- `drain` acts on it within seconds. `laradar:status` then shows what is left in quarantine. What is refused again as bad data, or still cannot be
+  read, goes back there. Nothing is lost by trying.
+- **A batch that you moved there by hand does not go back by itself.** The replay puts it where it was, and if its reason is not gone, everything waits behind it again.
+  Watch the log of `drain`, and if it repeats that `drain_batch`, take the steps of [A stuck batch](#a-stuck-batch) once more.
 - What was stored already is recognised and not stored twice, with one exception: if a batch was stored in part, and more than 1,000 newer
-  inserts followed before the replay, some of its events can be counted twice. So do not leave it for weeks.
+  inserts followed before the replay, some of its events can be stored and counted twice. On a busy install that is a matter of hours, **so repair and replay the same day if you can.**
 - Events older than 90 days are skipped, and those older than your retention are deleted soon after.
 
 ## Purging quarantine
 
 **Quarantine never expires,** and it holds events as they were sent, possibly with personal data. What can never be stored has to be deleted by
-hand. **This is for good.** Try a replay first.
+hand. **This is for good.** Try a [replay](#replaying-quarantine) first, but not of a batch that you moved there by hand and whose reason remains.
 
 ```bash
 docker compose stop drain
@@ -436,7 +439,7 @@ pages, after `/environments/`. Afterwards:
 ```bash
 ENVIRONMENT=the-id-you-noted
 docker compose stop drain
-docker compose exec app sh -c 'rm -f -- storage/spool/quarantine/records/"$1"_*' sh "$ENVIRONMENT"
+docker compose exec app sh -c 'rm -f -- storage/spool/quarantine/records/"$1"_*' sh "${ENVIRONMENT:?}"
 docker compose exec app sh -c 'for d in storage/spool/quarantine/*-*; do echo "$d"; ls "$d" | grep -v "\.stored$"; done'
 ```
 
@@ -480,7 +483,8 @@ Laradar is away.
    docker compose exec drain php artisan laradar:drain --retry-quarantined
    ```
 
-   The last one stores what the older version could not read.
+   The last one stores what the older version could not read. If you once moved a batch to quarantine by hand, it is tried again as well: see
+   [Replaying quarantine](#replaying-quarantine).
 4. Then in each app:
 
    ```bash
