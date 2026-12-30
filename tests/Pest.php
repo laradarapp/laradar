@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 use App\Models\Environment;
 use App\Models\User;
+use App\Services\ClickHouse\ClickHouse;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Session;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
 use PragmaRX\Google2FA\Google2FA;
@@ -112,6 +114,21 @@ function storeRecords(Environment $environment, array $records): void
 {
     test()->acceptBatch(gzencode(implode("\n", $records)), $environment->uuid);
     test()->artisan('laradar:drain --once')->assertSuccessful();
+}
+
+/**
+ * Stores receipts as if batches had arrived at these times.
+ *
+ * @param  list<array{DateTimeInterface, int}>  $batches  when each was stored, and its number of events
+ */
+function storeReceipts(Environment $environment, array $batches): void
+{
+    app(ClickHouse::class)->insert('ingest_receipts', array_map(fn (array $batch): array => [
+        'environment_uuid' => $environment->uuid,
+        'batch_id' => (string) Str::uuid7(),
+        'event_count' => $batch[1],
+        'received_at' => $batch[0]->format('Y-m-d H:i:s.v'),
+    ], $batches), Str::uuid7().':ingest_receipts');
 }
 
 /**
