@@ -5,6 +5,8 @@ declare(strict_types=1);
 use App\Models\Environment;
 use App\Models\Team;
 use App\Models\User;
+use App\Services\ClickHouse\ClickHouse;
+use Illuminate\Support\Str;
 
 beforeEach(function (): void {
     $this->freezeTime();
@@ -52,6 +54,32 @@ it('shows each line with its context and what it was written during', function (
             'execution_type' => 'request',
             'execution_name' => 'POST /checkout',
         ]);
+});
+
+it('shows a context whatever PHP makes of it', function (): void {
+    storeRecords($this->environment, [str_replace(
+        '"CONTEXT"',
+        '{"\u0000App\\\\User\u0000name":{"\u0000*\u0000id":7},"empty":{},"list":[],"":"unnamed","long":12345678901234567890,"huge":1e999,"text":"a\u0000b \\\\u0000 \\"\u0000"}',
+        ($this->line)(1, 'info', 'An object', ['context' => 'CONTEXT']),
+    )]);
+
+    expect(($this->show)()['table']['rows'][0]['context'])->toBe([
+        ['key' => '␀App\\User␀name.␀*␀id', 'value' => '7'],
+        ['key' => 'empty', 'value' => '{}'],
+        ['key' => 'list', 'value' => '[]'],
+        ['key' => '', 'value' => 'unnamed'],
+        ['key' => 'long', 'value' => '12345678901234567890'],
+        ['key' => 'huge', 'value' => 'INF'],
+        ['key' => 'text', 'value' => 'a␀b \\u0000 "␀'],
+    ]);
+});
+
+it('does not take a context that cannot be read for an empty one', function (): void {
+    app(ClickHouse::class)->insert('log_events', [[
+        'environment_uuid' => $this->environment->uuid, 'timestamp' => now()->format('Y-m-d H:i:s.u'), 'context' => '{"cut',
+    ]], Str::uuid7().':log_events');
+
+    expect(($this->show)()['table']['rows'][0]['context'])->toBeNull();
 });
 
 it('searches messages, in both orders and across pages', function (): void {

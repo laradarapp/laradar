@@ -15,15 +15,12 @@ vi.mock('@/Components/AppTable.vue', () => ({
     default: (_, { attrs, slots }) => attrs.rows.flatMap((row) => Object.values(slots).map((slot) => slot({ row }))),
 }));
 
-it('shows a context as text, never as HTML', async () => {
+const render = (context) => {
     const row = {
         time: '2026-12-29T14:02:11.482000Z',
         level: 'error',
         message: '<img src=x>',
-        context: [
-            { key: 'note', value: '<script>alert(1)</script>' },
-            { key: 'card.number', value: '[redacted]' },
-        ],
+        context,
         execution_type: 'job',
         execution_name: 'ChargeCustomer',
     };
@@ -35,9 +32,22 @@ it('shows a context as text, never as HTML', async () => {
         chart: { starts: [], series: {} },
         table: { rows: [row], total: 1, page: 1, per_page: 25 },
     };
-    const html = await renderToString(createSSRApp({ render: () => h(Logs, props) }));
+
+    return renderToString(createSSRApp({ render: () => h(Logs, props) }));
+};
+
+it('shows a context as text, never as HTML', async () => {
+    const html = await render([
+        { key: 'note', value: '<script>alert(1)</script>' },
+        { key: 'card.number', value: '[redacted]' },
+    ]);
 
     expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;').toContain('[redacted]').toContain('Job ChargeCustomer');
     expect(html).not.toContain('<script>');
     expect(html).not.toContain('<img');
+});
+
+it('tells a context that cannot be read from an empty one', async () => {
+    expect(await render(null)).toContain('This context cannot be read.').not.toContain('no context');
+    expect(await render([])).toContain('This line has no context.').not.toContain('cannot be read');
 });
