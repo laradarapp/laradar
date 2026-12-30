@@ -18,6 +18,7 @@ dataset('event pages', [
     'requests' => ['requests', 'Events/Requests', 'total'],
     'queries' => ['queries', 'Events/Queries', 'total'],
     'outgoing requests' => ['outgoing-requests', 'Events/OutgoingRequests', 'total'],
+    'cache' => ['cache', 'Events/Cache', 'hits'],
 ]);
 
 beforeEach(function (): void {
