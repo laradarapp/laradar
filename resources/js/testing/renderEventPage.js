@@ -2,9 +2,9 @@ import { createSSRApp, h } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 
 /**
- * Renders an event page with its figures, as text without tags. A test must mock "@inertiajs/vue3" and the chart.
+ * Renders an event page with its figures, as HTML. A test must mock "@inertiajs/vue3" and the chart.
  */
-export async function renderEventPage(page, summary, rows = [], period = '24H') {
+export function renderEventPageHtml(page, summary, rows = [], period = '24H') {
     const props = {
         period: { value: period, width: 3_600, now: 1_798_600_000 },
         periods: ['1H', '24H'],
@@ -13,7 +13,15 @@ export async function renderEventPage(page, summary, rows = [], period = '24H') 
         chart: { starts: [], series: {} },
         table: { rows, total: rows.length, page: 1, per_page: 25 },
     };
-    const html = await renderToString(createSSRApp({ render: () => h(page, props) }));
+
+    return renderToString(createSSRApp({ render: () => h(page, props) }));
+}
+
+/**
+ * The same as text, without tags.
+ */
+export async function renderEventPage(...page) {
+    const html = await renderEventPageHtml(...page);
 
     return html
         .replace(/<!--.*?-->/g, '')

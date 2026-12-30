@@ -36,7 +36,7 @@ const series = [{ key: 'sent', label: 'Sent', colour: '--chart-bar' }];
 
 const columns = [
     { key: 'notification', label: 'Notification', sortable: true },
-    { key: 'channel', label: 'Channel', class: 'w-[122px]', cell: 'truncate text-xs text-ink-muted', sortable: true },
+    { key: 'channel', label: 'Channel', class: 'w-[122px]', cell: 'text-xs text-ink-muted', sortable: true },
     mainColumn('sent', 'Sent', 'w-[122px]'),
     durationColumn('average', 'Average', 'w-[102px]'),
     durationColumn('p95', 'p95', 'w-[102px]'),
@@ -75,6 +75,9 @@ const columns = [
         >
             <template #notification="{ row }">
                 <span class="block truncate font-mono text-xs" :title="row.notification">{{ row.notification }}</span>
+            </template>
+            <template #channel="{ row }">
+                <span class="block truncate" :title="row.channel">{{ row.channel }}</span>
             </template>
         </AppTable>
     </AppEventPage>

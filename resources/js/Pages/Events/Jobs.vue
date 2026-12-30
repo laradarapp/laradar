@@ -54,7 +54,7 @@ const series = [
 
 const columns = [
     { key: 'job', label: 'Job', sortable: true },
-    { key: 'queue', label: 'Queue', class: 'w-[122px]', cell: 'truncate text-xs text-ink-muted', sortable: true },
+    { key: 'queue', label: 'Queue', class: 'w-[122px]', cell: 'text-xs text-ink-muted', sortable: true },
     countColumn('queued', 'Queued', 'w-[102px]'),
     mainColumn('processed', 'Processed', 'w-[102px]'),
     countColumn('released', 'Released', 'w-23'),
@@ -95,6 +95,9 @@ const columns = [
         >
             <template #job="{ row }">
                 <span class="block truncate font-mono text-xs" :title="row.job">{{ row.job }}</span>
+            </template>
+            <template #queue="{ row }">
+                <span class="block truncate" :title="row.queue">{{ row.queue }}</span>
             </template>
         </AppTable>
     </AppEventPage>

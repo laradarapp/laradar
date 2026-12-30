@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { renderEventPage } from '@/testing/renderEventPage.js';
+import { renderEventPage, renderEventPageHtml } from '@/testing/renderEventPage.js';
 import Jobs from './Jobs.vue';
 
 vi.mock('@inertiajs/vue3', () => ({
@@ -27,4 +27,11 @@ it('measures attempts, and shares them out', async () => {
     expect(await renderEventPage(Jobs, summary)).toContain(
         ['Queued', '3', '50.0% more than the day before', 'Processed', '2', 'of 4 attempts', 'Released', '1', 'Put back to retry', 'Failed', '1', '25.0% of attempts', 'Average duration', '2 s', 'p95 3 s'].join('\n'),
     );
+});
+
+it('shows a queue name in full in its tooltip', async () => {
+    const queue = 'a-queue-with-a-name-that-is-cut-off';
+    const row = { id: 'a', job: 'App\\Jobs\\SyncInventory', queue, queued: 0, total: 0, ...none, average: null, p95: null };
+
+    expect(await renderEventPageHtml(Jobs, { events: 1, queued: 1, previous: 0, ...none }, [row])).toContain(`title="${queue}"`);
 });
