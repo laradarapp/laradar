@@ -16,7 +16,7 @@ vi.mock('@inertiajs/vue3', () => ({
 
             return () => delete listeners[name];
         },
-        reload: vi.fn(),
+        visit: vi.fn(),
     },
     usePage: () => ({ url: '/environments/1/requests' }),
 }));
@@ -47,7 +47,8 @@ it('says that the figures could not be loaded when their request ends without th
     expect(listeners.httpException()).toBe(false);
 
     mounted.all('button')[0].props.onClick();
-    expect(router.reload.mock.calls[0][0].only).toContain('summary');
+    expect(router.visit.mock.calls[0][0]).toBe('/environments/1/requests');
+    expect(router.visit.mock.calls[0][1].only).toContain('summary');
     await finish({});
     expect(mounted.text()).toContain('Request data could not be loaded');
 

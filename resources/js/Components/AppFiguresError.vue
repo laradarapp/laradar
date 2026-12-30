@@ -1,6 +1,6 @@
 <script setup>
 import { ref } from 'vue';
-import { router } from '@inertiajs/vue3';
+import { router, usePage } from '@inertiajs/vue3';
 import { TriangleAlert } from '@lucide/vue';
 import AppButton from '@/Components/AppButton.vue';
 
@@ -8,14 +8,20 @@ defineProps({
     title: { type: String, required: true },
 });
 
+const page = usePage();
 const isTrying = ref(false);
 const triedAt = ref(new Date());
 
 const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
 function tryAgain() {
-    router.reload({
+    // Not reload(), which is always asynchronous: Inertia ignores the answer to such a request that Laradar has been
+    // upgraded, so it would fail until somebody loads the page again. After this one, it does so itself.
+    router.visit(page.url, {
         only: ['period', 'summary', 'chart', 'table', 'query'],
+        preserveState: true,
+        preserveScroll: true,
+        replace: true,
         onStart: () => (isTrying.value = true),
         onFinish: () => {
             isTrying.value = false;
