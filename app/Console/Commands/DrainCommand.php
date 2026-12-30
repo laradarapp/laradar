@@ -35,6 +35,8 @@ final class DrainCommand extends Command
     /** The sealed directory being drained, for the log. */
     private ?string $sealed = null;
 
+    private bool $isStopping = false;
+
     public function handle(Spool $spool, RequireSummaryViewsAction $requireViews, ApplyRetentionAction $applyRetention, SealNextBatchAction $seal, DrainSealedBatchAction $drain): int
     {
         if ($this->option('retry-quarantined')) {
@@ -43,6 +45,11 @@ final class DrainCommand extends Command
 
             return self::SUCCESS;
         }
+
+        // As the first process of a container it would otherwise ignore both, and be killed after the grace period.
+        $this->trap([SIGTERM, SIGINT], function (): void {
+            $this->isStopping = true;
+        });
 
         $lock = null;
 
@@ -76,7 +83,9 @@ final class DrainCommand extends Command
         $stopAt = now()->addHour();
         $isPrepared = false;
 
-        while (now()->lessThan($stopAt)) {
+        // The only place that may ask for a signal: a drain batch that is begun is always finished first, so stopping
+        // changes nothing in the order of its steps.
+        while (! $this->isStopping && now()->lessThan($stopAt)) {
             $this->sealed = null;
 
             try {

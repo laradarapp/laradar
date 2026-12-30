@@ -3,14 +3,21 @@
 declare(strict_types=1);
 
 use App\Actions\Ingest\ApplyRetentionAction;
+use App\Actions\Ingest\SealNextBatchAction;
 use App\Services\ClickHouse\ClickHouse;
 use App\Services\Spool\RecordDecoder;
 use App\Services\Spool\SetAsideFile;
 use App\Services\Spool\Spool;
+use Illuminate\Console\Signals;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
+
+/** What a drainer that was told to stop ends with: during its first drain batch or before it, and later. */
+const STOPPED_EARLY = 10;
+const STOPPED_LATER = 11;
+const STOPPED = [STOPPED_EARLY, STOPPED_LATER];
 
 /**
  * Kills a real drainer after every single change it makes to the spool, each time on fresh data, and lets the
@@ -20,25 +27,41 @@ use Illuminate\Support\Str;
  * The child dies by a real SIGKILL, so no finally block or destructor tidies up on its way out. It must not end
  * in any other way either: a normal exit would close the PostgreSQL connection it shares with this process.
  *
+ * With a signal that the drainer obeys, it sends itself that one and lives on until it stops. Its exit status then says
+ * that it did, and when.
+ *
  * @param  Closure(): mixed  $prepare  fills the spool and returns what $assert needs
  * @param  Closure(mixed, string): void  $assert
+ * @param  Closure(mixed): int|null  $exitStatus  for such a signal: called when it is sent, for the exit status. Not 0
+ * @param  Closure(mixed, int, string): void|null  $assertStopped  gets that status, before the next drainer runs
  */
-function killAtEveryChange(Closure $prepare, Closure $assert, string $command = 'laradar:drain --once'): void
-{
+function killAtEveryChange(
+    Closure $prepare,
+    Closure $assert,
+    string $command = 'laradar:drain --once',
+    int $signal = SIGKILL,
+    ?Closure $exitStatus = null,
+    ?Closure $assertStopped = null,
+): void {
     for ($change = 1; true; $change++) {
         $prepared = $prepare();
         $child = pcntl_fork();
 
         if ($child === 0) {
-            runUntilKilled($command, $change);
+            runUntilKilled($command, $change, $signal, $exitStatus === null ? null : fn (): int => $exitStatus($prepared));
         }
 
         pcntl_waitpid($child, $status);
         $wasKilled = pcntl_wifsignaled($status) && pcntl_wtermsig($status) === SIGKILL;
+        $wasStopped = $exitStatus !== null && pcntl_wifexited($status) && in_array(pcntl_wexitstatus($status), STOPPED, true);
 
-        // Anything else than a kill or a clean end is a fault of the drainer, not a finished run.
-        expect($wasKilled || (pcntl_wifexited($status) && pcntl_wexitstatus($status) === 0))
+        // Anything else than a kill, a stop or a clean end is a fault of the drainer, not a finished run.
+        expect(($signal === SIGKILL ? $wasKilled : $wasStopped) || (pcntl_wifexited($status) && pcntl_wexitstatus($status) === 0))
             ->toBeTrue("The drainer ended with wait status {$status} before change {$change}.");
+
+        if ($wasStopped) {
+            $assertStopped($prepared, pcntl_wexitstatus($status), "after change {$change}");
+        }
 
         foreach (array_unique([$command, 'laradar:drain --once']) as $next) {
             test()->artisan($next)->assertSuccessful();
@@ -46,7 +69,7 @@ function killAtEveryChange(Closure $prepare, Closure $assert, string $command = 
 
         $assert($prepared, "after change {$change}");
 
-        if (! $wasKilled) {
+        if (! $wasKilled && ! $wasStopped) {
             expect($change)->toBeGreaterThan(1, 'The drainer was never killed.');
 
             return;
@@ -54,23 +77,30 @@ function killAtEveryChange(Closure $prepare, Closure $assert, string $command = 
     }
 }
 
-function runUntilKilled(string $command, int $change): never
+/**
+ * @param  Closure(): int|null  $exitStatus
+ */
+function runUntilKilled(string $command, int $change, int $signal, ?Closure $exitStatus): never
 {
     try {
         $changes = 0;
+        $stopped = null;
+        // While tests run, Laravel would not listen to signals.
+        Signals::resolveAvailabilityUsing(fn (): bool => true);
         app()->instance(Spool::class, new Spool(
             config('laradar.spool.path'),
             minimumFreeBytes: 0,
-            afterChange: function () use (&$changes, $change): void {
+            afterChange: function () use (&$changes, &$stopped, $change, $signal, $exitStatus): void {
                 if (++$changes === $change) {
-                    posix_kill(posix_getpid(), SIGKILL);
+                    $stopped = $exitStatus === null ? null : $exitStatus();
+                    posix_kill(posix_getpid(), $signal);
                 }
             },
         ));
         // The parent keeps using its own connection.
         app()->forgetInstance(ClickHouse::class);
 
-        $status = Artisan::call($command);
+        $status = Artisan::call($command) ?: $stopped ?? 0;
     } catch (Throwable) {
         $status = 99;
     }
@@ -142,6 +172,46 @@ it('stores every event exactly once wherever the drainer is killed', function (s
         },
     );
 })->with('recorded events');
+
+it('finishes the drain batch it has begun wherever it is told to stop, and begins no other', function (): void {
+    $figures = fn (int $number): array => [
+        'rows' => 1, 'duration' => $number, 'summarised_rows' => 1, 'summarised_duration' => $number, 'received' => 1, 'receipts' => 1,
+    ];
+    $statuses = [];
+
+    killAtEveryChange(
+        // One more than a drain batch holds. All of one day, because each insert makes a part for every day.
+        prepare: fn (): array => array_map(
+            fn (int $number): string => $this->acceptBatch(gzencode(requestRecord(['duration' => $number])))[0],
+            range(1, SealNextBatchAction::BATCHES + 1),
+        ),
+        assert: function (array $environmentUuids, string $when) use ($figures): void {
+            foreach ($environmentUuids as $index => $environmentUuid) {
+                expect($this->storedFigures([$environmentUuid]))->toBe($figures($index + 1), $when);
+            }
+
+            expect([...$this->spoolFiles('*'), ...$this->spoolFiles('quarantine/records')])->toBe([], $when);
+        },
+        signal: SIGTERM,
+        exitStatus: fn (array $environmentUuids): int => glob($this->spoolPath('incoming/'.end($environmentUuids).'_*')) === []
+            ? STOPPED_LATER
+            : STOPPED_EARLY,
+        assertStopped: function (array $environmentUuids, int $status, string $when) use ($figures, &$statuses): void {
+            $statuses[] = $status;
+            $waiting = array_map(fn (string $file): string => strstr($file, '_', true), $this->spoolFiles('incoming'));
+            $begun = array_diff($environmentUuids, $waiting);
+
+            expect([...$this->spoolFiles('sealed'), ...$this->spoolFiles('sealing')])->toBe([], $when)
+                ->and(in_array(end($environmentUuids), $waiting, true))->toBe($status === STOPPED_EARLY, $when);
+
+            foreach ($begun as $index => $environmentUuid) {
+                expect($this->storedFigures([$environmentUuid]))->toBe($figures($index + 1), $when);
+            }
+        },
+    );
+
+    expect(array_values(array_unique($statuses)))->toBe(STOPPED);
+});
 
 it('stores a batch of every type exactly once wherever the drainer is killed', function (): void {
     killAtEveryChange(

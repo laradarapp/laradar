@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
+use Symfony\Component\Process\Process;
 
 beforeEach(function (): void {
     $this->accept = fn (?string $content = null): string => $this->acceptBatch($content ?? recentBatch())[0];
@@ -654,6 +655,42 @@ it('waits and retries the same batch, and stops after an hour', function (): voi
         ->and($this->storedFigures([$environmentUuid]))
         ->toMatchArray(['rows' => 4, 'summarised_rows' => 4, 'received' => 4, 'receipts' => 1]);
 });
+
+it('ends by itself when it is told to stop', function (int $signal): void {
+    $environmentUuid = ($this->accept)();
+    $drainer = new Process([PHP_BINARY, 'artisan', 'laradar:drain'], base_path(), [
+        // In `testing`, Laravel does not listen to signals.
+        'APP_ENV' => 'local',
+        'CLICKHOUSE_DATABASE' => config('laradar.clickhouse.database'),
+        'LARADAR_SPOOL_PATH' => $this->spoolPath(),
+        'LARADAR_SPOOL_MIN_FREE_BYTES' => '0',
+        'LOG_CHANNEL' => 'stderr',
+    ]);
+    $drainer->start();
+
+    try {
+        // Afterwards it only waits for more.
+        $giveUpAt = microtime(true) + 60;
+
+        while ($this->spoolFiles('*') !== [] && $drainer->isRunning() && microtime(true) < $giveUpAt) {
+            usleep(20_000);
+        }
+
+        expect($this->spoolFiles('*'))->toBe([], $drainer->getErrorOutput());
+
+        $drainer->signal($signal);
+        $toldAt = microtime(true);
+        $drainer->wait();
+
+        expect($drainer->hasBeenSignaled())->toBeFalse()
+            ->and($drainer->getExitCode())->toBe(0, $drainer->getErrorOutput())
+            ->and(microtime(true) - $toldAt)->toBeLessThan(5.0)
+            ->and($this->storedFigures([$environmentUuid]))
+            ->toMatchArray(['rows' => 4, 'summarised_rows' => 4, 'received' => 4, 'receipts' => 1]);
+    } finally {
+        $drainer->stop(0);
+    }
+})->with(['SIGTERM' => SIGTERM, 'SIGINT' => SIGINT]);
 
 it('needs neither PostgreSQL nor the cache', function (): void {
     $environmentUuid = ($this->accept)();
