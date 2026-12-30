@@ -45,6 +45,13 @@ The drainer exits from time to time by design, so run it under something that re
 - `LARADAR_RETENTION_DAYS` sets how many days events are kept, from 1 to 90. The default is 30. Restart both processes
   after changing it. **Lowering it deletes the older events for good.**
 
+### Users
+
+- `php artisan laradar:user` creates a user and a team they own. It asks for what it needs.
+- `php artisan laradar:user --reset-password` gives a user a new password and logs them out everywhere.
+- `php artisan laradar:user --disable-two-factor` turns two-factor login off for a user who lost their phone and their
+  recovery codes. Both options can be used together, and `--email` says which user is meant.
+
 ### Accepting batches
 
 - PHP needs `enable_post_data_reading = Off` and a `post_max_size` of at least `9M`. Set both in `php.ini`, or for
