@@ -5,10 +5,13 @@ import { GridComponent } from 'echarts/components';
 import { use } from 'echarts/core';
 import { CanvasRenderer } from 'echarts/renderers';
 import VChart from 'vue-echarts';
-import { chartLabels, describeChart } from '@/composables/chart.js';
+import { barLengths, chartLabels, describeChart } from '@/composables/chart.js';
 import { watchColours } from '@/composables/watchColours.js';
 
 use([BarChart, GridComponent, CanvasRenderer]);
+
+// Of the box below, without the margin at its top.
+const PLOT_HEIGHT = 106;
 
 const props = defineProps({
     title: { type: String, required: true },
@@ -33,20 +36,25 @@ onUnmounted(() => stopWatching());
 
 const labels = computed(() => chartLabels(props.chart.starts, props.width));
 
+const lengths = computed(() =>
+    barLengths(
+        props.series.map(({ key }) => props.chart.series[key]),
+        PLOT_HEIGHT,
+    ),
+);
+
 const option = computed(() => ({
     animation: false,
     grid: { top: 4, right: 0, bottom: 0, left: 0 },
     xAxis: { type: 'category', show: false, data: props.chart.starts },
     yAxis: { type: 'value', show: false, max: 'dataMax' },
-    series: props.series.map((series) => ({
+    series: props.series.map((series, index) => ({
         type: 'bar',
         stack: 'all',
         barCategoryGap: '10%',
-        // One error among thousands of requests must stay visible. Only null draws nothing.
-        barMinHeight: 2,
         silent: true,
         itemStyle: { color: colours.value[series.colour] },
-        data: props.chart.series[series.key].map((number) => number || null),
+        data: lengths.value[index],
     })),
 }));
 </script>

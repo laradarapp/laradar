@@ -19,6 +19,34 @@ export function chartLabels(starts, width) {
         .filter((label, index) => index % step === 0);
 }
 
+const LEAST_PIXELS = 2;
+
+/**
+ * How long to draw each part of the stacked bars, in the unit of the numbers. One error among thousands of requests must
+ * stay visible, so no part is shorter than two pixels. The largest part of a bar gets twice that, or a quiet hour with
+ * one error beside a busy hour would look like nothing but errors. ECharts has a minimum of its own, but lets such parts
+ * cover each other.
+ *
+ * @param {number[][]} series the numbers of each part, one for each bar
+ * @param {number} height of the longest bar, in pixels
+ * @returns {(number|null)[][]} null draws nothing
+ */
+export function barLengths(series, height) {
+    const bars = (series[0] ?? []).map((_, bar) => series.map((numbers) => numbers[bar]));
+    const longest = Math.max(0, ...bars.map((parts) => parts.reduce((sum, number) => sum + number, 0)));
+    const least = (longest * LEAST_PIXELS) / height;
+
+    return series.map((numbers) =>
+        numbers.map((number, bar) => {
+            if (number === 0) {
+                return null;
+            }
+
+            return Math.max(number, number === Math.max(...bars[bar]) ? least * 2 : least);
+        }),
+    );
+}
+
 /**
  * Says in words what a chart shows, for those who cannot see it.
  */

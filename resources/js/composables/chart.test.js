@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { chartLabels, describeChart } from './chart.js';
+import { barLengths, chartLabels, describeChart } from './chart.js';
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -29,4 +29,27 @@ it('describes a chart by its totals', () => {
     expect(describeChart('Cache reads per hour', series, { hits: [1_000, 0, 204], misses: [0, 0, 0] })).toBe(
         'Cache reads per hour. Hits 1,204, Misses 0.',
     );
+});
+
+it('draws a quiet hour beside a busy one so that a few errors neither vanish nor look like all of it', () => {
+    // One pixel for every 10 requests. The hours: a busy one, three successes and an error, only successes, nothing,
+    // and only an error.
+    const [success, warning, error] = barLengths(
+        [
+            [999, 3, 4, 0, 0],
+            [0, 0, 0, 0, 0],
+            [1, 1, 0, 0, 1],
+        ],
+        100,
+    );
+
+    expect(success).toEqual([999, 40, 40, null, null]);
+    expect(warning).toEqual([null, null, null, null, null]);
+    expect(error).toEqual([20, 20, null, null, 40]);
+});
+
+it('keeps the numbers wherever they are long enough', () => {
+    expect(barLengths([[50, 30], [20, 40]], 100)).toEqual([[50, 30], [20, 40]]);
+    expect(barLengths([[0, 0]], 100)).toEqual([[null, null]]);
+    expect(barLengths([], 100)).toEqual([]);
 });
