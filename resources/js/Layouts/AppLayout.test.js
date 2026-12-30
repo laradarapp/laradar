@@ -24,6 +24,7 @@ async function links(url, component) {
 
 it('keeps the period, and nothing else, on the way to another event page', async () => {
     expect(await links('/environments/abc/requests?period=7D&search=orders&sort=p95&page=3', 'Events/Requests')).toEqual([
+        'overview?period=7D',
         'requests?period=7D',
         'queries?period=7D',
         'outgoing-requests?period=7D',

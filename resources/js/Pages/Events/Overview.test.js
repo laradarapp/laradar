@@ -1,0 +1,74 @@
+import { createSSRApp, h } from 'vue';
+import { renderToString } from 'vue/server-renderer';
+import { expect, it, vi } from 'vitest';
+import Overview from './Overview.vue';
+
+vi.mock('@inertiajs/vue3', () => ({
+    Head: { render: () => null },
+    Link: (props, { slots }) => h('a', props, slots.default()),
+    router: { on: () => () => {} },
+    usePage: () => ({ url: '/environments/abc/overview?period=7D' }),
+}));
+vi.mock('@/Components/AppEventChart.vue', () => ({ default: { render: () => null } }));
+
+const requests = { events: 0, previous: 0, server_errors: 0, average: 0, p95: 0 };
+const exceptions = { events: 0, groups: 0, unhandled_groups: 0 };
+const jobs = { events: 0, attempts: 0, failed: 0 };
+
+function render(summary, table = {}) {
+    const props = {
+        environment: { uuid: 'abc' },
+        period: { value: '7D', width: 21_600, now: 1_798_600_000 },
+        periods: ['1H', '7D', '14D'],
+        summary: { events: 1, requests, exceptions, jobs, ...summary },
+        chart: { starts: [], series: {} },
+        table: { exceptions: [], jobs: [], ...table },
+    };
+
+    return renderToString(createSSRApp({ render: () => h(Overview, props) }));
+}
+
+const text = (html) =>
+    html
+        .replace(/<!--.*?-->/g, '')
+        .replace(/<[^>]*>/g, '\n')
+        .replace(/\s*\n\s*/g, '\n');
+
+it('compares the requests with those of the period before', async () => {
+    const html = await render({
+        requests: { events: 1_062, previous: 1_000, server_errors: 3, average: 84_000, p95: 312_000 },
+        exceptions: { events: 9, groups: 3, unhandled_groups: 1 },
+        jobs: { events: 5, attempts: 4, failed: 1 },
+    });
+
+    expect(text(html)).toContain(
+        ['Requests', '1,062', '6.2% more than the 7 days before', 'Server errors', '3', '0.3% of requests', 'Average duration', '84 ms', 'p95 312 ms', 'Exceptions', '9', '3 groups, 1 unhandled', 'Failed jobs', '1', 'of 4 attempts'].join('\n'),
+    );
+});
+
+it('leads to the pages in the same period', async () => {
+    const html = await render({ exceptions: { events: 9, groups: 3, unhandled_groups: 1 } });
+
+    expect(html).toContain('href="/environments/abc/exceptions?period=7D"').toContain('All 3 groups');
+    expect(html).toContain('href="/environments/abc/jobs?period=7D"').toContain('All jobs');
+});
+
+it('is not empty while the only event is a queued job', async () => {
+    const row = { id: 'a', job: 'App\\Jobs\\ChargeCustomer', total: 0, failed: 0, average: null };
+    const html = await render({ jobs: { events: 1, attempts: 0, failed: 0 } }, { jobs: [row] });
+
+    expect(text(html)).toContain('\nChargeCustomer\n0\nattempts,\n0\nfailed, average\n–\n');
+    expect(text(html)).toContain('No exceptions in this period.').toContain('Average duration\n–\np95 –\n').not.toContain('µs');
+    expect(html).toContain('title="App\\Jobs\\ChargeCustomer"').not.toContain('bg-ok');
+});
+
+it('is empty without requests, exceptions and jobs', async () => {
+    expect(await render({ events: 0 })).toContain('No requests, exceptions or jobs in the last 7 days');
+});
+
+it('keeps one failure among many attempts visible', async () => {
+    const row = { id: 'a', job: 'App\\Jobs\\ChargeCustomer', average: 1_000 };
+    const html = await render({}, { jobs: [{ ...row, total: 100_000, failed: 1 }, { ...row, id: 'b', total: 4, failed: 0 }] });
+
+    expect(html.match(/width:\s*max\(2px, [^)]+\)/g)).toEqual(['width:max(2px, 0.001%)']);
+});

@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
-import { Activity, Archive, Bell, Bug, Clock, Database, ExternalLink, Layers, Mail, ScrollText, Server, Settings, Terminal, Users } from '@lucide/vue';
+import { Activity, Archive, Bell, Bug, Clock, Database, ExternalLink, Layers, LayoutDashboard, Mail, ScrollText, Server, Settings, Terminal, Users } from '@lucide/vue';
 import AppBadge from '@/Components/AppBadge.vue';
 import AppLogo from '@/Components/AppLogo.vue';
 import AppNavItem from '@/Components/AppNavItem.vue';
@@ -24,6 +24,7 @@ function hrefOf({ path, component }) {
 }
 
 const groups = [
+    { heading: null, items: [{ label: 'Overview', path: 'overview', component: 'Events/Overview', icon: LayoutDashboard }] },
     {
         heading: 'Web',
         items: [
@@ -91,7 +92,7 @@ const groups = [
             <nav class="w-56 shrink-0 border-r border-line bg-sidebar" aria-label="Main">
                 <template v-if="environment">
                     <template v-for="{ heading, items } in groups" :key="heading">
-                        <h2 class="px-4 pt-4 pb-1.5 text-[11px] font-medium text-ink-faint">{{ heading }}</h2>
+                        <h2 v-if="heading" class="px-4 pt-4 pb-1.5 text-[11px] font-medium text-ink-faint">{{ heading }}</h2>
                         <AppNavItem
                             v-for="item in items"
                             :key="item.path"

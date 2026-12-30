@@ -23,7 +23,7 @@ const columns = [{ key: 'name', label: 'Environment' }];
         <template #name="{ row }">
             <span class="flex items-center gap-3">
                 <!-- The link covers the whole row. -->
-                <Link :href="`/environments/${row.uuid}/requests`" class="text-sm font-medium after:absolute after:inset-0">
+                <Link :href="`/environments/${row.uuid}/overview`" class="text-sm font-medium after:absolute after:inset-0">
                     {{ row.name }}
                 </Link>
                 <AppBadge>{{ row.classification }}</AppBadge>

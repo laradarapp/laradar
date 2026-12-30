@@ -14,7 +14,7 @@ use Inertia\Testing\AssertableInertia;
 /*
  * What every event page has in common. Each adds its address, its component and its default order.
  */
-dataset('event pages', [
+$eventPages = [
     'requests' => ['requests', 'Events/Requests', 'total'],
     'queries' => ['queries', 'Events/Queries', 'total'],
     'outgoing requests' => ['outgoing-requests', 'Events/OutgoingRequests', 'total'],
@@ -27,6 +27,14 @@ dataset('event pages', [
     'exceptions' => ['exceptions', 'Events/Exceptions', 'total'],
     'users' => ['users', 'Events/Users', 'total'],
     'logs' => ['logs', 'Events/Logs', 'time'],
+];
+
+dataset('event pages', $eventPages);
+
+// The overview has no table to search and sort.
+dataset('event pages and overview', [
+    ...$eventPages,
+    'overview' => ['overview', 'Events/Overview'],
 ]);
 
 beforeEach(function (): void {
@@ -110,7 +118,7 @@ describe('when ClickHouse is unreachable', function (): void {
 
         Exceptions::assertReported(ClickHouseException::class);
         Exceptions::assertReportedCount(1);
-    })->with('event pages');
+    })->with('event pages and overview');
 });
 
 it('refuses a non-member, also when only the figures are asked for', function (string $page, string $component): void {
@@ -123,4 +131,4 @@ it('refuses a non-member, also when only the figures are asked for', function (s
         'X-Inertia-Partial-Component' => $component,
         'X-Inertia-Partial-Data' => 'summary,chart,table',
     ])->assertForbidden();
-})->with('event pages');
+})->with('event pages and overview');
