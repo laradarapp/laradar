@@ -326,7 +326,8 @@ it('keeps an earlier decision even if it can now read those records', function (
             fn (string $line): array => decodedRow($line, $environmentUuid),
             [$lines[0], $lines[2]],
         );
-        app(ClickHouse::class)->insert($table, $rows, basename($sealed).":{$table}");
+        // With another token, the rows would be stored twice if the marker were ignored.
+        app(ClickHouse::class)->insert($table, $rows, ($isMarked ? Str::uuid7() : basename($sealed)).":{$table}");
     }
 
     if ($isMarked) {
