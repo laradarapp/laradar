@@ -1,0 +1,25 @@
+{
+	admin off
+	frankenphp
+}
+
+# No access log on purpose: the addresses of invitations and password resets are secrets.
+(laradar) {
+	root * /app/public
+	php_server
+}
+
+# A host name, for which certificates are made, or a port such as :80 behind a proxy.
+{$LARADAR_ADDRESS} {
+	# Above the 9 MiB that Laradar accepts, so that Laradar itself refuses what is too large. "MB" would be smaller.
+	request_body {
+		max_size 10MiB
+	}
+	import laradar
+}
+
+# For the health check. The address above would redirect it to HTTPS, or not know its host.
+http://127.0.0.1:2080 {
+	bind 127.0.0.1
+	import laradar
+}

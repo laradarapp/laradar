@@ -1,0 +1,25 @@
+.git
+.claude
+CLAUDE.md
+.idea
+**/.DS_Store
+
+# Settings and secrets never enter the image.
+.env*
+
+# Made in the image itself. The cached files name packages that are for development only.
+vendor
+node_modules
+public/build
+public/hot
+bootstrap/cache/*.php
+
+# What this machine stored. The Dockerfile makes the empty directories.
+storage
+
+tests
+Dockerfile
+.dockerignore
+compose.yaml
+compose.env.example
+GUIDE.md
