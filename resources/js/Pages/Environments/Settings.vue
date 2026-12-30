@@ -7,7 +7,7 @@ import AppCard from '@/Components/AppCard.vue';
 import AppConfirm from '@/Components/AppConfirm.vue';
 import AppPageHeader from '@/Components/AppPageHeader.vue';
 import AppInput from '@/Components/Form/AppInput.vue';
-import { formatDate } from '@/composables/formatTime.js';
+import { formatAgo, formatDate } from '@/composables/formatTime.js';
 import { useCopy } from '@/composables/useCopy.js';
 
 const props = defineProps({
@@ -18,6 +18,10 @@ const props = defineProps({
     token: { type: [String, null], required: true },
     // { at, by }, or null for a token that was never rotated. `by` is null once their account is gone.
     rotation: { type: [Object, null], required: true },
+    // where the watcher sends to
+    server_url: { type: String, required: true },
+    // { last_event_at }, which arrives after the page. null when ClickHouse is unavailable.
+    receiving: { type: [Object, null], default: undefined },
 });
 
 const names = useForm({ name: props.environment.name, classification: props.environment.classification });
@@ -37,10 +41,38 @@ function rotate() {
 }
 
 const lastRotated = computed(() => {
+    if (props.rotation === null) {
+        return null;
+    }
+
     const { at, by } = props.rotation;
 
     return `Last rotated ${formatDate(new Date(at))}${by === null ? '' : ` by ${by}`}.`;
 });
+
+const lastBatch = computed(() => {
+    const at = props.receiving?.last_event_at;
+
+    return at ? `Last batch received ${formatAgo(new Date(at)).toLowerCase()}.` : null;
+});
+
+// What the watcher needs, on one line.
+const settingsWith = (token) =>
+    `LARADAR_URL=${props.server_url} LARADAR_TOKEN=${token} LARADAR_SPOOL=/path/to/your/app/storage/laradar`;
+
+const isLineShown = ref(false);
+const { isCopied: isLineCopied, copy: copyText } = useCopy();
+const line = computed(() => {
+    if (props.token === null) {
+        return settingsWith('…');
+    }
+
+    return settingsWith(isLineShown.value ? props.token : `${props.token.slice(0, 8)}…${props.token.slice(-4)}`);
+});
+
+async function copyLine() {
+    isLineShown.value = !(await copyText(settingsWith(props.token)));
+}
 </script>
 
 <template>
@@ -84,7 +116,38 @@ const lastRotated = computed(() => {
             <p v-else class="flex-1 text-[13px]">This token can no longer be shown. Rotate it to get a new one.</p>
             <AppButton variant="secondary" :icon="RefreshCw" @click="isAsking = true">Rotate</AppButton>
         </div>
-        <p v-if="rotation !== null" class="text-xs text-ink-muted">{{ lastRotated }}</p>
+        <p v-if="lastRotated || lastBatch" class="text-xs text-ink-muted">{{ lastRotated }} {{ lastBatch }}</p>
+    </AppCard>
+
+    <AppCard id="connect" title="Connect an app" description="Three steps on the host that runs this environment.">
+        <p v-if="receiving" class="text-[13px] font-medium">{{ lastBatch ?? 'No batch received yet.' }}</p>
+        <ol class="flex flex-col gap-4 text-[13px] leading-[1.3]">
+            <li class="flex gap-3">
+                <span class="w-4 font-semibold text-accent-ink" aria-hidden="true">1</span>
+                <div class="flex flex-col gap-1">
+                    <p>Add the package to your app and switch it on.</p>
+                    <code class="font-mono text-xs text-ink-muted">composer require laradarapp/laradar-beacon</code>
+                    <code class="font-mono text-xs text-ink-muted">LARADAR_ENABLED=true</code>
+                </div>
+            </li>
+            <li class="flex gap-3">
+                <span class="w-4 font-semibold text-accent-ink" aria-hidden="true">2</span>
+                <div class="flex min-w-0 flex-1 flex-col gap-1">
+                    <p>Give the watcher this server and token, and the folder where your app keeps its events.</p>
+                    <code class="font-mono text-xs wrap-anywhere text-ink-muted">{{ line }}</code>
+                </div>
+                <AppButton v-if="token !== null" variant="secondary" size="small" :icon="Copy" @click="copyLine">
+                    <span aria-live="polite">{{ isLineCopied ? 'Copied' : 'Copy' }}</span>
+                </AppButton>
+            </li>
+            <li class="flex gap-3">
+                <span class="w-4 font-semibold text-accent-ink" aria-hidden="true">3</span>
+                <div class="flex flex-col gap-1">
+                    <p>Check the connection from the app host.</p>
+                    <code class="font-mono text-xs text-ink-muted">laradar-watcher check</code>
+                </div>
+            </li>
+        </ol>
     </AppCard>
 
     <AppCard

@@ -1,17 +1,28 @@
 import { createSSRApp, h } from 'vue';
 import { renderToString } from 'vue/server-renderer';
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import AppEventPage from './AppEventPage.vue';
 import AppPeriodSelector from './AppPeriodSelector.vue';
 import AppTable from './AppTable.vue';
 import { typed } from '../composables/useEventQuery.js';
 
+const shared = vi.hoisted(() => ({}));
+
 vi.mock('@inertiajs/vue3', () => ({
     Head: { render: () => null },
     Link: (props, { slots }) => h('a', props, slots.default()),
     router: { on: () => () => {} },
-    usePage: () => ({ url: '/environments/1/requests?period=7D&search=orders&sort=p95&page=3' }),
+    usePage: () => ({
+        url: '/environments/1/requests?period=7D&search=orders&sort=p95&page=3',
+        props: { environment: { uuid: 'abc' }, receiving: shared.receiving },
+    }),
 }));
+
+afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+    delete shared.receiving;
+});
 
 const render = (component, props, slots = {}) => renderToString(createSSRApp({ render: () => h(component, props, slots) }));
 
@@ -59,6 +70,22 @@ it('offers the next longer period when there are no events, unless it is the lon
 
     expect(await render(AppEventPage, empty)).toContain('Show the last 14 days');
     expect(await render(AppEventPage, { ...empty, period: { ...page.period, value: '14D' } })).not.toContain('Show the last');
+});
+
+it.each([
+    [{ last_event_at: '2026-12-27T09:14:00Z' }, 'Laradar last received events from this environment 3 days ago, on 27 December at 09:14.'],
+    [{ last_event_at: '2026-12-30T11:59:59Z' }, 'Laradar last received events from this environment just now, on 30 December at 11:59.'],
+    [{ last_event_at: null }, null],
+    [null, null],
+    [undefined, null],
+])('says beside an empty period when events last arrived: %j', async (receiving, sentence) => {
+    vi.stubEnv('TZ', 'UTC');
+    vi.useFakeTimers({ now: new Date('2026-12-30T12:00:00Z') });
+    shared.receiving = receiving;
+    const html = await render(AppEventPage, { ...page, ...figures, summary: { events: 0 } });
+
+    expect(html.match(/Laradar last received[^.]*\./)?.[0] ?? null).toBe(sentence);
+    expect(html).toMatch(/href="\/environments\/abc\/settings#connect"[^>]*>(<!--.*?-->|\s)*Setup steps/);
 });
 
 it('shows the order, the count and the pages of an event table', async () => {

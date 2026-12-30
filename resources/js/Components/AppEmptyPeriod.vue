@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { usePage } from '@inertiajs/vue3';
 import AppButton from '@/Components/AppButton.vue';
 import { changeQuery } from '@/composables/changeQuery.js';
+import { formatAgo, formatMoment } from '@/composables/formatTime.js';
 import { periods as names } from '@/composables/periods.js';
 
 const props = defineProps({
@@ -13,6 +14,18 @@ const props = defineProps({
 });
 
 const page = usePage();
+// { last_event_at }, which arrives after the page. null when nobody knows.
+const lastEvent = computed(() => {
+    const at = page.props.receiving?.last_event_at;
+
+    if (!at) {
+        return null;
+    }
+
+    const time = new Date(at);
+
+    return `Laradar last received events from this environment ${formatAgo(time).toLowerCase()}, on ${formatMoment(time)}.`;
+});
 const longer = computed(() => props.periods[props.periods.indexOf(props.current) + 1] ?? null);
 </script>
 
@@ -35,13 +48,19 @@ const longer = computed(() => props.periods[props.periods.indexOf(props.current)
         </span>
         <h2 class="text-lg font-semibold">No {{ noun }} in the last {{ names[current].name }}</h2>
         <p class="w-130 text-[13px] text-ink-muted">
+            {{ lastEvent }}
             <template v-if="longer">
                 Choose a longer period to see earlier {{ noun }}, or check that the watcher is still running on the app host.
             </template>
             <template v-else>Check that the watcher is still running on the app host.</template>
         </p>
-        <AppButton v-if="longer" :href="changeQuery(page.url, { period: longer, page: null })">
-            Show the last {{ names[longer].name }}
-        </AppButton>
+        <div class="flex gap-3">
+            <AppButton v-if="longer" :href="changeQuery(page.url, { period: longer, page: null })">
+                Show the last {{ names[longer].name }}
+            </AppButton>
+            <AppButton variant="secondary" :href="`/environments/${page.props.environment.uuid}/settings#connect`">
+                Setup steps
+            </AppButton>
+        </div>
     </section>
 </template>

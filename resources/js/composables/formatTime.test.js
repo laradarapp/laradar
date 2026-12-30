@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { formatAgo, formatBucket, formatClock, formatDate, formatExactTime, formatUntil } from './formatTime.js';
+import { formatAgo, formatBucket, formatClock, formatDate, formatExactTime, formatMoment, formatUntil } from './formatTime.js';
 
 const time = new Date('2026-12-29T20:45:11.482Z');
 
@@ -68,4 +68,10 @@ it.each([
     [604_799, 'In 6 days'],
 ])('formats %i seconds from now as %s', (seconds, expected) => {
     expect(formatUntil(new Date(time.getTime() + seconds * 1_000), time)).toBe(expected);
+});
+
+it('formats a moment in words', () => {
+    vi.stubEnv('TZ', 'UTC');
+
+    expect(formatMoment(new Date('2026-12-26T09:14:59Z'))).toBe('26 December at 09:14');
 });

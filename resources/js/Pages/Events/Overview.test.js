@@ -7,7 +7,7 @@ vi.mock('@inertiajs/vue3', () => ({
     Head: { render: () => null },
     Link: (props, { slots }) => h('a', props, slots.default()),
     router: { on: () => () => {} },
-    usePage: () => ({ url: '/environments/abc/overview?period=7D' }),
+    usePage: () => ({ url: '/environments/abc/overview?period=7D', props: { environment: { uuid: 'abc' } } }),
 }));
 vi.mock('@/Components/AppEventChart.vue', () => ({ default: { render: () => null } }));
 

@@ -34,6 +34,13 @@ export function formatDate(time) {
 }
 
 /**
+ * Formats a time of the last few months in words, such as "26 December at 09:14".
+ */
+export function formatMoment(time) {
+    return `${format(time, { day: 'numeric', month: 'long' })} at ${formatClock(time)}`;
+}
+
+/**
  * Formats the start of a bar: its time while the bars are short, and its date when they span days.
  *
  * @param {number} width of a bar, in seconds

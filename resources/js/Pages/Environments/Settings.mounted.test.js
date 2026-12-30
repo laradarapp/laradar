@@ -1,6 +1,6 @@
 // @vitest-environment mounted
 import { h, nextTick } from 'vue';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mount } from '@/testing/mount.js';
 import Settings from './Settings.vue';
 
@@ -20,18 +20,19 @@ const token = `ldr_${'x'.repeat(44)}last`;
 const environment = { uuid: 'abc', name: 'Shop', classification: 'Production' };
 
 function open(props) {
-    const page = mount(Settings, { environment, can_delete: false, token, rotation: null, ...props });
+    const page = mount(Settings, { environment, can_delete: false, token, rotation: null, server_url: 'https://laradar.example', ...props });
     const [dialog] = page.all('dialog');
     Object.assign(dialog, { showModal: vi.fn(), close: vi.fn() });
     const textOf = (node) => node.text + node.children.map(textOf).join('');
-    const button = (text) => page.all('button').find((node) => textOf(node).includes(text));
+    const buttons = (text) => page.all('button').filter((node) => textOf(node).includes(text));
 
-    return { page, dialog, press: (text) => button(text).props.onClick() };
+    return { page, dialog, press: (text, index = 0) => buttons(text).at(index).props.onClick() };
 }
 
 beforeEach(() => {
     inertia.post = vi.fn();
 });
+afterEach(() => vi.useRealTimers());
 
 it('asks before it rotates, and says that the watcher needs the new token', async () => {
     const { page, dialog, press } = open();
@@ -61,6 +62,7 @@ it('offers a new token when the old one can no longer be read', () => {
 
     expect(page.text()).toContain('This token can no longer be shown. Rotate it to get a new one.');
     expect(page.text()).not.toContain('Copy');
+    expect(page.text()).toContain('LARADAR_TOKEN=… ');
     press('Rotate');
 });
 
@@ -88,4 +90,39 @@ it('copies the hidden token, and shows it when the browser refuses', async () =>
     await nextTick();
 
     expect(page.text()).toContain(token);
+});
+
+it.each([
+    [{ last_event_at: null }, ['No batch received yet.']],
+    // Below the token and above the steps.
+    [{ last_event_at: '2026-12-30T11:58:00Z' }, ['Last batch received 2 min ago.', 'Last batch received 2 min ago.']],
+    [{ last_event_at: '2026-12-30T12:00:00Z' }, ['Last batch received just now.', 'Last batch received just now.']],
+    [null, []],
+    [undefined, []],
+])('says whether a batch has arrived: %j', (receiving, lines) => {
+    vi.useFakeTimers({ now: new Date('2026-12-30T12:00:00Z') });
+
+    expect(open({ receiving }).page.text().match(/(No|Last) batch received[^.]*\./g) ?? []).toEqual(lines);
+});
+
+const lineWith = (token) =>
+    `LARADAR_URL=https://laradar.example LARADAR_TOKEN=${token} LARADAR_SPOOL=/path/to/your/app/storage/laradar`;
+
+it('masks the token in the settings of the watcher, and copies them with the real one', async () => {
+    const writeText = vi.fn().mockResolvedValue();
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    const { page, press } = open();
+    expect(page.text()).toContain(lineWith('ldr_xxxx…last')).not.toContain(token);
+
+    await press('Copy', -1);
+    await nextTick();
+
+    expect(writeText).toHaveBeenCalledWith(lineWith(token));
+    expect(page.text()).toContain('Copied').not.toContain(token);
+
+    writeText.mockRejectedValue(new Error());
+    await press('Copied');
+    await nextTick();
+
+    expect(page.text()).toContain(lineWith(token));
 });
