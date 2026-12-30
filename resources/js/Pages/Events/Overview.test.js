@@ -54,12 +54,12 @@ it('leads to the pages in the same period', async () => {
 });
 
 it('is not empty while the only event is a queued job', async () => {
-    const row = { id: 'a', job: 'App\\Jobs\\ChargeCustomer', total: 0, processed: 0, released: 0, failed: 0, average: null };
+    const row = { id: 'a', job: 'App\\Jobs\\ChargeCustomer', queue: 'payments', total: 0, processed: 0, released: 0, failed: 0, average: null };
     const html = await render({ jobs: { events: 1, attempts: 0, failed: 0 } }, { jobs: [row] });
 
-    expect(text(html)).toContain('\nChargeCustomer\n0\nattempts,\n0\nfailed, average\n–\n');
+    expect(text(html)).toContain('\nChargeCustomer\nqueue\npayments\n0\nattempts,\n0\nfailed, average\n–\n');
     expect(text(html)).toContain('No exceptions in this period.').toContain('Average duration\n–\np95 –\n').not.toContain('µs');
-    expect(html).toContain('title="App\\Jobs\\ChargeCustomer"').toContain('aria-label="Never tried"').not.toMatch(/bg-(ok|warning|error)/);
+    expect(html).toContain('title="App\\Jobs\\ChargeCustomer, queue payments"').toContain('aria-label="Never tried"').not.toMatch(/bg-(ok|warning|error)/);
 });
 
 it('is empty without requests, exceptions and jobs', async () => {
@@ -80,5 +80,19 @@ it('draws the attempts of a job by how they ended, and says the same', async () 
         ['1 failed, 1 released, 99,998 processed', ['error 1', 'warning 1', 'ok 99998']],
         ['3 released', ['warning 3']],
         ['4 processed', ['ok 4']],
+    ]);
+});
+
+it('tells two jobs of the same name apart', async () => {
+    const job = (id, name, queue) => ({ id, job: name, queue, processed: 1, released: 0, failed: 0, total: 1, average: 1_000 });
+    const html = await render({}, {
+        jobs: [job('a', 'App\\Jobs\\Sync', 'default'), job('b', 'App\\Jobs\\Sync', 'mail'), job('c', 'Shop\\Jobs\\Sync', 'default')],
+    });
+
+    expect(text(html).match(/Sync\nqueue\n\w+/g)).toEqual(['Sync\nqueue\ndefault', 'Sync\nqueue\nmail', 'Sync\nqueue\ndefault']);
+    expect([...html.matchAll(/title="([^"]+)"/g)].map(([, title]) => title)).toEqual([
+        'App\\Jobs\\Sync, queue default',
+        'App\\Jobs\\Sync, queue mail',
+        'Shop\\Jobs\\Sync, queue default',
     ]);
 });

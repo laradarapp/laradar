@@ -131,7 +131,11 @@ const exceptionsLink = computed(() => {
                 :rows="table.jobs"
                 empty="No jobs in this period."
             >
-                <span class="min-w-0 flex-1 truncate font-mono text-xs" :title="row.job">{{ shortClassName(row.job) }}</span>
+                <!-- One class may run on several queues, so the queue stays visible beside a long name. -->
+                <span class="flex min-w-0 flex-1 items-baseline gap-2 text-xs" :title="`${row.job}, queue ${row.queue}`">
+                    <span class="truncate font-mono">{{ shortClassName(row.job) }}</span>
+                    <span class="max-w-1/2 shrink-0 truncate text-ink-faint"><span class="sr-only">queue </span>{{ row.queue }}</span>
+                </span>
                 <!-- Each part is visible however small its share is. -->
                 <span class="flex h-1.5 w-30 shrink-0 overflow-hidden rounded-[3px] bg-sunken" role="img" :aria-label="describeOutcomes(row)">
                     <span
