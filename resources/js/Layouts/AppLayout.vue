@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
-import { Activity, Archive, Bell, Bug, Clock, Database, ExternalLink, Layers, LayoutDashboard, Mail, Plus, ScrollText, Server, Settings, Terminal, Users } from '@lucide/vue';
+import { Activity, Archive, Bell, Bug, Clock, Database, ExternalLink, Layers, LayoutDashboard, Mail, Plus, ScrollText, Server, Settings, Terminal, User, Users } from '@lucide/vue';
 import AppBadge from '@/Components/AppBadge.vue';
 import AppLogo from '@/Components/AppLogo.vue';
 import AppMenu from '@/Components/AppMenu.vue';
@@ -12,7 +12,7 @@ import AppUserMenu from '@/Components/AppUserMenu.vue';
 import { changeQuery } from '@/composables/changeQuery.js';
 
 const page = usePage();
-// null for a user without a team, who can only create one.
+// null for a user without a team, who can only create one and change their profile.
 const team = computed(() => page.props.team);
 const environment = computed(() => page.props.environment);
 const switcher = computed(() => page.props.switcher);
@@ -130,11 +130,19 @@ const groups = [
                         </AppNavItem>
                     </template>
                 </template>
-                <template v-else-if="team">
-                    <AppNavItem href="/" :icon="Server" :active="page.component === 'Environments/Index'">Environments</AppNavItem>
-                    <AppNavItem :href="`/teams/${team.id}/members`" :icon="Users" :active="['Teams/Members', 'Teams/Delete'].includes(page.component)">
-                        Members
-                    </AppNavItem>
+                <template v-else>
+                    <template v-if="team">
+                        <AppNavItem href="/" :icon="Server" :active="page.component === 'Environments/Index'">Environments</AppNavItem>
+                        <AppNavItem
+                            :href="`/teams/${team.id}/members`"
+                            :icon="Users"
+                            :active="['Teams/Members', 'Teams/Delete'].includes(page.component)"
+                        >
+                            Members
+                        </AppNavItem>
+                    </template>
+                    <h2 class="px-4 pt-4 pb-1.5 text-[11px] font-medium text-ink-faint">Account</h2>
+                    <AppNavItem href="/profile" :icon="User" :active="page.component === 'Profile/Show'">Profile</AppNavItem>
                 </template>
             </nav>
             <main class="flex min-w-0 flex-1 flex-col gap-4 px-8 py-6">

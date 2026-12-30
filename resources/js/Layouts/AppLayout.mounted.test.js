@@ -49,7 +49,7 @@ it('leads to the members of each team', async () => {
         ['/teams/2/members', 'true'],
         ['/teams/create', undefined],
     ]);
-    expect(menu.links).toEqual(['/', '/teams/2/members']);
+    expect(menu.links).toEqual(['/', '/teams/2/members', '/profile']);
 });
 
 it('leads to the overview of each environment of the team, and home', async () => {
@@ -63,7 +63,7 @@ it('leads to the overview of each environment of the team, and home', async () =
     expect(menu.links[0]).toBe('/');
 });
 
-it('offers no team to a user without one', () => {
+it('offers only their profile to a user without a team', () => {
     Object.assign(current, {
         url: '/',
         component: 'Teams/Create',
@@ -71,7 +71,7 @@ it('offers no team to a user without one', () => {
     });
     const layout = mount(AppLayout);
 
-    expect(layout.all('a')).toEqual([]);
+    expect(layout.all('a').map(({ props }) => props.href)).toEqual(['/profile']);
     // Only the user menu.
     expect(layout.all('button')).toHaveLength(1);
 });
