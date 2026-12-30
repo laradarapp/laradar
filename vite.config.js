@@ -23,6 +23,8 @@ export default defineConfig({
     resolve: {
         alias: {
             '@': fileURLToPath(new URL('./resources/js', import.meta.url)),
+            // For tests that start with "@vitest-environment mounted".
+            'vitest-environment-mounted': fileURLToPath(new URL('./resources/js/testing/mounted.js', import.meta.url)),
         },
     },
     server: {

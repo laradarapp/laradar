@@ -6,7 +6,7 @@ import Logs from './Logs.vue';
 vi.mock('@inertiajs/vue3', () => ({
     Head: { render: () => null },
     Link: { render: () => null },
-    router: {},
+    router: { on: () => () => {} },
     usePage: () => ({ url: '/logs' }),
 }));
 vi.mock('@/Components/AppEventChart.vue', () => ({ default: { render: () => null } }));

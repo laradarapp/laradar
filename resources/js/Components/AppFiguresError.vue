@@ -5,8 +5,7 @@ import { TriangleAlert } from '@lucide/vue';
 import AppButton from '@/Components/AppButton.vue';
 
 defineProps({
-    // whose data it is, such as "Request"
-    noun: { type: String, required: true },
+    title: { type: String, required: true },
 });
 
 const isTrying = ref(false);
@@ -34,11 +33,8 @@ function tryAgain() {
         <span class="flex size-14 items-center justify-center rounded-full bg-warning-surface">
             <TriangleAlert class="size-7 text-warning" :stroke-width="1.8" aria-hidden="true" />
         </span>
-        <h2 class="text-lg font-semibold">{{ noun }} data is unavailable</h2>
-        <p class="w-130 text-[13px] text-ink-muted">
-            Laradar cannot reach its event storage, so there are no figures to show for this page. Your apps are not affected:
-            new events are still being accepted and are held on disk until storage is back.
-        </p>
+        <h2 class="text-lg font-semibold">{{ title }}</h2>
+        <p class="w-130 text-[13px] text-ink-muted"><slot /></p>
         <AppButton :disabled="isTrying" @click="tryAgain">Try again</AppButton>
         <p class="text-xs text-ink-faint">
             Last tried at <time :datetime="triedAt.toISOString()">{{ time.format(triedAt) }}</time>

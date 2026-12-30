@@ -8,7 +8,7 @@ import AppTable from './AppTable.vue';
 vi.mock('@inertiajs/vue3', () => ({
     Head: { render: () => null },
     Link: (props, { slots }) => h('a', props, slots.default()),
-    router: {},
+    router: { on: () => () => {} },
     usePage: () => ({ url: '/environments/1/requests?period=7D&search=orders&sort=p95&page=3' }),
 }));
 
