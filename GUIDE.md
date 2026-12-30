@@ -363,15 +363,33 @@ Laradar notes in PostgreSQL which tables it has created, **those in ClickHouse i
    ```
 
    If ClickHouse still has its data, or was restored from a backup of its own, leave this step out.
-5. Create what is missing, and start everything:
+5. **If you have a copy of the spool,** put it back now, before `drain` starts for the first time. `SPOOL` is the directory of the copy, the one with `incoming` in it. The copy has to
+   be made with `sudo cp -a` while Laradar was stopped, because that keeps the owner of the files:
+
+   ```bash
+   SPOOL=/path/of/the/copy
+   docker compose run --rm --no-deps --user=0 --volume "${SPOOL:?}:/copy:ro" --entrypoint=cp app -a /copy/. storage/spool/
+   ```
+
+6. Create what is missing, and start everything:
 
    ```bash
    docker compose run --rm app php artisan migrate --force &&
    docker compose up -d
    ```
 
-**If only ClickHouse is lost,** on an install that otherwise runs, type `docker compose stop drain`, start ClickHouse empty, and take steps 4 and 5. `app` can go on: what it
-accepts waits in the spool until `drain` runs again.
+To rehearse this on a server that already runs Laradar, add `COMPOSE_PROJECT_NAME=laradar-rehearsal` to the new `.env`, with other ports. The volumes and the network
+then have names of their own that begin with it.
+
+**If only ClickHouse is lost,** on an install that otherwise runs, start ClickHouse empty and take steps 4 and 6. `app` can go on: what it accepts waits in the
+spool until `drain` runs again. `docker volume rm` **deletes for good what is left of the events:**
+
+```bash
+docker compose stop drain
+docker compose rm --stop --force clickhouse
+docker volume rm laradar_clickhouse
+docker compose up -d --wait clickhouse
+```
 
 ## Retention
 
