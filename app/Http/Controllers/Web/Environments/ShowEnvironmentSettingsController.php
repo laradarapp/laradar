@@ -8,6 +8,8 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\EnvironmentResource;
 use App\Http\Resources\TeamResource;
 use App\Models\Environment;
+use App\Models\User;
+use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Routing\Attributes\Controllers\Authorize;
 use Illuminate\Routing\Attributes\Controllers\Middleware;
 use Inertia\Inertia;
@@ -19,11 +21,12 @@ use Spatie\RouteAttributes\Attributes\Get;
 final class ShowEnvironmentSettingsController extends Controller
 {
     #[Get('/environments/{environment}/settings', name: 'environments.settings')]
-    public function __invoke(Environment $environment): Response
+    public function __invoke(Environment $environment, #[CurrentUser] User $user): Response
     {
         return Inertia::render('Environments/Settings', [
             'team' => new TeamResource($environment->team),
             'environment' => new EnvironmentResource($environment),
+            'can_delete' => $user->can('delete', $environment),
             'token' => $environment->readableToken(),
             'rotation' => $environment->token_rotated_at === null ? null : [
                 'at' => $environment->token_rotated_at->toJSON(),

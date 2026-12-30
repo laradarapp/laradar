@@ -12,6 +12,8 @@ import { useCopy } from '@/composables/useCopy.js';
 
 const props = defineProps({
     environment: { type: Object, required: true },
+    // Whether the user is an owner. The server decides again.
+    can_delete: { type: Boolean, required: true },
     // null when it was stored under an APP_KEY that is lost
     token: { type: [String, null], required: true },
     // { at, by }, or null for a token that was never rotated. `by` is null once their account is gone.
@@ -83,6 +85,16 @@ const lastRotated = computed(() => {
             <AppButton variant="secondary" :icon="RefreshCw" @click="isAsking = true">Rotate</AppButton>
         </div>
         <p v-if="rotation !== null" class="text-xs text-ink-muted">{{ lastRotated }}</p>
+    </AppCard>
+
+    <AppCard
+        v-if="can_delete"
+        title="Delete this environment"
+        :description="`Removes ${environment.name}, ${environment.classification} and every event stored for it. This cannot be undone. Only team owners can do this, and it asks for your password.`"
+    >
+        <div class="flex">
+            <AppButton variant="danger-outline" :href="`/environments/${environment.uuid}/delete`">Delete environment</AppButton>
+        </div>
     </AppCard>
 
     <AppConfirm :open="isAsking" title="Rotate the ingest token?" action="Rotate token" @confirm="rotate" @close="isAsking = false">

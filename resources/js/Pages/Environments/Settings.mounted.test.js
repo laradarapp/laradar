@@ -20,7 +20,7 @@ const token = `ldr_${'x'.repeat(44)}last`;
 const environment = { uuid: 'abc', name: 'Shop', classification: 'Production' };
 
 function open(props) {
-    const page = mount(Settings, { environment, token, rotation: null, ...props });
+    const page = mount(Settings, { environment, can_delete: false, token, rotation: null, ...props });
     const [dialog] = page.all('dialog');
     Object.assign(dialog, { showModal: vi.fn(), close: vi.fn() });
     const textOf = (node) => node.text + node.children.map(textOf).join('');
@@ -62,6 +62,13 @@ it('offers a new token when the old one can no longer be read', () => {
     expect(page.text()).toContain('This token can no longer be shown. Rotate it to get a new one.');
     expect(page.text()).not.toContain('Copy');
     press('Rotate');
+});
+
+it('leads to the deletion only somebody who may delete', () => {
+    const links = (canDelete) => open({ can_delete: canDelete }).page.all('a').map(({ props }) => props.href);
+
+    expect(links(false)).toEqual([]);
+    expect(links(true)).toEqual(['/environments/abc/delete']);
 });
 
 it('copies the hidden token, and shows it when the browser refuses', async () => {

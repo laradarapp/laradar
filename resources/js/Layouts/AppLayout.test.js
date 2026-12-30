@@ -49,3 +49,10 @@ it('keeps the period, and nothing else, on the way to another event page', async
 it('links the event pages without a period where there is none', async () => {
     expect(await links('/environments/abc/settings', 'Environments/Settings')).toContain('requests');
 });
+
+it('marks Settings on the page that deletes the environment', async () => {
+    await links('/environments/abc/delete', 'Environments/Delete');
+    const html = await renderToString(createSSRApp({ render: () => h(AppLayout) }));
+
+    expect(html.match(/<a[^>]*aria-current="page"[^>]*>/g)).toEqual([expect.stringContaining('/environments/abc/settings')]);
+});

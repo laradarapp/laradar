@@ -75,7 +75,9 @@ const groups = [
     { heading: 'People', items: [{ label: 'Users', path: 'users', component: 'Events/Users', icon: Users }] },
     {
         heading: 'Environment',
-        items: [{ label: 'Settings', path: 'settings', component: 'Environments/Settings', icon: Settings }],
+        items: [
+            { label: 'Settings', path: 'settings', component: 'Environments/Settings', leadsTo: 'Environments/Delete', icon: Settings },
+        ],
     },
 ];
 </script>
@@ -122,7 +124,7 @@ const groups = [
                             :key="item.path"
                             :href="hrefOf(item)"
                             :icon="item.icon"
-                            :active="page.component === item.component"
+                            :active="[item.component, item.leadsTo].includes(page.component)"
                         >
                             {{ item.label }}
                         </AppNavItem>
