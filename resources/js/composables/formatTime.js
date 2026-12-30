@@ -66,3 +66,24 @@ export function formatAgo(time, now = new Date()) {
 
     return days === 1 ? '1 day ago' : `${days} days ago`;
 }
+
+/**
+ * Formats a coming time as its distance from now, such as "In 6 days", "In 2 hr" or "In 4 min".
+ */
+export function formatUntil(time, now = new Date()) {
+    const minutes = Math.max(0, Math.floor((time - now) / 60_000));
+
+    if (minutes < 60) {
+        return `In ${minutes} min`;
+    }
+
+    const hours = Math.floor(minutes / 60);
+
+    if (hours < 24) {
+        return `In ${hours} hr`;
+    }
+
+    const days = Math.floor(hours / 24);
+
+    return days === 1 ? 'In 1 day' : `In ${days} days`;
+}

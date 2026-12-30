@@ -8,12 +8,15 @@ import AppTable from '@/Components/AppTable.vue';
 import AppSelect from '@/Components/Form/AppSelect.vue';
 import { formatNumberOf } from '@/composables/formatCount.js';
 import { formatDate } from '@/composables/formatTime.js';
+import InvitationsCard from './InvitationsCard.vue';
 
 const props = defineProps({
     team: { type: Object, required: true },
     members: { type: Array, required: true },
     // Whether the user is an owner. The server decides again for every change.
     can_manage: { type: Boolean, required: true },
+    // for owners only
+    invitations: { type: Array, default: null },
 });
 
 const roles = [
@@ -115,6 +118,8 @@ function remove() {
             </button>
         </template>
     </AppTable>
+
+    <InvitationsCard v-if="invitations" :team="team" :invitations="invitations" :roles="roles" />
 
     <AppConfirm
         :open="isAsking"

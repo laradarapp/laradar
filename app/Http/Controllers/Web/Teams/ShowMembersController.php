@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Web\Teams;
 
 use App\Actions\Teams\FindCurrentTeamAction;
 use App\Http\Controllers\Controller;
+use App\Http\Resources\InvitationResource;
 use App\Http\Resources\MemberResource;
 use App\Http\Resources\TeamResource;
 use App\Models\Team;
@@ -27,13 +28,19 @@ final class ShowMembersController extends Controller
     {
         $request->session()->put(FindCurrentTeamAction::SESSION_KEY, $team->id);
 
+        $canManage = $user->can('manageMembers', $team);
+
         return Inertia::render('Teams/Members', [
             'team' => new TeamResource($team),
-            'can_manage' => $user->can('manageMembers', $team),
+            'can_manage' => $canManage,
             // Those who joined before the date was recorded come first.
             'members' => MemberResource::collection(
                 $team->users()->orderByRaw('team_user.joined_at nulls first')->orderBy('users.id')->get(),
             ),
+            // With their links, so for owners only.
+            ...$canManage ? ['invitations' => InvitationResource::collection(
+                $team->invitations()->with('inviter')->where('expires_at', '>', now())->latest('id')->get(),
+            )] : [],
         ]);
     }
 }

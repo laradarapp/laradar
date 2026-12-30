@@ -17,6 +17,7 @@ use PHPUnit\Framework\ExpectationFailedException;
 const PUBLIC_ROUTES = [
     'api/v1/ingest', // authenticates by ingest token
     'forgot-password',
+    'invitations/{token}', // for anybody who has the link
     'login',
     'reset-password',
     'reset-password/{token}',
