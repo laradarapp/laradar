@@ -85,9 +85,31 @@ function requestsFor(callable $filter, ?Environment $environment = null): array
     return $requests;
 }
 
+/**
+ * Not for a {token}: its pages open to anybody who has the link.
+ */
 function belongsToTeam(RegisteredRoute $route): bool
 {
-    return array_intersect($route->parameterNames(), ['team', 'environment']) !== [];
+    return array_intersect($route->parameterNames(), ['team', 'environment', 'user', 'invitation']) !== [];
+}
+
+/**
+ * Sends every request of a team as the owner of another one.
+ */
+function expectNonMembersToBeRefused(): void
+{
+    $user = User::factory()->create();
+    Team::factory()->withMember($user, TeamRole::Owner)->create();
+
+    $requests = requestsFor(belongsToTeam(...));
+
+    expect($requests)->not->toBeEmpty();
+
+    foreach ($requests as [$method, $uri, $route]) {
+        $status = test()->actingAs($user)->call($method, $uri)->getStatusCode();
+
+        expect($status)->toBe(403, "{$route} answered {$status} to a non-member.");
+    }
 }
 
 /**
@@ -115,18 +137,7 @@ function expectMembersToReachOnlyTheirRoutes(): void
 }
 
 it('refuses a signed-in non-member on every team and environment route', function (): void {
-    $user = User::factory()->create();
-    Team::factory()->withMember($user, TeamRole::Owner)->create();
-
-    $requests = requestsFor(belongsToTeam(...));
-
-    expect($requests)->not->toBeEmpty();
-
-    foreach ($requests as [$method, $uri]) {
-        $status = $this->actingAs($user)->call($method, $uri)->getStatusCode();
-
-        expect($status)->toBe(403, "{$method} {$uri} answered {$status} to a non-member.");
-    }
+    expectNonMembersToBeRefused();
 });
 
 it('refuses a member on every team and environment route that is not listed for members', function (): void {
@@ -138,6 +149,15 @@ it('fails for a route that lets members in and is not listed', function (): void
 
     expectMembersToReachOnlyTheirRoutes();
 })->throws(ExpectationFailedException::class, 'GET teams/{team}/things answered 200 to a member.');
+
+it('also walks routes that name only a user or an invitation', function (string $uri): void {
+    Route::middleware(['web', 'auth'])->get("/{$uri}", fn (): string => '');
+
+    expect(expectNonMembersToBeRefused(...))
+        ->toThrow(ExpectationFailedException::class, "GET {$uri} answered 200 to a non-member.")
+        ->and(expectMembersToReachOnlyTheirRoutes(...))
+        ->toThrow(ExpectationFailedException::class, "GET {$uri} answered 200 to a member.");
+})->with(['people/{user}', 'invited/{invitation}']);
 
 it('sends a guest to the login page from every other route', function (): void {
     $requests = requestsFor(fn (RegisteredRoute $route): bool => ! in_array($route->uri(), PUBLIC_ROUTES, true));
