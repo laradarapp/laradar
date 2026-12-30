@@ -25,7 +25,7 @@ beforeEach(function (): void {
     ), 'name');
 });
 
-it('replaces the row of each user, and keeps every durability setting', function (): void {
+it('replaces the row of each user that knew the same fields, and keeps every durability setting', function (): void {
     [$table] = $this->clickHouseRows(<<<'SQL'
         SELECT engine, partition_key, sorting_key, engine_full
         FROM system.tables
@@ -34,7 +34,7 @@ it('replaces the row of each user, and keeps every durability setting', function
 
     expect($table['engine'])->toBe('ReplacingMergeTree')
         ->and($table['partition_key'])->toBe('')
-        ->and($table['sorting_key'])->toBe('environment_uuid, user_id')
+        ->and($table['sorting_key'])->toBe('environment_uuid, user_id, missing')
         ->and($table['engine_full'])
         ->toContain('ReplacingMergeTree(timestamp)')
         ->toContain('non_replicated_deduplication_window = 1000')

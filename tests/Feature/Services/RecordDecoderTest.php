@@ -76,7 +76,7 @@ it('decodes a record of every type', function (): void {
         ]],
         ['user_details' => [
             'environment_uuid' => $this->environmentUuid,
-            'user_id' => '1207', 'name' => 'Zoë Müller', 'username' => 'zoe@example.com',
+            'user_id' => '1207', 'name' => 'Zoë Müller', 'username' => 'zoe@example.com', 'missing' => 0,
             'timestamp' => '2026-12-29 10:15:10.254958',
         ]],
     ]);

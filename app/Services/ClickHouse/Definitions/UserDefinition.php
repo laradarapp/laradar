@@ -10,7 +10,8 @@ namespace App\Services\ClickHouse\Definitions;
 final readonly class UserDefinition extends EventDefinition
 {
     /**
-     * The latest name of each user. The service adds its condition outside, where it does not reach this query, so the
+     * The latest name and username of each user that are not empty: the beacon sends an empty one when it could not
+     * read it. The service adds its condition outside, where it does not reach this query, so the
      * environment is named here as well: another one may have a user of the same id.
      */
     protected const string JOIN = <<<'SQL'
@@ -19,7 +20,8 @@ final readonly class UserDefinition extends EventDefinition
             SELECT
                 u.environment_uuid AS details_environment,
                 u.user_id AS details_id,
-                argMax((u.name, u.username), u.timestamp) AS details
+                argMaxIf(u.name, u.timestamp, u.name != '') AS details_name,
+                argMaxIf(u.username, u.timestamp, u.username != '') AS details_username
             FROM user_details AS u
             WHERE u.environment_uuid = {environment_uuid:UUID}
             GROUP BY u.environment_uuid, u.user_id
@@ -72,8 +74,8 @@ final readonly class UserDefinition extends EventDefinition
     {
         return [
             // Without a name, the id stands in for it.
-            'name' => "if(any(d.details).1 = '', any(r.labels)[1], any(d.details).1)",
-            'username' => 'any(d.details).2',
+            'name' => "if(any(d.details_name) = '', any(r.labels)[1], any(d.details_name))",
+            'username' => 'any(d.details_username)',
             'id' => 'any(r.labels)[1]',
             'total' => $this->events(self::REQUEST),
             'exceptions' => $this->events("r.outcome = 'exception'"),

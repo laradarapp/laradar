@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Actions\Events\ListEventGroupsAction;
 use App\DTOs\Events\TableQueryDto;
+use App\DTOs\Events\UserDetailsDto;
 use App\Enums\Period;
 use App\Models\Environment;
 use App\Services\ClickHouse\ClickHouse;
@@ -93,6 +94,44 @@ it('shows and finds the id of a user without a name', function (): void {
     expect(array_column($rows, 'name'))->toBe(['1207', '1301'])
         ->and(array_column($rows, 'username'))->toBe(['', 'nameless@example.com'])
         ->and(array_column(($this->list)(['search' => '120'])['rows'], 'id'))->toBe(['1207']);
+});
+
+it('keeps the latest name and username that are not empty', function (): void {
+    ($this->store)([7 => 3, 8 => 2, 9 => 1]);
+
+    // As the drainer stores them, from the oldest to the newest.
+    foreach ([
+        [7, 'Zoë Meier', 'meier@example.com'],
+        [7, 'Zoë Müller', 'zoe@example.com'],
+        [7, '', ''],
+        [8, 'Adam', 'adam@example.com'],
+        [8, 'Adam Smith', ''],
+        [8, '', 'smith@example.com'],
+        [8, '', ''],
+        [9, '', ''],
+    ] as $second => [$user, $name, $username]) {
+        app(ClickHouse::class)->insert('user_details', [UserDetailsDto::fromRecord($this->environment->uuid, [
+            'v' => 1,
+            'type' => 'user',
+            'timestamp' => (int) now()->subMinute()->addSeconds($second)->getPreciseTimestamp(6),
+            'id' => (string) $user,
+            'name' => $name,
+            'username' => $username,
+        ])->toRow()], Str::uuid7().':user_details');
+    }
+
+    $names = fn (): array => array_map(
+        fn (array $row): array => [$row['id'], $row['name'], $row['username']],
+        ($this->list)()['rows'],
+    );
+    $expected = [['7', 'Zoë Müller', 'zoe@example.com'], ['8', 'Adam Smith', 'smith@example.com'], ['9', '9', '']];
+
+    expect($names())->toBe($expected);
+
+    // A merge removes the rows that were replaced.
+    app(ClickHouse::class)->statement('OPTIMIZE TABLE user_details FINAL');
+
+    expect($names())->toBe($expected);
 });
 
 it('keeps the names of the same id in two environments apart', function (): void {

@@ -49,6 +49,8 @@ final readonly class UserDetailsDto implements EventDto
             'user_id' => $this->userId,
             'name' => $this->name,
             'username' => $this->username,
+            // Part of the sorting key, so that this row does not replace one that knew more. 0 is a complete row.
+            'missing' => ($this->name === '' ? 1 : 0) + ($this->username === '' ? 2 : 0),
             'timestamp' => RecordFields::toColumn($this->timestamp),
         ];
     }
