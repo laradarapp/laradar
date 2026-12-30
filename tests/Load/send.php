@@ -23,6 +23,7 @@ use App\Services\ClickHouse\ClickHouse;
 use App\Services\ClickHouse\EventScope;
 use App\Services\Spool\SpoolStatus;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 const LEAST_RATE = 6_000;
@@ -47,7 +48,8 @@ $fail = function (string $message): never {
 [, $address, $measuredSeconds] = $argv;
 $end = SETTLING_SECONDS + (int) $measuredSeconds;
 
-if (! str_starts_with((string) config('laradar.clickhouse.database'), 'laradar_load_')) {
+if (! str_starts_with((string) config('laradar.clickhouse.database'), 'laradar_load_')
+    || ! str_starts_with(DB::connection()->getDatabaseName(), 'laradar_load_')) {
     $fail("refusing to send events to a database that is not a load test's own");
 }
 

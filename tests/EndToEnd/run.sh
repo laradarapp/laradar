@@ -45,9 +45,10 @@ PORTS=()
 
 # Never exported: the monitored app would inherit it. No free-space floor, so that a full disk of this machine
 # does not fail the run. The users and passwords of both databases come from .env.
-LARADAR=(env DB_CONNECTION=pgsql DB_URL= DB_HOST=127.0.0.1 DB_PORT=$POSTGRES_PORT DB_DATABASE="$DATABASE"
+SETTINGS=(env DB_CONNECTION=pgsql DB_URL= DB_HOST=127.0.0.1 DB_PORT=$POSTGRES_PORT DB_DATABASE="$DATABASE"
     CLICKHOUSE_HOST=127.0.0.1 CLICKHOUSE_PORT=$CLICKHOUSE_PORT CLICKHOUSE_DATABASE="$DATABASE"
-    LARADAR_SPOOL_PATH="$SPOOL" LARADAR_SPOOL_MIN_FREE_BYTES=0 LOG_CHANNEL=stderr php8.4 "$SERVER/artisan")
+    LARADAR_SPOOL_PATH="$SPOOL" LARADAR_SPOOL_MIN_FREE_BYTES=0 LOG_CHANNEL=stderr)
+LARADAR=("${SETTINGS[@]}" php8.4 "$SERVER/artisan")
 
 stage() { printf '\n== %s\n' "$1"; }
 ok() { printf '   ok: %s\n' "$1"; }
@@ -205,6 +206,7 @@ start_clickhouse
 start_postgres
 HAS_DATABASE=yes
 databases create "$DATABASE" || fail 'could not create the databases'
+"${SETTINGS[@]}" php8.4 "$SERVER/tests/EndToEnd/target.php" "$DATABASE" || fail 'Laradar would use another database'
 "${LARADAR[@]}" migrate --force >"$WORK/migrate.log" 2>&1 || fail 'migrate'
 PASSWORD=$(php8.4 -r 'echo bin2hex(random_bytes(12));')
 "${LARADAR[@]}" laradar:user --name=Tester --email=tester@example.com --team=Testers --password="$PASSWORD" \

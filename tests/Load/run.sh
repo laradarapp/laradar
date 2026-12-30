@@ -25,7 +25,7 @@ SENDER_PID=
 
 # No free-space floor, so that a full disk of this machine does not fail the run. The users and passwords of both
 # databases come from .env.
-SETTINGS=(env DB_CONNECTION=pgsql DB_DATABASE="$DATABASE" CLICKHOUSE_DATABASE="$DATABASE"
+SETTINGS=(env DB_CONNECTION=pgsql DB_URL= DB_DATABASE="$DATABASE" CLICKHOUSE_DATABASE="$DATABASE"
     LARADAR_SPOOL_PATH="$WORK/spool" LARADAR_SPOOL_MIN_FREE_BYTES=0 LOG_CHANNEL=stderr)
 
 ok() { printf '   ok: %s\n' "$1"; }
@@ -76,6 +76,7 @@ trap 'exit 130' INT TERM
 
 HAS_DATABASE=yes
 databases create "$DATABASE" || fail 'could not create the databases'
+"${SETTINGS[@]}" php8.4 "$SERVER/tests/EndToEnd/target.php" "$DATABASE" || fail 'Laradar would use another database'
 "${SETTINGS[@]}" php8.4 "$SERVER/artisan" migrate --force >"$WORK/migrate.log" 2>&1 || fail 'migrate'
 ok "created $DATABASE on ClickHouse $(databases query "$DATABASE" 'SELECT version()')"
 
