@@ -21,6 +21,7 @@ dataset('event pages', [
     'cache' => ['cache', 'Events/Cache', 'hits'],
     'exceptions' => ['exceptions', 'Events/Exceptions', 'total'],
     'users' => ['users', 'Events/Users', 'total'],
+    'logs' => ['logs', 'Events/Logs', 'time'],
 ]);
 
 beforeEach(function (): void {
