@@ -28,6 +28,7 @@ it('keeps the period, and nothing else, on the way to another event page', async
         'queries?period=7D',
         'outgoing-requests?period=7D',
         'cache?period=7D',
+        'jobs?period=7D',
         'exceptions?period=7D',
         'logs?period=7D',
         'users?period=7D',

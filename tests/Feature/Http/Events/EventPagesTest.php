@@ -19,6 +19,7 @@ dataset('event pages', [
     'queries' => ['queries', 'Events/Queries', 'total'],
     'outgoing requests' => ['outgoing-requests', 'Events/OutgoingRequests', 'total'],
     'cache' => ['cache', 'Events/Cache', 'hits'],
+    'jobs' => ['jobs', 'Events/Jobs', 'processed'],
     'exceptions' => ['exceptions', 'Events/Exceptions', 'total'],
     'users' => ['users', 'Events/Users', 'total'],
     'logs' => ['logs', 'Events/Logs', 'time'],

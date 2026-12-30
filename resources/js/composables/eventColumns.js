@@ -24,11 +24,12 @@ export const troubleColumn = (key, label, width) => ({
     cell: (count) => (count > 0 ? 'font-medium text-error' : 'text-ink-faint'),
 });
 
+/** Without anything that was measured, the duration is null. */
 export const durationColumn = (key, label, width) => ({
     ...right,
     key,
     label,
     class: width,
     cell: 'text-xs text-ink-muted',
-    format: formatDuration,
+    format: (duration) => (duration === null ? '–' : formatDuration(duration)),
 });
