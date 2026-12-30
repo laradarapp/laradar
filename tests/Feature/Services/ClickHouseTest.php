@@ -6,9 +6,11 @@ use App\Actions\Events\ListLogsAction;
 use App\DTOs\Events\TableQueryDto;
 use App\Enums\Period;
 use App\Models\Environment;
+use App\Models\User;
 use App\Services\ClickHouse\ClickHouse;
 use App\Services\ClickHouse\ClickHouseException;
 use App\Services\ClickHouse\EventScope;
+use App\Services\ClickHouse\TeamEnvironmentsScope;
 use Illuminate\Support\Str;
 
 beforeEach(function (): void {
@@ -276,12 +278,24 @@ it('takes bound values for text, whatever they hold', function (string $text): v
     ':text', 'naïve 日本語 🚀', '&param_environment_uuid=1', ' ', '',
 ]);
 
-it('takes the environment from the scope only', function (): void {
-    $this->clickHouse->select(
-        EventScope::forEnvironment(Environment::factory()->create()), 'request_events', ['path'], '',
-        ['environment_uuid' => (string) Str::uuid()],
-    );
-})->throws(InvalidArgumentException::class);
+it('takes the environment from the scope only', function (string $name): void {
+    $scopes = [
+        EventScope::forEnvironment(Environment::factory()->create()),
+        TeamEnvironmentsScope::forUser(User::factory()->create()),
+    ];
+
+    foreach ($scopes as $scope) {
+        expect(fn () => $this->clickHouse->select($scope, 'request_events', ['path'], '', [$name => (string) Str::uuid()]))
+            ->toThrow(InvalidArgumentException::class);
+    }
+})->with(['environment_uuid', 'environment_uuids']);
+
+it('reads nothing, and asks nobody, for a user without environments', function (): void {
+    $unreachable = new ClickHouse('127.0.0.1', 1, 'laradar_test', 'default', '');
+
+    expect($unreachable->select(TeamEnvironmentsScope::forUser(User::factory()->create()), 'request_events', ['count()'], ''))
+        ->toBe([]);
+});
 
 it('reads only the scoped rows of a query in brackets', function (): void {
     [$own, $other] = Environment::factory()->count(2)->create();

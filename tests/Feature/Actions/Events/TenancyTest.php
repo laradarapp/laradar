@@ -9,10 +9,13 @@ use App\Actions\Events\SummariseEventsAction;
 use App\DTOs\Events\TableQueryDto;
 use App\Enums\Period;
 use App\Models\Environment;
+use App\Models\Team;
+use App\Models\User;
 use App\Services\ClickHouse\ClickHouse;
 use App\Services\ClickHouse\Definitions\EventDefinition;
 use App\Services\ClickHouse\Definitions\LogDefinition;
 use App\Services\ClickHouse\EventScope;
+use App\Services\ClickHouse\TeamEnvironmentsScope;
 use Illuminate\Support\Str;
 
 it('reads the events of one environment only', function (EventDefinition $definition, array $tables, Period $period): void {
@@ -70,4 +73,33 @@ it('proves this for every definition', function (): void {
 
     expect(array_map(fn (array $case): string => $case[0]::class, array_values(eventDefinitions())))
         ->toEqualCanonicalizing(array_values(array_diff($defined, [EventDefinition::class])));
+});
+
+it('reads the events of the teams that a user is in now', function (): void {
+    $user = User::factory()->create();
+    [$first, $second] = Team::factory(2)->withMember($user)->create();
+    // A team without environments changes nothing.
+    Team::factory()->withMember($user)->create();
+    $foreign = Team::factory()->withMember(User::factory()->create())->create();
+    $row = fn (Environment $environment): array => [
+        'environment_uuid' => $environment->uuid, 'batch_id' => (string) Str::uuid7(), 'event_count' => 1,
+        'received_at' => now()->format('Y-m-d H:i:s.v'),
+    ];
+    $own = [
+        ...Environment::factory(2)->for($first)->create()->pluck('uuid'),
+        ...Environment::factory(1)->for($second)->create()->pluck('uuid'),
+    ];
+    Environment::factory()->for($foreign)->create();
+    app(ClickHouse::class)->insert('ingest_receipts', Environment::all()->map($row), Str::uuid7().':ingest_receipts');
+
+    $read = fn (User $user): array => array_column(app(ClickHouse::class)->select(
+        TeamEnvironmentsScope::forUser($user), 'ingest_receipts', ['toString(environment_uuid) AS uuid'], '',
+    ), 'uuid');
+
+    expect($read($user))->toEqualCanonicalizing($own);
+
+    $second->users()->detach($user);
+
+    expect($read($user))->toEqualCanonicalizing(array_slice($own, 0, 2))
+        ->and($read(User::factory()->create()))->toBe([]);
 });

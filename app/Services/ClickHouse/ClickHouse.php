@@ -124,23 +124,33 @@ final readonly class ClickHouse
      * @param  string  $table  a table, or a query in brackets that keeps the column environment_uuid
      * @param  list<string>  $columns
      * @param  array<string, string|int>  $values
-     * @return list<array<string, mixed>>
+     * @return list<array<string, mixed>> without any environment always empty, also where a sum would have a row
      */
-    public function select(EventScope $scope, string $table, array $columns, string $clauses, array $values = []): array
-    {
-        if (array_key_exists('environment_uuid', $values)) {
+    public function select(
+        EventScope|TeamEnvironmentsScope $scope,
+        string $table,
+        array $columns,
+        string $clauses,
+        array $values = [],
+    ): array {
+        if (array_intersect_key($values, ['environment_uuid' => true, 'environment_uuids' => true]) !== []) {
             throw new InvalidArgumentException('The environment of a read comes from its scope only.');
         }
 
-        $sql = 'SELECT '.implode(', ', $columns)." FROM {$table} "
-            ."WHERE environment_uuid = {environment_uuid:UUID} {$clauses}";
+        if ($scope instanceof TeamEnvironmentsScope && $scope->environmentUuids === []) {
+            return [];
+        }
+
+        [$condition, $scoped] = $scope instanceof EventScope
+            ? ['environment_uuid = {environment_uuid:UUID}', ['environment_uuid' => $scope->environmentUuid]]
+            : ['environment_uuid IN {environment_uuids:Array(UUID)}', ['environment_uuids' => $scope->environmentUuids]];
+
+        $sql = 'SELECT '.implode(', ', $columns)." FROM {$table} WHERE {$condition} {$clauses}";
 
         $this->client->setTimeout(self::READ_SECONDS);
 
         try {
-            return $this->client->selectWithParams($sql, [
-                ...$values, 'environment_uuid' => $scope->environmentUuid,
-            ])->rows();
+            return $this->client->selectWithParams($sql, [...$values, ...$scoped])->rows();
         } catch (Throwable $exception) {
             throw $this->withoutSql($exception);
         }
