@@ -11,9 +11,11 @@ use App\Services\ClickHouse\ClickHouseException;
 use App\Services\ClickHouse\Definitions\CacheDefinition;
 use App\Services\ClickHouse\Definitions\EventDefinition;
 use App\Services\ClickHouse\Definitions\ExceptionDefinition;
+use App\Services\ClickHouse\Definitions\JobDefinition;
 use App\Services\ClickHouse\Definitions\OutgoingRequestDefinition;
 use App\Services\ClickHouse\Definitions\QueryDefinition;
 use App\Services\ClickHouse\Definitions\RequestDefinition;
+use App\Services\ClickHouse\Definitions\ScheduledTaskDefinition;
 use App\Services\ClickHouse\EventScope;
 
 beforeEach(function (): void {
@@ -190,6 +192,43 @@ it('shows the newest message of an exception, its users and whether any was unha
     expect(($this->list)(new ExceptionDefinition, period: $period)['rows'])->toEqual([
         ['group_hash' => md5('1'), 'exception' => 'E', 'location' => 'app/A.php:1', 'unhandled' => 1, 'total' => 3, ...$shared],
         ['group_hash' => md5('2'), 'exception' => 'E', 'location' => 'app/A.php:2', 'unhandled' => 0, 'total' => 2, ...$shared],
+    ]);
+})->with([Period::Hour, Period::Day]);
+
+it('measures the attempts of a job, which has none while it is only queued', function (Period $period): void {
+    storeJobs($this->environment->uuid, 1, 3, [1_000_000, 3_000_000]);
+    storeJobs($this->environment->uuid, 2, 5, []);
+
+    $none = ['released' => 0, 'failed' => 0];
+
+    expect(($this->list)(new JobDefinition, ['sort' => 'average', 'descending' => false], $period)['rows'])->toEqual([
+        [
+            'group_hash' => md5('1'), 'job' => 'App\\Jobs\\J1', 'queue' => 'default', 'queued' => 3, 'processed' => 2, ...$none,
+            'total' => 2, 'average' => 2_000_000, 'p95' => 3_000_000,
+        ],
+        [
+            'group_hash' => md5('2'), 'job' => 'App\\Jobs\\J2', 'queue' => 'default', 'queued' => 5, 'processed' => 0, ...$none,
+            'total' => 0, 'average' => null, 'p95' => null,
+        ],
+    ]);
+})->with([Period::Hour, Period::Day]);
+
+it('measures only the runs of a task that have a duration, and shows when it last ran', function (Period $period): void {
+    storeTaskRuns($this->environment->uuid, 1, [['skipped', null], ['processed', null], ['processed', 1_000_000], ['failed', 3_000_000]]);
+    storeTaskRuns($this->environment->uuid, 2, [['skipped', null]]);
+    storeTaskRuns($this->environment->uuid, 3, [['failed', null]]);
+
+    $rows = array_column(($this->list)(new ScheduledTaskDefinition, period: $period)['rows'], null, 'task');
+    $figures = fn (int $group): array => array_slice($rows["orders:task-{$group}"], 2);
+
+    expect($figures(1))->toEqual([
+        'schedule' => '* * * * *', 'processed' => 2, 'skipped' => 1, 'failed' => 1, 'average' => 2_000_000,
+        'last_run' => now()->subMinute()->format('Y-m-d H:i:s.u'),
+    ])->and($figures(2))->toEqual([
+        'schedule' => '* * * * *', 'processed' => 0, 'skipped' => 1, 'failed' => 0, 'average' => null, 'last_run' => null,
+    ])->and($figures(3))->toEqual([
+        'schedule' => '* * * * *', 'processed' => 0, 'skipped' => 0, 'failed' => 1, 'average' => null,
+        'last_run' => now()->format('Y-m-d H:i:s.u'),
     ]);
 })->with([Period::Hour, Period::Day]);
 

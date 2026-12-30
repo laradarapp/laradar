@@ -7,12 +7,14 @@ use App\Services\ClickHouse\Definitions\CacheDefinition;
 use App\Services\ClickHouse\Definitions\CommandDefinition;
 use App\Services\ClickHouse\Definitions\EventDefinition;
 use App\Services\ClickHouse\Definitions\ExceptionDefinition;
+use App\Services\ClickHouse\Definitions\JobDefinition;
 use App\Services\ClickHouse\Definitions\LogDefinition;
 use App\Services\ClickHouse\Definitions\MailDefinition;
 use App\Services\ClickHouse\Definitions\NotificationDefinition;
 use App\Services\ClickHouse\Definitions\OutgoingRequestDefinition;
 use App\Services\ClickHouse\Definitions\QueryDefinition;
 use App\Services\ClickHouse\Definitions\RequestDefinition;
+use App\Services\ClickHouse\Definitions\ScheduledTaskDefinition;
 use App\Services\ClickHouse\Definitions\UserDefinition;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
@@ -70,10 +72,29 @@ function eventDefinitions(): array
             'message' => "Line {$number} of {$group}",
             'context' => '{}',
         ]]],
+        'jobs' => [new JobDefinition, [
+            'queued_job_events' => fn (int $group, int $number): array => [
+                'class' => "App\\Jobs\\J{$group}", 'queue' => $group % 2 === 0 ? 'default' : 'payments',
+            ],
+            'job_attempt_events' => fn (int $group, int $number): array => [
+                'class' => "App\\Jobs\\J{$group}",
+                'queue' => $group % 2 === 0 ? 'default' : 'payments',
+                'outcome' => ['processed', 'processed', 'released', 'failed'][$number % 4],
+                'duration' => ($group * 37 + $number * 1_009) % 5_000,
+            ],
+        ]],
         'commands' => [new CommandDefinition, ['command_events' => fn (int $group, int $number): array => [
             'name' => "orders:command-{$group}",
             'outcome' => $number % 4 === 3 ? 'failed' : 'successful',
             'duration' => ($group * 37 + $number * 1_009) % 5_000,
+        ]]],
+        'scheduled tasks' => [new ScheduledTaskDefinition, ['scheduled_task_events' => fn (int $group, int $number): array => [
+            'name' => "orders:task-{$group}",
+            'expression' => $group % 2 === 0 ? '* * * * *' : '0 3 * * *',
+            // The last two of every five ran in the background.
+            'outcome' => ['skipped', 'processed', 'failed', 'processed', 'failed'][$number % 5],
+            'is_timed' => (int) in_array($number % 5, [1, 2], true),
+            'duration' => in_array($number % 5, [1, 2], true) ? ($group * 37 + $number * 1_009) % 5_000 : 0,
         ]]],
         'mail' => [new MailDefinition, ['mail_events' => fn (int $group, int $number): array => [
             'class' => "App\\Mail\\M{$group}",
@@ -116,4 +137,40 @@ function storeEventGroups(string $environmentUuid, array $tables, array $counts,
 
         app(ClickHouse::class)->insert($table, $rows, Str::uuid7().":{$table}");
     }
+}
+
+/**
+ * Stores jobs of one group: a number that were queued, and attempts that were processed, by their duration.
+ *
+ * @param  list<int>  $durations  in microseconds
+ */
+function storeJobs(string $environmentUuid, int $group, int $queued, array $durations): void
+{
+    $job = ['class' => "App\\Jobs\\J{$group}", 'queue' => 'default'];
+
+    if ($queued > 0) {
+        storeEventGroups($environmentUuid, ['queued_job_events' => fn (): array => $job], [$group => $queued], fn (): DateTimeInterface => now());
+    }
+
+    if ($durations !== []) {
+        storeEventGroups($environmentUuid, ['job_attempt_events' => fn (int $group, int $number): array => [
+            ...$job, 'outcome' => 'processed', 'duration' => $durations[$number],
+        ]], [$group => count($durations)], fn (): DateTimeInterface => now());
+    }
+}
+
+/**
+ * Stores runs of one scheduled task, each a minute older than the one before.
+ *
+ * @param  list<array{string, ?int}>  $runs  the outcome, and the duration in microseconds if there is one
+ */
+function storeTaskRuns(string $environmentUuid, int $group, array $runs): void
+{
+    storeEventGroups($environmentUuid, ['scheduled_task_events' => fn (int $group, int $number): array => [
+        'name' => "orders:task-{$group}",
+        'expression' => '* * * * *',
+        'outcome' => $runs[$number][0],
+        'is_timed' => (int) ($runs[$number][1] !== null),
+        'duration' => $runs[$number][1] ?? 0,
+    ]], [$group => count($runs)], fn (int $number): DateTimeInterface => now()->toImmutable()->subMinutes($number));
 }

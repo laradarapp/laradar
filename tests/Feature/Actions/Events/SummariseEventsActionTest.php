@@ -7,7 +7,9 @@ use App\Enums\Period;
 use App\Models\Environment;
 use App\Services\ClickHouse\Definitions\CacheDefinition;
 use App\Services\ClickHouse\Definitions\EventDefinition;
+use App\Services\ClickHouse\Definitions\JobDefinition;
 use App\Services\ClickHouse\Definitions\RequestDefinition;
+use App\Services\ClickHouse\Definitions\ScheduledTaskDefinition;
 use App\Services\ClickHouse\EventScope;
 
 beforeEach(function (): void {
@@ -37,6 +39,8 @@ it('counts what each type shows', function (string $type, array $figures): void 
     ['exceptions', ['events' => 24, 'groups' => 2, 'unhandled' => 9, 'unhandled_groups' => 2, 'handled' => 15, 'users' => 3]],
     ['users', ['events' => 48, 'users' => 2, 'requests' => 24]],
     ['logs', ['events' => 24]],
+    ['jobs', ['events' => 48, 'queued' => 24, 'attempts' => 24, 'processed' => 12, 'released' => 6, 'failed' => 6]],
+    ['scheduled tasks', ['events' => 24, 'timed' => 10, 'processed' => 9, 'skipped' => 6, 'failed' => 9]],
     ['commands', ['events' => 24, 'successful' => 18, 'failed' => 6]],
     ['mail', ['events' => 24, 'groups' => 2]],
     ['notifications', ['events' => 24, 'groups' => 2]],
@@ -63,6 +67,25 @@ it('measures durations over all groups of the window alone', function (string $t
         ->and($summary['previous'])->toBe(10);
 })->with(['requests', 'queries', 'outgoing requests', 'commands', 'mail', 'notifications'])->with([Period::Hour, Period::Day]);
 
+it('measures the attempts of jobs, and not the jobs that were queued', function (Period $period): void {
+    storeJobs($this->environment->uuid, 1, 3, [1_000_000, 3_000_000]);
+
+    expect(($this->summarise)(new JobDefinition, $period))->toMatchArray([
+        'events' => 5, 'queued' => 3, 'attempts' => 2, 'average' => 2_000_000, 'p95' => 3_000_000,
+    ]);
+})->with([Period::Hour, Period::Day]);
+
+it('measures only the runs of a task that have a duration, and counts all', function (Period $period): void {
+    storeTaskRuns($this->environment->uuid, 1, [['processed', 1_000_000], ['failed', 3_000_000]]);
+    $timed = ($this->summarise)(new ScheduledTaskDefinition, $period);
+
+    storeTaskRuns($this->environment->uuid, 1, [['skipped', null], ['processed', null], ['failed', null]]);
+    $all = ($this->summarise)(new ScheduledTaskDefinition, $period);
+
+    expect($timed)->toMatchArray(['events' => 2, 'timed' => 2, 'average' => 2_000_000, 'p95' => 3_000_000])
+        ->and($all)->toBe([...$timed, 'events' => 5, 'processed' => 2, 'skipped' => 1, 'failed' => 2]);
+})->with([Period::Hour, Period::Day]);
+
 it('compares with exactly the buckets before', function (EventDefinition $definition, array $tables): void {
     foreach (Period::offered(30) as $period) {
         $environment = Environment::factory()->create();
@@ -81,7 +104,7 @@ it('compares with exactly the buckets before', function (EventDefinition $defini
         }
 
         $summary = app(SummariseEventsAction::class)(EventScope::forEnvironment($environment), $definition, $window);
-        $ofOneGroup = ['events' => 28, 'reads' => 12, 'users' => 1][$definition->headline()];
+        $ofOneGroup = ['events' => 28, 'reads' => 12, 'users' => 1, 'queued' => 28][$definition->headline()];
 
         expect($summary[$definition->headline()])->toBe(3 * $ofOneGroup, $period->value)
             ->and($summary['previous'])->toBe($window->previousStart === null ? null : 2 * $ofOneGroup, $period->value);

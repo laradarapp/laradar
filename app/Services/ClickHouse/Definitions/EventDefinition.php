@@ -154,6 +154,14 @@ abstract readonly class EventDefinition
     }
 
     /**
+     * For a figure that means nothing without these events: "0 µs" would read as very fast.
+     */
+    final protected function nullWithout(string $when, string $figure): string
+    {
+        return "if({$this->events($when)} = 0, NULL, {$figure})";
+    }
+
+    /**
      * Without events a percentile is not a number, which JSON cannot hold.
      */
     private function percentile(int $position, string $when): string
