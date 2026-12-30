@@ -61,4 +61,7 @@ it('stacks what each type counts', function (string $type, array $series): void 
     // Users, not events: both sent sixteen requests and caused sixteen exceptions.
     ['users', ['users' => 2]],
     ['logs', ['info' => 16, 'warning' => 6, 'error' => 10]],
+    ['commands', ['successful' => 24, 'failed' => 8]],
+    ['mail', ['sent' => 32]],
+    ['notifications', ['sent' => 32]],
 ]);

@@ -37,6 +37,9 @@ it('counts what each type shows', function (string $type, array $figures): void 
     ['exceptions', ['events' => 24, 'groups' => 2, 'unhandled' => 9, 'unhandled_groups' => 2, 'handled' => 15, 'users' => 3]],
     ['users', ['events' => 48, 'users' => 2, 'requests' => 24]],
     ['logs', ['events' => 24]],
+    ['commands', ['events' => 24, 'successful' => 18, 'failed' => 6]],
+    ['mail', ['events' => 24, 'groups' => 2]],
+    ['notifications', ['events' => 24, 'groups' => 2]],
 ]);
 
 it('measures durations over all groups of the window alone', function (string $type, Period $period): void {
@@ -58,7 +61,7 @@ it('measures durations over all groups of the window alone', function (string $t
         ->and($summary['p99'])->toEqualWithDelta(990_000, 5_000)
         ->and($summary['total_time'] ?? 500_500_000)->toBe(500_500_000)
         ->and($summary['previous'])->toBe(10);
-})->with(['requests', 'queries', 'outgoing requests'])->with([Period::Hour, Period::Day]);
+})->with(['requests', 'queries', 'outgoing requests', 'commands', 'mail', 'notifications'])->with([Period::Hour, Period::Day]);
 
 it('compares with exactly the buckets before', function (EventDefinition $definition, array $tables): void {
     foreach (Period::offered(30) as $period) {

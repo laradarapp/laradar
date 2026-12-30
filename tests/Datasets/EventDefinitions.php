@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 use App\Services\ClickHouse\ClickHouse;
 use App\Services\ClickHouse\Definitions\CacheDefinition;
+use App\Services\ClickHouse\Definitions\CommandDefinition;
 use App\Services\ClickHouse\Definitions\EventDefinition;
 use App\Services\ClickHouse\Definitions\ExceptionDefinition;
 use App\Services\ClickHouse\Definitions\LogDefinition;
+use App\Services\ClickHouse\Definitions\MailDefinition;
+use App\Services\ClickHouse\Definitions\NotificationDefinition;
 use App\Services\ClickHouse\Definitions\OutgoingRequestDefinition;
 use App\Services\ClickHouse\Definitions\QueryDefinition;
 use App\Services\ClickHouse\Definitions\RequestDefinition;
@@ -66,6 +69,20 @@ function eventDefinitions(): array
             'level' => ['info', 'ERROR', 'warning', 'debug', 'alert', 'custom'][$number % 6],
             'message' => "Line {$number} of {$group}",
             'context' => '{}',
+        ]]],
+        'commands' => [new CommandDefinition, ['command_events' => fn (int $group, int $number): array => [
+            'name' => "orders:command-{$group}",
+            'outcome' => $number % 4 === 3 ? 'failed' : 'successful',
+            'duration' => ($group * 37 + $number * 1_009) % 5_000,
+        ]]],
+        'mail' => [new MailDefinition, ['mail_events' => fn (int $group, int $number): array => [
+            'class' => "App\\Mail\\M{$group}",
+            'duration' => ($group * 37 + $number * 1_009) % 5_000,
+        ]]],
+        'notifications' => [new NotificationDefinition, ['notification_events' => fn (int $group, int $number): array => [
+            'class' => "App\\Notifications\\N{$group}",
+            'channel' => $group % 2 === 0 ? 'mail' : 'slack',
+            'duration' => ($group * 37 + $number * 1_009) % 5_000,
         ]]],
     ];
 }
