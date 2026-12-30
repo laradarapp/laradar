@@ -28,7 +28,9 @@ it('reads the events of one environment only', function (EventDefinition $defini
         storeEventGroups($environment->uuid, $tables, $counts, fn (int $number): DateTimeInterface => now()->toImmutable()
             ->setTimestamp($number % 2 === 0 ? $window->end() - 1 : $window->start - 1));
         app(ClickHouse::class)->insert('user_details', [[
-            'environment_uuid' => $environment->uuid, 'user_id' => '1', 'name' => "User of {$environment->uuid}",
+            // The name has the 1 that is searched for below, which a UUID may lack.
+            'environment_uuid' => $environment->uuid, 'user_id' => '1',
+            'name' => "User 1 of {$environment->uuid}",
             'timestamp' => now()->format('Y-m-d H:i:s.u'),
         ]], Str::uuid7().':user_details');
     };

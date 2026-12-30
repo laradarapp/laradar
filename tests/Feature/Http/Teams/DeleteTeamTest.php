@@ -73,6 +73,8 @@ it('deletes the team with its environments, whatever ClickHouse does', function 
     $figures = fn (): int => $this->storedFigures($uuids)['rows'];
     $users = User::count();
     expect($figures())->toBe(2);
+    // The drainer above says so when it is the first to set how long this database keeps events.
+    $this->logged = [];
 
     $real = config('laradar.clickhouse.port');
     if ($port !== null) {
