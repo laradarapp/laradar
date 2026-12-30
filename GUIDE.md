@@ -516,7 +516,8 @@ Laradar is away.
    go back, use that old `compose.yaml` with that backup, as in [Restoring](#restoring). Users, teams, environments and tokens that changed since
    the backup are lost then, and apps with a newer token are refused. Whether an older version works with the newer tables of ClickHouse has
    not been tried.
-2. Replace `compose.yaml` by that of the new version, and compare its `compose.env.example` with your `.env` for new settings.
+2. Replace `compose.yaml` by that of the new version, and compare its `compose.env.example` with your `.env` for new settings. **If anything below `networks`
+   has changed, type `docker compose down` first,** without `--volumes`. Otherwise the containers no longer find each other: pages answer `500`, and sending `503`.
 3. Then, in this order. If one fails, the rest is not run:
 
    ```bash
@@ -567,5 +568,6 @@ This section goes once each point was shown with the released image.
 - **Neither database can be reached** from another machine. Neither has a port on the server.
 - **The image on x86_64.** It was built and run on arm64 only.
 - **All four containers come back** after the server restarts.
+- **A server whose kernel was started without IPv6.** The network of Laradar asks for it. With IPv6 only switched off by `sysctl`, everything starts.
 - **The watcher on a real Linux server:** its x86_64 program, which was only run emulated, and its service after a restart of the server. Its image,
   its arm64 program and a spool that several users share were shown in containers.

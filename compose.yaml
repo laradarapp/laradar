@@ -123,3 +123,8 @@ volumes:
   certificates:
   postgres:
   clickhouse:
+
+networks:
+  default:
+    # Without this, visitors over IPv6 all seem to come from Docker's gateway and share one limit on attempts.
+    enable_ipv6: true

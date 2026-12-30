@@ -130,6 +130,11 @@ it('does not take the set-up of ClickHouse for its start', function (): void {
         ->and(json_decode($check[1])[1])->toBe('clickhouse-client');
 });
 
+it('tells visitors over IPv6 apart', function (): void {
+    // Otherwise Docker gives them all the address of its gateway, and one of them can use up the attempts of everybody.
+    expect($this->compose)->toMatch('/^networks:\n  default:\n(?:    #.*\n)*    enable_ipv6: true$/m');
+});
+
 it('gives Laradar only variables that are read', function (): void {
     preg_match('/^x-laradar:.*?^  environment:\n(.*?)\n\n/ms', $this->compose, $block);
     preg_match_all('/^    ([A-Z_]+):/m', $block[1], $names);
