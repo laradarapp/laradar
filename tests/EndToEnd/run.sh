@@ -6,9 +6,14 @@
 #
 #   bash tests/EndToEnd/run.sh
 #
-# It needs Docker, PHP 8.4, Composer, Rust, jq, network access and the ports below. PostgreSQL and ClickHouse
-# run in containers of its own, which it removes afterwards, together with its spools. After a failure it
-# keeps its directory, for the logs.
+# It needs PHP 8.4, Composer, Rust, jq, network access, the ports below, and the PostgreSQL and ClickHouse servers
+# of the server's .env file. On both it creates one database of its own, named laradar_e2e_..., and drops it
+# afterwards. Other projects share these servers, so it never stops them: Laradar reaches them through forwarders,
+# and an "outage" is a forwarder that is stopped. After a failure it keeps its directory, for the logs.
+#
+# ClickHouse is away for 20 seconds. This takes the time after which the banner appears by itself, and more:
+#
+#   CLICKHOUSE_OUTAGE_SECONDS=600 bash tests/EndToEnd/run.sh
 
 set -euo pipefail
 
@@ -17,33 +22,32 @@ BEACON=${BEACON_DIR:-$HOME/Code/laradar/laradar-beacon}
 WATCHER=${WATCHER_DIR:-$HOME/Code/laradar/laradar-watcher}
 COMPOSER=${COMPOSER_PHAR:-$HOME/Library/Application Support/io.yerd.Yerd/tools/composer/composer.phar}
 
-CLICKHOUSE_IMAGE=clickhouse/clickhouse-server:26.8.80.15
-POSTGRES_IMAGE=postgres:18-alpine
+CLICKHOUSE_OUTAGE_SECONDS=${CLICKHOUSE_OUTAGE_SECONDS:-20}
+
 LARADAR_PORT=8791
 APP_PORT=8792
 CLICKHOUSE_PORT=18124
 POSTGRES_PORT=18125
 
-RUN=laradar_e2e_$(date +%Y%m%d%H%M%S)
-CLICKHOUSE=$RUN-clickhouse
-POSTGRES=$RUN-postgres
+DATABASE=laradar_e2e_$(date +%Y%m%d%H%M%S)_$$
+HAS_DATABASE=
 WORK=$(mktemp -d)
 SPOOL=$WORK/laradar-spool
 APP=$WORK/app
 PIDS=()
 WEB_PID=
 WATCHER_PID=
+DRAINER_PID=
 TRAFFIC_PID=
-CONTAINERS=()
+CLICKHOUSE_PID=
+POSTGRES_PID=
 PORTS=()
 
 # Never exported: the monitored app would inherit it. No free-space floor, so that a full disk of this machine
-# does not fail the run.
-LARADAR=(env DB_CONNECTION=pgsql DB_HOST=127.0.0.1 DB_PORT=$POSTGRES_PORT DB_USERNAME=postgres DB_PASSWORD= DB_DATABASE=laradar
-    CLICKHOUSE_HOST=127.0.0.1 CLICKHOUSE_PORT=$CLICKHOUSE_PORT CLICKHOUSE_DATABASE=laradar
-    CLICKHOUSE_USERNAME=default CLICKHOUSE_PASSWORD= LARADAR_SPOOL_PATH="$SPOOL" LARADAR_SPOOL_MIN_FREE_BYTES=0
-    LOG_CHANNEL=stderr
-    php8.4 "$SERVER/artisan")
+# does not fail the run. The users and passwords of both databases come from .env.
+LARADAR=(env DB_CONNECTION=pgsql DB_URL= DB_HOST=127.0.0.1 DB_PORT=$POSTGRES_PORT DB_DATABASE="$DATABASE"
+    CLICKHOUSE_HOST=127.0.0.1 CLICKHOUSE_PORT=$CLICKHOUSE_PORT CLICKHOUSE_DATABASE="$DATABASE"
+    LARADAR_SPOOL_PATH="$SPOOL" LARADAR_SPOOL_MIN_FREE_BYTES=0 LOG_CHANNEL=stderr php8.4 "$SERVER/artisan")
 
 stage() { printf '\n== %s\n' "$1"; }
 ok() { printf '   ok: %s\n' "$1"; }
@@ -66,6 +70,8 @@ wait_for() {
 # Connects without sending a request, because the monitored app records every request.
 listening() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
 
+databases() { php8.4 "$SERVER/tests/EndToEnd/databases.php" "$@"; }
+
 files() { find "$1" -type f -name "$2" 2>/dev/null | wc -l | tr -d ' '; }
 
 cleanup() {
@@ -78,13 +84,20 @@ cleanup() {
         touch "$WORK/stop-traffic"
         wait "$TRAFFIC_PID"
     fi
-    for pid in ${PIDS[@]+"${PIDS[@]}"} $WATCHER_PID $WEB_PID; do kill "$pid" 2>/dev/null; done
-    for pid in ${PIDS[@]+"${PIDS[@]}"} $WATCHER_PID $WEB_PID; do wait "$pid" 2>/dev/null; done
+    # It may be paused, and would not end then.
+    [[ -z $DRAINER_PID ]] || kill -CONT "$DRAINER_PID" 2>/dev/null
+    local pids=(${PIDS[@]+"${PIDS[@]}"} $WATCHER_PID $WEB_PID $DRAINER_PID $CLICKHOUSE_PID $POSTGRES_PID)
+    for pid in ${pids[@]+"${pids[@]}"}; do kill "$pid" 2>/dev/null; done
+    for pid in ${pids[@]+"${pids[@]}"}; do wait "$pid" 2>/dev/null; done
 
-    for container in ${CONTAINERS[@]+"${CONTAINERS[@]}"}; do
-        docker unpause "$container" >/dev/null 2>&1
-        docker rm --force --volumes "$container" >/dev/null || status=1
-    done
+    if [[ -n $HAS_DATABASE ]]; then
+        if [[ $DATABASE == laradar_e2e_* ]] && databases drop "$DATABASE"; then
+            ok "dropped $DATABASE"
+        else
+            printf '   FAILED: could not drop %s\n' "$DATABASE" >&2
+            status=1
+        fi
+    fi
 
     for port in ${PORTS[@]+"${PORTS[@]}"}; do
         if listening "$port"; then
@@ -153,17 +166,45 @@ WATCHER_BINARY=$(cd "$WATCHER" && cargo metadata --format-version 1 --no-deps | 
 ok 'the watcher is built'
 
 stage 'From empty databases to an environment'
-CONTAINERS+=("$CLICKHOUSE")
-docker run --detach --name "$CLICKHOUSE" --env CLICKHOUSE_SKIP_USER_SETUP=1 --env CLICKHOUSE_DB=laradar \
-    --publish "127.0.0.1:$CLICKHOUSE_PORT:8123" "$CLICKHOUSE_IMAGE" >/dev/null
-CONTAINERS+=("$POSTGRES")
-docker run --detach --name "$POSTGRES" --env POSTGRES_HOST_AUTH_METHOD=trust --env POSTGRES_DB=laradar \
-    --publish "127.0.0.1:$POSTGRES_PORT:5432" "$POSTGRES_IMAGE" >/dev/null
-# Over TCP, because the image first runs a temporary server that only has a socket.
-postgres_ready() { docker exec "$POSTGRES" pg_isready --host=127.0.0.1 --username=postgres --dbname=laradar; }
-wait_for 60 'PostgreSQL is ready' postgres_ready
-wait_for 60 'ClickHouse is ready' \
-    curl --silent --fail --data 'EXISTS DATABASE laradar' "http://127.0.0.1:$CLICKHOUSE_PORT/?database=laradar"
+# forward <port> <host:port, or "hold" to accept connections and never answer> <description>
+forward() {
+    php8.4 "$SERVER/tests/EndToEnd/forward.php" "$1" "$2" >>"$WORK/forward.log" 2>&1 &
+    FORWARDER_PID=$!
+    wait_for 15 "$3" listening "$1"
+}
+# Killing a forwarder drops its open connections too.
+stop_forwarder() {
+    kill -KILL "$1"
+    wait "$1" 2>/dev/null || true
+    ! listening "$2" || fail "port $2 still answers"
+}
+CLICKHOUSE_ADDRESS=$(databases address clickhouse)
+POSTGRES_ADDRESS=$(databases address postgres)
+start_clickhouse() {
+    forward $CLICKHOUSE_PORT "$CLICKHOUSE_ADDRESS" 'ClickHouse can be reached'
+    CLICKHOUSE_PID=$FORWARDER_PID
+}
+hang_clickhouse() {
+    stop_clickhouse
+    forward $CLICKHOUSE_PORT hold 'ClickHouse accepts connections, but never answers'
+    CLICKHOUSE_PID=$FORWARDER_PID
+}
+stop_clickhouse() {
+    stop_forwarder "$CLICKHOUSE_PID" $CLICKHOUSE_PORT
+    CLICKHOUSE_PID=
+}
+start_postgres() {
+    forward $POSTGRES_PORT "$POSTGRES_ADDRESS" 'PostgreSQL can be reached'
+    POSTGRES_PID=$FORWARDER_PID
+}
+stop_postgres() {
+    stop_forwarder "$POSTGRES_PID" $POSTGRES_PORT
+    POSTGRES_PID=
+}
+start_clickhouse
+start_postgres
+HAS_DATABASE=yes
+databases create "$DATABASE" || fail 'could not create the databases'
 "${LARADAR[@]}" migrate --force >"$WORK/migrate.log" 2>&1 || fail 'migrate'
 PASSWORD=$(php8.4 -r 'echo bin2hex(random_bytes(12));')
 "${LARADAR[@]}" laradar:user --name=Tester --email=tester@example.com --team=Testers --password="$PASSWORD" \
@@ -232,7 +273,7 @@ three_chunks() { [[ $(files "$READY" '*.ndjson') == 3 ]]; }
 wait_for 5 'one chunk for each visit is in ready/' three_chunks
 
 stage 'Confirmed while ClickHouse is down'
-docker pause "$CLICKHOUSE" >/dev/null
+hang_clickhouse
 AGENT=(env LARADAR_URL="http://127.0.0.1:$LARADAR_PORT" LARADAR_TOKEN="$TOKEN" LARADAR_SPOOL="$APP/storage/laradar"
     "$WATCHER_BINARY")
 "${AGENT[@]}" check >"$WORK/check.log" 2>&1 || fail 'laradar-watcher check'
@@ -253,9 +294,16 @@ delivered() { spool_empty && [[ $(files "$SPOOL/incoming" "${ENVIRONMENT}_*.gz")
 wait_for 30 "the watcher's spool is empty and the batch is in incoming/" delivered
 
 stage 'Visible within 30 seconds'
-docker unpause "$CLICKHOUSE" >/dev/null
-"${LARADAR[@]}" laradar:drain >"$WORK/drain.log" 2>&1 &
-PIDS+=($!)
+stop_clickhouse
+start_clickhouse
+DRAINERS=0
+# Each drainer has a log of its own.
+start_drainer() {
+    DRAINERS=$((DRAINERS + 1))
+    "${LARADAR[@]}" laradar:drain >"$WORK/drain-$DRAINERS.log" 2>&1 &
+    DRAINER_PID=$!
+}
+start_drainer
 wait_for 30 'the three waiting requests are on the Requests page' \
     recorded 'map(.path) | sort == ["/hello", "/items", "/items/{item}"]'
 
@@ -290,23 +338,15 @@ stop_traffic() {
 
 served() { wc -l <"$WORK/served" | tr -d ' '; }
 
-# stored <expression>: asks ClickHouse directly, because the Requests page shows only 100
-stored() {
-    curl --silent --show-error --fail "http://127.0.0.1:$CLICKHOUSE_PORT/?database=laradar" \
-        --data "SELECT $1 FROM request_events WHERE environment_uuid = '$ENVIRONMENT'"
-}
-stored_requests() { [[ $(stored 'uniqExact(execution_id)') == "$1" ]]; }
+# stored <expression> [<table>]: asks ClickHouse directly, because the Requests page shows only 100
+stored() { databases query "$DATABASE" "SELECT $1 FROM ${2:-request_events} WHERE environment_uuid = '$ENVIRONMENT'"; }
+# Rows as well as distinct executions, or a request that is stored twice would go unnoticed.
+stored_requests() { [[ $(stored "concat(count(), ' ', uniqExact(execution_id))") == "$1 $1" ]]; }
 
 batch_waits() { [[ $(files "$BATCHES" '*.gz') -ge 1 ]]; }
 probe_answers() {
     [[ $(curl --silent --output /dev/null --write-out '%{http_code}' --header "Authorization: Bearer $TOKEN" \
         "http://127.0.0.1:$LARADAR_PORT/api/v1/ingest") == "$1" ]]
-}
-
-stop_postgres() { docker stop "$POSTGRES" >/dev/null; }
-start_postgres() {
-    docker start "$POSTGRES" >/dev/null
-    wait_for 60 'PostgreSQL is ready' postgres_ready
 }
 
 # outage <name> <web|watcher|postgres>
@@ -342,6 +382,80 @@ outage() {
 outage 'the watcher' watcher
 outage 'Laradar' web
 outage 'PostgreSQL' postgres
+
+stage 'ClickHouse stopped, and the drainer killed twice'
+kill_drainer() {
+    kill -KILL "$DRAINER_PID"
+    wait "$DRAINER_PID" 2>/dev/null || true
+    DRAINER_PID=
+}
+page_has_no_figures() { web "/environments/$ENVIRONMENT/requests" | jq --exit-status '.props | has("requests") and .requests == null'; }
+banner() { web "/environments/$ENVIRONMENT/settings" | jq --exit-status ".props.pipeline | $1"; }
+status_exits() {
+    local code=0
+    "${LARADAR[@]}" laradar:status >"$WORK/status.log" 2>&1 || code=$?
+    [[ $code == "$1" ]] || fail "laradar:status exited with $code instead of $1: $(<"$WORK/status.log")"
+    ok "laradar:status exits $1"
+}
+waits_for_clickhouse() { grep -q 'Could not drain the spool.*"drain_batch":null' "$WORK/drain-$DRAINERS.log"; }
+batches_are_accepted() { [[ $(files "$SPOOL/incoming" '*.gz') -ge 1 ]]; }
+# Rows, their hourly summary and the receipts of their batches.
+everything_agrees() {
+    stored_requests "$1" && [[ $(stored 'sum(events)' event_rollups) == "$1" && $(stored 'sum(event_count)' ingest_receipts) == "$1" ]]
+}
+
+banner '. == null' >/dev/null || fail 'the banner is shown before the outage'
+status_exits 0
+before=$(served)
+start_traffic
+sleep 2
+stop_clickhouse
+stopped=$SECONDS
+page_has_no_figures >/dev/null || fail 'the Requests page does not say that its data is unavailable'
+ok 'the Requests page opens, without figures'
+status_exits 1
+
+kill_drainer
+start_drainer
+wait_for 30 'the drainer was killed, and its successor waits for ClickHouse' waits_for_clickhouse
+while ((SECONDS - stopped < CLICKHOUSE_OUTAGE_SECONDS)); do sleep 1; done
+wait_for 30 'batches are still accepted' batches_are_accepted
+if ((CLICKHOUSE_OUTAGE_SECONDS < 300)); then
+    batch=$(find "$SPOOL/incoming" -type f -name '*.gz' | head -n 1)
+    php8.4 -r 'exit(touch($argv[1], time() - 360) ? 0 : 1);' "$batch" || fail 'could not make a batch older'
+fi
+wait_for 60 'the banner is shown' banner '.behind != null'
+ok "it says that stored events are $(banner '.behind' | tr -d '"') behind"
+status_exits 1
+
+start_clickhouse
+returned=$SECONDS
+# A sealed directory lives for a moment only, so this looks without a pause, and stops the drainer to look twice.
+deadline=$((SECONDS + 60))
+while :; do
+    ((SECONDS < deadline)) || fail 'the drainer was never caught with a sealed batch'
+    compgen -G "$SPOOL/sealed/*" >/dev/null || continue
+    kill -STOP "$DRAINER_PID"
+    sleep 0.1
+    if sealed=$(compgen -G "$SPOOL/sealed/*"); then
+        break
+    fi
+    kill -CONT "$DRAINER_PID"
+done
+kill_drainer
+ok "the drainer was killed again, and left a sealed batch with: $(ls "$sealed" | sed "s/^${ENVIRONMENT}_.*\\././" | sort | uniq -c | xargs)"
+start_drainer
+sleep 2
+stop_traffic
+
+expected=$(served)
+wait_for 90 "ClickHouse was away for $((returned - stopped)) seconds; rows, summary and receipts all say $expected" \
+    everything_agrees "$expected"
+ok "$((expected - before)) of them were made from just before to just after the stop"
+wait_for 10 'the banner is gone' banner '. == null'
+status_exits 0
+[[ $(files "$SPOOL/quarantine" '*') == 0 ]] || fail 'something is in quarantine'
+ok 'quarantine is empty'
 
 stage 'A full spool'
 stop_watcher
