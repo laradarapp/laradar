@@ -114,17 +114,21 @@ function expectNonMembersToBeRefused(): void
 
 /**
  * Sends every request of a team as one of its members, except the changes that a member may make.
+ *
+ * @param  list<string>  $memberRoutes
  */
-function expectMembersToReachOnlyTheirRoutes(): void
+function expectMembersToReachOnlyTheirRoutes(array $memberRoutes = MEMBER_ROUTES): void
 {
     $user = User::factory()->create();
     $environment = Environment::factory()->for(Team::factory()->withMember($user))->create();
     $requests = requestsFor(belongsToTeam(...), $environment);
 
-    expect($requests)->not->toBeEmpty();
+    // An address that no route has any more would otherwise stay listed, and let a later one in.
+    $unknown = implode(', ', array_diff($memberRoutes, array_column($requests, 2)));
+    expect($unknown)->toBe('', "There is no route for {$unknown}.");
 
     foreach ($requests as [$method, $uri, $route]) {
-        $isForMembers = in_array($route, MEMBER_ROUTES, true);
+        $isForMembers = in_array($route, $memberRoutes, true);
 
         if ($isForMembers && $method !== 'GET') {
             continue;
@@ -132,7 +136,7 @@ function expectMembersToReachOnlyTheirRoutes(): void
 
         $status = test()->actingAs($user)->call($method, $uri)->getStatusCode();
 
-        expect($status === 403)->toBe(! $isForMembers, "{$route} answered {$status} to a member.");
+        expect($isForMembers ? $status < 400 : $status === 403)->toBeTrue("{$route} answered {$status} to a member.");
     }
 }
 
@@ -149,6 +153,18 @@ it('fails for a route that lets members in and is not listed', function (): void
 
     expectMembersToReachOnlyTheirRoutes();
 })->throws(ExpectationFailedException::class, 'GET teams/{team}/things answered 200 to a member.');
+
+it('fails for a listed route that is broken or missing', function (): void {
+    $listed = [...MEMBER_ROUTES, 'GET teams/{team}/things'];
+
+    expect(fn () => expectMembersToReachOnlyTheirRoutes($listed))
+        ->toThrow(ExpectationFailedException::class, 'There is no route for GET teams/{team}/things.');
+
+    Route::middleware(['web', 'auth', 'can:view,team'])->get('/teams/{team}/things', fn (Team $team) => abort(404));
+
+    expect(fn () => expectMembersToReachOnlyTheirRoutes($listed))
+        ->toThrow(ExpectationFailedException::class, 'GET teams/{team}/things answered 404 to a member.');
+});
 
 it('also walks routes that name only a user or an invitation', function (string $uri): void {
     Route::middleware(['web', 'auth'])->get("/{$uri}", fn (): string => '');
