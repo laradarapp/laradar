@@ -21,6 +21,12 @@ final readonly class ApplyRetentionAction
         'exception_events' => 'timestamp',
         'cache_events' => 'timestamp',
         'log_events' => 'timestamp',
+        'queued_job_events' => 'timestamp',
+        'job_attempt_events' => 'timestamp',
+        'command_events' => 'timestamp',
+        'scheduled_task_events' => 'timestamp',
+        'mail_events' => 'timestamp',
+        'notification_events' => 'timestamp',
         'user_details' => 'timestamp',
         'event_rollups' => 'bucket',
     ];

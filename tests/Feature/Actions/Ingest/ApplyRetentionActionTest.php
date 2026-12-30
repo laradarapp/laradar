@@ -13,7 +13,8 @@ beforeEach(function (): void {
     // Every change of the retention writes a new part for each one that other tests left.
     $this->emptyTables(
         'request_events', 'query_events', 'outgoing_request_events', 'exception_events', 'cache_events', 'log_events',
-        'user_details', 'event_rollups',
+        'queued_job_events', 'job_attempt_events', 'command_events', 'scheduled_task_events', 'mail_events',
+        'notification_events', 'user_details', 'event_rollups',
     );
 
     $this->keep = function (int $days): void {
@@ -86,7 +87,8 @@ it('changes a table only when its retention differs, and never the receipts', fu
         SQL), 'ttl', 'name');
     $tables = [
         'request_events', 'query_events', 'outgoing_request_events', 'exception_events', 'cache_events', 'log_events',
-        'user_details', 'event_rollups',
+        'queued_job_events', 'job_attempt_events', 'command_events', 'scheduled_task_events', 'mail_events',
+        'notification_events', 'user_details', 'event_rollups',
     ];
 
     ($this->keep)(30);

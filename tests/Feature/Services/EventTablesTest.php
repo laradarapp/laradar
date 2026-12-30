@@ -13,6 +13,12 @@ dataset('event tables', [
     'exception_events',
     'cache_events',
     'log_events',
+    'queued_job_events',
+    'job_attempt_events',
+    'command_events',
+    'scheduled_task_events',
+    'mail_events',
+    'notification_events',
 ]);
 
 beforeEach(function (): void {

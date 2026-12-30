@@ -164,7 +164,8 @@ abstract class TestCase extends BaseTestCase
                 .($table === 'user_details' ? 'FINAL ' : '').$where,
             [
                 'request_events', 'query_events', 'outgoing_request_events', 'exception_events', 'cache_events',
-                'log_events', 'user_details',
+                'log_events', 'queued_job_events', 'job_attempt_events', 'command_events', 'scheduled_task_events',
+                'mail_events', 'notification_events', 'user_details',
             ],
         )));
         $summarised = $counts("SELECT source AS name, sum(events) AS number FROM event_rollups {$where} GROUP BY source");
