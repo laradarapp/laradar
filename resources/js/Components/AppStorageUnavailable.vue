@@ -26,7 +26,7 @@ function tryAgain() {
         role="alert"
     >
         <span class="flex size-14 items-center justify-center rounded-full bg-warning-surface">
-            <TriangleAlert class="size-[26px] text-warning" aria-hidden="true" />
+            <TriangleAlert class="size-7 text-warning" :stroke-width="1.8" aria-hidden="true" />
         </span>
         <h2 class="text-lg font-semibold">Request data is unavailable</h2>
         <p class="w-130 text-[13px] text-ink-muted">
