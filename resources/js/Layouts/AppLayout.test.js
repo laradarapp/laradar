@@ -1,6 +1,6 @@
 import { createSSRApp, h } from 'vue';
 import { renderToString } from 'vue/server-renderer';
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import AppLayout from './AppLayout.vue';
 
 const current = vi.hoisted(() => ({}));
@@ -10,6 +10,8 @@ vi.mock('@inertiajs/vue3', () => ({
     router: { on: () => () => {} },
     usePage: () => current,
 }));
+
+afterEach(() => vi.useRealTimers());
 
 async function links(url, component) {
     Object.assign(current, {
@@ -66,4 +68,21 @@ it('marks Members on the page that deletes the team', async () => {
     const html = await renderToString(createSSRApp({ render: () => h(AppLayout) }));
 
     expect(html.match(/<a[^>]*aria-current="page"[^>]*>/g)).toEqual([expect.stringContaining('/teams/1/members')]);
+});
+
+it.each([
+    ['is loading', undefined, null],
+    ['is unknown', null, null],
+    ['is recent', { last_event_at: '2026-12-29T13:00:00Z' }, ['Receiving events', 'bg-ok']],
+    ['is old', { last_event_at: '2026-12-27T11:00:00Z' }, ['No events for 3 days', 'bg-warning']],
+    ['was never', { last_event_at: null }, ['No events received', 'bg-ink-faint']],
+])('says whether the environment receives events when the last one %s', async (_, receiving, expected) => {
+    vi.useFakeTimers({ now: new Date('2026-12-30T12:00:00Z') });
+    await links('/environments/abc/requests', 'Events/Requests');
+    current.props.receiving = receiving;
+    const html = await renderToString(createSSRApp({ render: () => h(AppLayout) }));
+    const [, text, dot] = html.match(/>\s*((?:Receiving|No) events[^<]*?)\s*<span class="(?:[^"]* )?(bg-[\w-]+)/) ?? [];
+
+    expect(expected).toEqual(text ? [text, dot] : null);
+    expect(html.includes('events received') || html.includes('Receiving events') || html.includes('No events')).toBe(expected !== null);
 });

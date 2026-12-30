@@ -10,6 +10,8 @@ import AppPipelineBanner from '@/Components/AppPipelineBanner.vue';
 import AppToast from '@/Components/AppToast.vue';
 import AppUserMenu from '@/Components/AppUserMenu.vue';
 import { changeQuery } from '@/composables/changeQuery.js';
+import { describeReceiving, receivingDots } from '@/composables/receiving.js';
+import { useFiguresRequest } from '@/composables/useFiguresRequest.js';
 
 const page = usePage();
 // null for a user without a team, who can only create one and change their profile.
@@ -17,6 +19,22 @@ const team = computed(() => page.props.team);
 const environment = computed(() => page.props.environment);
 const switcher = computed(() => page.props.switcher);
 const pipeline = computed(() => page.props.pipeline);
+
+// Whether the environment receives events. It arrives after the page. While it loads, and when nobody knows, there is
+// nothing to say.
+const receiving = computed(() => {
+    const lastEvent = page.props.receiving;
+
+    if (!environment.value || !lastEvent) {
+        return null;
+    }
+
+    const { state, text } = describeReceiving(lastEvent.last_event_at);
+
+    return { dot: receivingDots[state], text: state === 'receiving' ? 'Receiving events' : text };
+});
+// Its failure must not cover the page.
+useFiguresRequest('receiving', () => page.props.receiving === undefined);
 
 const teams = computed(() =>
     switcher.value.teams.map(({ id, name }) => ({ href: `/teams/${id}/members`, label: name, active: id === team.value.id })),
@@ -111,7 +129,13 @@ const groups = [
                     </AppMenu>
                 </div>
             </div>
-            <AppUserMenu :name="page.props.user.name" />
+            <div class="flex items-center gap-3">
+                <p v-if="receiving" class="flex items-center gap-3 text-xs text-topbar-muted">
+                    {{ receiving.text }}
+                    <span class="size-[7px] rounded-full" :class="receiving.dot" aria-hidden="true" />
+                </p>
+                <AppUserMenu :name="page.props.user.name" />
+            </div>
         </header>
 
         <div class="flex flex-1">

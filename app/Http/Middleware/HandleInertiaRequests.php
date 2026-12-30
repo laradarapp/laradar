@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Actions\Environments\FindLastEventAction;
+use App\Actions\Events\DeferFiguresAction;
 use App\Http\Resources\EnvironmentResource;
 use App\Http\Resources\TeamResource;
 use App\Models\Environment;
+use App\Services\ClickHouse\EventScope;
 use App\Services\Spool\SpoolStatus;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\ResourceCollection;
+use Inertia\DeferProp;
 use Inertia\Inertia;
 use Inertia\Middleware;
 use Symfony\Component\HttpFoundation\Response;
@@ -25,7 +29,11 @@ final class HandleInertiaRequests extends Middleware
 
     protected $rootView = 'app';
 
-    public function __construct(private readonly SpoolStatus $spool) {}
+    public function __construct(
+        private readonly SpoolStatus $spool,
+        private readonly DeferFiguresAction $deferFigures,
+        private readonly FindLastEventAction $findLastEvent,
+    ) {}
 
     /**
      * The browser keeps the props of every visited page, such as ingest tokens. Encrypted, they are unreadable
@@ -50,7 +58,27 @@ final class HandleInertiaRequests extends Middleware
             'user' => fn (): ?array => $request->user()?->only('name'),
             'switcher' => fn (): ?array => $request->user() === null ? null : $this->switcher($request),
             'pipeline' => fn (): ?array => $request->user() === null ? null : $this->pipelineWarning(),
+            ...($request->route()?->hasParameter('environment') ? $this->receiving($request) : []),
         ];
+    }
+
+    /**
+     * When events of the environment were last stored, in a request of its own, so that it holds up neither the page nor
+     * its figures.
+     *
+     * This runs before the policy, and possibly before the environment has been looked up. The read runs only once a page
+     * is rendered, which is after both.
+     *
+     * @return array<string, DeferProp>
+     */
+    private function receiving(Request $request): array
+    {
+        return ($this->deferFigures)(
+            ['receiving' => fn (): array => [
+                'last_event_at' => ($this->findLastEvent)(EventScope::forEnvironment($request->route('environment'))),
+            ]],
+            'receiving',
+        );
     }
 
     /**

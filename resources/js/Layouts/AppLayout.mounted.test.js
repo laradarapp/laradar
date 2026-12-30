@@ -5,10 +5,11 @@ import { mount } from '@/testing/mount.js';
 import AppLayout from './AppLayout.vue';
 
 const current = vi.hoisted(() => ({}));
+const listeners = vi.hoisted(() => ({}));
 
 vi.mock('@inertiajs/vue3', () => ({
     Link: (props, { slots }) => h('a', props, slots.default()),
-    router: { on: () => () => {} },
+    router: { on: (name, listener) => ((listeners[name] = listener), () => {}) },
     usePage: () => current,
 }));
 
@@ -74,4 +75,14 @@ it('offers only their profile to a user without a team', () => {
     expect(layout.all('a').map(({ props }) => props.href)).toEqual(['/profile']);
     // Only the user menu.
     expect(layout.all('button')).toHaveLength(1);
+});
+
+it('does not let the request for the last event cover the page when it fails, and only that one', () => {
+    Object.assign(current, { props: { team: teams[0], user: { name: 'Zoë' }, switcher: { teams, environments: null } } });
+    mount(AppLayout);
+    const [own, link] = [{ only: ['receiving'] }, { only: [] }];
+    [own, link].forEach((visit) => listeners.start({ detail: { visit } }));
+
+    expect(own.onHttpException()).toBe(false);
+    expect(link.onHttpException).toBeUndefined();
 });
