@@ -28,6 +28,15 @@ it('lets the web server pass on the largest batch', function (): void {
         ->and((int) $size[1] * $units[$size[2]])->toBeGreaterThanOrEqual(9 * 1_024 ** 2);
 });
 
+it('ends a request that does not arrive before PHP gives up on it', function (): void {
+    preg_match('/^\s*read_body (\d+)s$/m', file_get_contents(base_path('Caddyfile')), $arrival);
+    $php = parse_ini_file(base_path('docker-php.ini'));
+
+    // Without the first, a silent client keeps a thread for ever. PHP needs its usual 30 seconds on top of it.
+    expect($arrival)->toHaveCount(2)
+        ->and((int) $php['max_execution_time'])->toBe((int) $arrival[1] + 30);
+});
+
 it('keeps addresses out of the logs of the web server', function (): void {
     $lines = array_map(trim(...), file(base_path('Caddyfile')));
 

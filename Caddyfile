@@ -6,6 +6,13 @@
 	log {
 		exclude http.log.error
 	}
+	# How long a request may take to arrive. Without this a client that falls silent keeps one of the few PHP threads for
+	# as long as it likes, and PHP cannot stop waiting for it. A batch of 9 MiB needs about 1.3 Mbit/s to arrive in time.
+	servers {
+		timeouts {
+			read_body 60s
+		}
+	}
 }
 
 (laradar) {
