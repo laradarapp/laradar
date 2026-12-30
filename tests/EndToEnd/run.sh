@@ -47,7 +47,8 @@ FORWARDER_PID=
 PORTS=()
 
 # Never exported: the monitored app would inherit it. No free-space floor, so that a full disk of this machine
-# does not fail the run. No mail leaves this machine: links are copied from the pages. The users and passwords of both databases come from .env.
+# does not fail the run. No mail leaves this machine: links are copied from the pages. The users and passwords of both
+# databases come from .env.
 SETTINGS=(env DB_CONNECTION=pgsql DB_URL= DB_HOST=127.0.0.1 DB_PORT=$POSTGRES_PORT DB_DATABASE="$DATABASE"
     CLICKHOUSE_HOST=127.0.0.1 CLICKHOUSE_PORT=$CLICKHOUSE_PORT CLICKHOUSE_DATABASE="$DATABASE"
     LARADAR_SPOOL_PATH="$SPOOL" LARADAR_SPOOL_MIN_FREE_BYTES=0 LOG_CHANNEL=stderr
