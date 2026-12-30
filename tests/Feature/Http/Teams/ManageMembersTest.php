@@ -51,6 +51,16 @@ it('lets an owner remove a member, whose account stays', function (): void {
     expect(($this->roles)())->toBe([$this->owner->id => 'owner'])->and($this->member->fresh())->not->toBeNull();
 });
 
+it('leads owners who removed themselves home', function (): void {
+    $this->team->users()->updateExistingPivot($this->member, ['role' => 'owner']);
+
+    $this->actingAs($this->owner)->followingRedirects()->delete("{$this->url}/members/{$this->owner->id}")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page->component('Teams/Create'));
+
+    expect(($this->roles)())->toBe([$this->member->id => 'owner']);
+});
+
 it('lets a member leave', function (): void {
     $this->actingAs($this->member)->delete("{$this->url}/membership")
         ->assertRedirect('/')

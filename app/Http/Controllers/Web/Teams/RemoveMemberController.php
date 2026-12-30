@@ -8,6 +8,7 @@ use App\Actions\Teams\RemoveMemberAction;
 use App\Http\Controllers\Controller;
 use App\Models\Team;
 use App\Models\User;
+use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Routing\Attributes\Controllers\Authorize;
 use Illuminate\Routing\Attributes\Controllers\Middleware;
@@ -21,12 +22,17 @@ final class RemoveMemberController extends Controller
 {
     #[Delete('/teams/{team}/members/{user}', name: 'members.destroy')]
     #[ScopeBindings]
-    public function __invoke(Team $team, User $user, RemoveMemberAction $removeMember): RedirectResponse
-    {
+    public function __invoke(
+        Team $team,
+        User $user,
+        #[CurrentUser] User $currentUser,
+        RemoveMemberAction $removeMember,
+    ): RedirectResponse {
         $removeMember($team, $user);
 
         Inertia::flash('notice', "{$user->name} is removed from {$team->name}.");
 
-        return to_route('members.index', $team);
+        // Owners who removed themselves can no longer open the team.
+        return $user->is($currentUser) ? to_route('home') : to_route('members.index', $team);
     }
 }
