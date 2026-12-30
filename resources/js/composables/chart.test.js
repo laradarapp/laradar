@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { barLengths, chartLabels, describeChart } from './chart.js';
+import { barLengths, chartLabels, describeChart, linePoints } from './chart.js';
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -29,6 +29,24 @@ it('describes a chart by its totals', () => {
     expect(describeChart('Cache reads per hour', series, { hits: [1_000, 0, 204], misses: [0, 0, 0] })).toBe(
         'Cache reads per hour. Hits 1,204, Misses 0.',
     );
+});
+
+it('describes a line by its highest value, if there is one', () => {
+    const series = [{ key: 'success', label: '1/2/3xx' }];
+    const line = { key: 'p95', label: 'p95 duration' };
+
+    expect(describeChart('Requests', series, { success: [1, 0, 2], p95: [62_000, 0, 1_400_000] }, line)).toBe(
+        'Requests. 1/2/3xx 3. Highest p95 duration 1.4 s.',
+    );
+    expect(describeChart('Requests', series, { success: [0], p95: [0] }, line)).toBe('Requests. 1/2/3xx 0.');
+});
+
+it('has no point for a bar without requests, and shows one that stands alone', () => {
+    const joined = (value) => ({ value, symbol: 'none' });
+    const alone = (value) => ({ value, symbol: 'circle' });
+
+    expect(linePoints([5, 0, 7, 8, 0, 9, 0])).toEqual([alone(5), null, joined(7), joined(8), null, alone(9), null]);
+    expect(linePoints([0, 0, 4])).toEqual([null, null, alone(4)]);
 });
 
 it('draws a quiet hour beside a busy one so that a few errors neither vanish nor look like all of it', () => {

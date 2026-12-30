@@ -1,4 +1,5 @@
 import { formatCount } from './formatCount.js';
+import { formatDuration } from './formatDuration.js';
 import { formatBucket } from './formatTime.js';
 
 /** How many bars share a label, by the number of bars: hours by three, half days by two days, and so on. */
@@ -48,10 +49,27 @@ export function barLengths(series, height) {
 }
 
 /**
- * Says in words what a chart shows, for those who cannot see it.
+ * The points of a line of durations. A bar without requests has a duration of 0, which nothing real takes, and gets no
+ * point: the line would fall to the bottom there, as if everything had been fast.
+ *
+ * @param {number[]} durations one for each bar, in microseconds
+ * @returns {({value: number, symbol: string}|null)[]} a point without neighbours has a symbol, because there is no line to
+ *     show it
  */
-export function describeChart(title, series, numbers) {
-    const totals = series.map(({ key, label }) => `${label} ${formatCount(numbers[key].reduce((sum, number) => sum + number, 0))}`);
+export function linePoints(durations) {
+    return durations.map((value, bar) =>
+        value === 0 ? null : { value, symbol: durations[bar - 1] || durations[bar + 1] ? 'none' : 'circle' },
+    );
+}
 
-    return `${title}. ${totals.join(', ')}.`;
+/**
+ * Says in words what a chart shows, for those who cannot see it.
+ *
+ * @param {{key: string, label: string}|null} line of durations
+ */
+export function describeChart(title, series, numbers, line = null) {
+    const totals = series.map(({ key, label }) => `${label} ${formatCount(numbers[key].reduce((sum, number) => sum + number, 0))}`);
+    const highest = line === null ? 0 : Math.max(0, ...numbers[line.key]);
+
+    return `${title}. ${totals.join(', ')}.${highest === 0 ? '' : ` Highest ${line.label} ${formatDuration(highest)}.`}`;
 }
