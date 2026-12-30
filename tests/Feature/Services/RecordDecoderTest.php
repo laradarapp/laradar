@@ -6,6 +6,7 @@ use App\DTOs\Events\EventDto;
 use App\DTOs\Events\RequestEventDto;
 use App\DTOs\Events\UnreadableRecordException;
 use App\Services\Spool\RecordDecoder;
+use Illuminate\Support\Arr;
 
 beforeEach(function (): void {
     $this->environmentUuid = '0b8f7a52-6f0e-4c39-9d52-2f1f0a8f4c11';
@@ -79,6 +80,43 @@ it('decodes a record of every type', function (): void {
             'user_id' => '1207', 'name' => 'Zoë Müller', 'username' => 'zoe@example.com', 'missing' => 0,
             'timestamp' => '2026-12-29 10:15:10.254958',
         ]],
+    ]);
+});
+
+it('decodes a record of every type of background work', function (): void {
+    // The first of each type that the other sample does not have.
+    $rows = [];
+
+    foreach (explode("\n", trim(formatFixture('chunk-background.ndjson'))) as $line) {
+        $event = ($this->decodeLine)($line);
+        $rows[$event::table()] ??= Arr::except($event->toRow(), ['environment_uuid', 'timestamp', 'trace_id', 'execution_id']);
+    }
+
+    $job = [
+        'job_id' => '7f0f3f1e-4b0c-4d1b-9a55-2f6f0f1f7c11', 'class' => 'App\Jobs\ChargeCustomer', 'queue' => 'payments',
+    ];
+
+    expect(Arr::except($rows, ['exception_events', 'log_events']))->toBe([
+        'queued_job_events' => ['group_hash' => hash('xxh128', "App\\Jobs\\ChargeCustomer\0payments"), ...$job],
+        'job_attempt_events' => [
+            'group_hash' => hash('xxh128', "App\\Jobs\\ChargeCustomer\0payments"),
+            'duration' => 1_204_417, ...$job, 'outcome' => 'released',
+        ],
+        'mail_events' => [
+            'group_hash' => hash('xxh128', 'App\Mail\ReceiptMail'), 'duration' => 182_604, 'class' => 'App\Mail\ReceiptMail',
+        ],
+        'notification_events' => [
+            'group_hash' => hash('xxh128', "App\\Notifications\\PaymentReceived\0slack"),
+            'duration' => 94_311, 'class' => 'App\Notifications\PaymentReceived', 'channel' => 'slack',
+        ],
+        'command_events' => [
+            'group_hash' => hash('xxh128', 'orders:export'),
+            'duration' => 2_417_930, 'name' => 'orders:export', 'outcome' => 'successful',
+        ],
+        'scheduled_task_events' => [
+            'group_hash' => hash('xxh128', "tokens:prune\x000 3 * * *"), 'duration' => 388_102, 'is_timed' => 1,
+            'name' => 'tokens:prune', 'expression' => '0 3 * * *', 'outcome' => 'processed',
+        ],
     ]);
 });
 

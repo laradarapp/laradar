@@ -59,24 +59,27 @@ it('stores a receipt for every batch, once', function (): void {
 });
 
 it('stores a batch of every type', function (): void {
-    $all = $this->acceptBatch(recentBatch('chunk-all-types.ndjson'));
+    $all = $this->acceptBatch(recentBatch('chunk-all-types.ndjson', 'chunk-background.ndjson'));
     $requests = $this->acceptBatch(recentBatch(), $all[0]);
 
     ($this->drain)(($this->seal)());
 
     expect($this->everythingStored($all[0]))->toBe([
         'rows' => [
-            'cache_events' => 1, 'exception_events' => 1, 'log_events' => 2, 'outgoing_request_events' => 2,
-            'query_events' => 1, 'request_events' => 5, 'user_details' => 1,
+            'cache_events' => 1, 'command_events' => 2, 'exception_events' => 2, 'job_attempt_events' => 3, 'log_events' => 3,
+            'mail_events' => 2, 'notification_events' => 1, 'outgoing_request_events' => 2, 'query_events' => 1,
+            'queued_job_events' => 1, 'request_events' => 5, 'scheduled_task_events' => 3, 'user_details' => 1,
         ],
-        // The request and the exception of the signed-in user are both in "user" as well.
+        // The request and the exceptions of the signed-in user are in "user" as well, and "job" has the queued job beside
+        // its attempts.
         'summarised' => [
-            'cache_event' => 1, 'exception' => 1, 'log' => 2, 'outgoing_request' => 2, 'query' => 1, 'request' => 5, 'user' => 2,
+            'cache_event' => 1, 'command' => 2, 'exception' => 2, 'job' => 4, 'log' => 3, 'mail' => 2, 'notification' => 1,
+            'outgoing_request' => 2, 'query' => 1, 'request' => 5, 'scheduled_task' => 3, 'user' => 3,
         ],
-        'received' => 13,
+        'received' => 27,
         'receipts' => 2,
     ])
-        ->and(array_column(($this->receipts)($all[0]), 'event_count', 'batch_id'))->toEqual([$all[1] => 9, $requests[1] => 4])
+        ->and(array_column(($this->receipts)($all[0]), 'event_count', 'batch_id'))->toEqual([$all[1] => 23, $requests[1] => 4])
         ->and($this->spoolFiles('quarantine/records'))->toBe([])
         ->and($this->spoolFiles('*'))->toBe([]);
 });

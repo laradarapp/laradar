@@ -21,21 +21,27 @@ function formatFixture(string $name): string
 }
 
 /**
- * The golden batch, or another sample, with every timestamp moved by the same amount, so that its first record is one
- * minute old. Use it wherever records are stored: ClickHouse deletes events past the retention, and the fixture ages.
+ * The golden batch, or other samples, with the timestamps of each sample moved by the same amount, so that its first
+ * record is one minute old. Use it wherever records are stored: ClickHouse deletes events past the retention, and the
+ * fixture ages.
  */
-function recentBatch(string $name = 'batch.ndjson'): string
+function recentBatch(string ...$names): string
 {
-    $records = array_map(
-        fn (string $line): stdClass => json_decode($line, flags: JSON_THROW_ON_ERROR),
-        explode("\n", trim(formatFixture($name))),
-    );
-    $shift = (int) now()->subMinute()->getPreciseTimestamp(6) - $records[0]->timestamp;
+    $lines = [];
 
-    return gzencode(implode("\n", array_map(
-        fn (stdClass $record): string => json_encode([...(array) $record, 'timestamp' => $record->timestamp + $shift]),
-        $records,
-    ))."\n");
+    foreach ($names ?: ['batch.ndjson'] as $name) {
+        $records = array_map(
+            fn (string $line): stdClass => json_decode($line, flags: JSON_THROW_ON_ERROR),
+            explode("\n", trim(formatFixture($name))),
+        );
+        $shift = (int) now()->subMinute()->getPreciseTimestamp(6) - $records[0]->timestamp;
+
+        foreach ($records as $record) {
+            $lines[] = json_encode([...(array) $record, 'timestamp' => $record->timestamp + $shift]);
+        }
+    }
+
+    return gzencode(implode("\n", $lines)."\n");
 }
 
 /**

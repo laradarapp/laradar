@@ -21,7 +21,8 @@ final readonly class DrainSealedBatchAction
 {
     /**
      * The tables of all types of record, in the order in which they are filled. The receipts follow them, because
-     * a receipt says that everything else is stored.
+     * a receipt says that everything else is stored. A new table goes to the end, so that a batch which an older release
+     * began keeps the order of its markers.
      */
     private const array TABLES = [
         'request_events',
@@ -31,6 +32,12 @@ final readonly class DrainSealedBatchAction
         'cache_events',
         'log_events',
         'user_details',
+        'queued_job_events',
+        'job_attempt_events',
+        'command_events',
+        'scheduled_task_events',
+        'mail_events',
+        'notification_events',
     ];
 
     public function __construct(

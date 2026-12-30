@@ -5,12 +5,18 @@ declare(strict_types=1);
 namespace App\Services\Spool;
 
 use App\DTOs\Events\CacheEventDto;
+use App\DTOs\Events\CommandEventDto;
 use App\DTOs\Events\EventDto;
 use App\DTOs\Events\ExceptionEventDto;
+use App\DTOs\Events\JobAttemptEventDto;
 use App\DTOs\Events\LogEventDto;
+use App\DTOs\Events\MailEventDto;
+use App\DTOs\Events\NotificationEventDto;
 use App\DTOs\Events\OutgoingRequestEventDto;
 use App\DTOs\Events\QueryEventDto;
+use App\DTOs\Events\QueuedJobEventDto;
 use App\DTOs\Events\RequestEventDto;
+use App\DTOs\Events\ScheduledTaskEventDto;
 use App\DTOs\Events\UnreadableRecordException;
 use App\DTOs\Events\UserDetailsDto;
 
@@ -33,6 +39,12 @@ final readonly class RecordDecoder
         'cache_event' => CacheEventDto::class,
         'log' => LogEventDto::class,
         'user' => UserDetailsDto::class,
+        'queued_job' => QueuedJobEventDto::class,
+        'job_attempt' => JobAttemptEventDto::class,
+        'command' => CommandEventDto::class,
+        'scheduled_task' => ScheduledTaskEventDto::class,
+        'mail' => MailEventDto::class,
+        'notification' => NotificationEventDto::class,
     ];
 
     private const int MAX_LINE_BYTES = 256 * 1024;
