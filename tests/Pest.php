@@ -253,20 +253,23 @@ function atTheSameMoment(Closure $prepare, Closure $assert): void
 
         $assert(array_map(fn ($pipe): string => (string) stream_get_contents($pipe), array_values($children)));
     } finally {
-        DB::rollBack(0);
+        try {
+            DB::rollBack(0);
 
-        foreach (array_keys($children) as $child) {
-            posix_kill($child, SIGKILL);
-            pcntl_waitpid($child, $status);
+            foreach (array_keys($children) as $child) {
+                posix_kill($child, SIGKILL);
+                pcntl_waitpid($child, $status);
+            }
+
+            // In this order, because an environment keeps its team from being deleted.
+            foreach (['environments', 'teams', 'users', 'password_reset_tokens', 'sessions', 'cache'] as $table) {
+                DB::table($table)->delete();
+            }
+        } finally {
+            // Whatever failed, the next test must not commit what it stores.
+            config(['database.default' => $default]);
+            DB::purge('committed');
         }
-
-        // In this order, because an environment keeps its team from being deleted.
-        foreach (['environments', 'teams', 'users', 'password_reset_tokens', 'sessions', 'cache'] as $table) {
-            DB::table($table)->delete();
-        }
-
-        config(['database.default' => $default]);
-        DB::purge('committed');
     }
 }
 

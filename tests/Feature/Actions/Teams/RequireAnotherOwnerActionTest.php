@@ -69,3 +69,24 @@ it('keeps an owner when two of them are lost at the same moment', function (Clos
 
     expect(User::count())->toBe(0);
 })->with('ways to lose an owner');
+
+it('leaves the default connection as it was, even when its rows cannot be deleted', function (): void {
+    $default = config('database.default');
+
+    $attempt = fn () => atTheSameMoment(
+        prepare: function (): array {
+            // The last table to be emptied, and it has no rows.
+            DB::connection()->beforeExecuting(
+                fn (string $sql) => $sql === 'delete from "cache"' ? throw new RuntimeException('The connection is lost.') : null,
+            );
+
+            return [Team::factory()->create(), []];
+        },
+        assert: fn (): null => null,
+    );
+
+    expect($attempt)->toThrow(RuntimeException::class, 'The connection is lost.')
+        ->and(config('database.default'))->toBe($default)
+        ->and(DB::getConnections())->not->toHaveKey('committed')
+        ->and(Team::count())->toBe(0);
+});
