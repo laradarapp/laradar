@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Actions\Auth\ResetPasswordAction;
+use App\DTOs\Auth\ResetPasswordDto;
 use App\Mail\BrandedMail;
 use App\Models\User;
 use Illuminate\Log\Events\MessageLogged;
@@ -119,6 +121,30 @@ it('gives a new password once, ends all sessions, and signs nobody in', function
     ($this->reset)($token, ['password' => 'a-third-long-password', 'password_confirmation' => 'a-third-long-password'])
         ->assertSessionHasErrors(['email' => LINK_REFUSED]);
     expect(($this->hasPassword)('another-long-password'))->toBeTrue();
+});
+
+it('gives one password when a link is used twice at the same moment', function (): void {
+    atTheSameMoment(
+        function (): array {
+            $user = User::factory()->create(['email' => 'lee@acme.example']);
+            $token = Password::createToken($user);
+            $attempt = fn (string $password): Closure => function () use ($token, $password): void {
+                // It keeps the connection that made the token, which the attempts must not share.
+                app()->forgetInstance('auth.password');
+
+                app(ResetPasswordAction::class)(new ResetPasswordDto('lee@acme.example', $token, $password))
+                    || throw new RuntimeException('refused');
+            };
+
+            return [$user, [$attempt('the-first-password'), $attempt('the-second-password')]];
+        },
+        function (array $outcomes): void {
+            $stored = User::query()->where('email', 'lee@acme.example')->sole()->password;
+
+            expect($outcomes)->toEqualCanonicalizing(['done', RuntimeException::class])
+                ->and(Hash::check($outcomes[0] === 'done' ? 'the-first-password' : 'the-second-password', $stored))->toBeTrue();
+        },
+    );
 });
 
 it('still asks for a two-factor code after a reset', function (): void {
