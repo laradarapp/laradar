@@ -96,9 +96,14 @@ it('lists the newest of many lines', function (): void {
             SETTINGS max_threads = 1, max_block_size = 10000, min_insert_block_size_rows = 0, min_insert_block_size_bytes = 0
             SQL);
     };
-    retry(20, $fill, 500, fn (Throwable $exception): bool => $exception->getCode() === 241);
+
+    // Merging lines that are deleted in a moment would take more memory than writing and reading them.
+    app(ClickHouse::class)->statement('SYSTEM STOP MERGES log_events');
+    app(ClickHouse::class)->statement('SYSTEM STOP MERGES event_rollups');
 
     try {
+        retry(20, $fill, 500, fn (Throwable $exception): bool => $exception->getCode() === 241);
+
         foreach ([1, 10_000] as $page) {
             $result = ($this->list)(['page' => $page]);
 
@@ -108,6 +113,8 @@ it('lists the newest of many lines', function (): void {
 
         expect(($this->list)(['search' => 'line 49999'])['total'])->toBe(11);
     } finally {
+        app(ClickHouse::class)->statement('SYSTEM START MERGES log_events');
+        app(ClickHouse::class)->statement('SYSTEM START MERGES event_rollups');
         $this->emptyTables('log_events', 'event_rollups');
     }
 });
