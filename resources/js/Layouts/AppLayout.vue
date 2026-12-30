@@ -4,6 +4,7 @@ import { Link, usePage } from '@inertiajs/vue3';
 import { Activity, Archive, Bell, Bug, Clock, Database, ExternalLink, Layers, LayoutDashboard, Mail, ScrollText, Server, Settings, Terminal, Users } from '@lucide/vue';
 import AppBadge from '@/Components/AppBadge.vue';
 import AppLogo from '@/Components/AppLogo.vue';
+import AppMenu from '@/Components/AppMenu.vue';
 import AppNavItem from '@/Components/AppNavItem.vue';
 import AppPipelineBanner from '@/Components/AppPipelineBanner.vue';
 import AppUserMenu from '@/Components/AppUserMenu.vue';
@@ -12,7 +13,20 @@ import { changeQuery } from '@/composables/changeQuery.js';
 const page = usePage();
 const team = computed(() => page.props.team);
 const environment = computed(() => page.props.environment);
+const switcher = computed(() => page.props.switcher);
 const pipeline = computed(() => page.props.pipeline);
+
+const teams = computed(() =>
+    switcher.value.teams.map(({ id, name }) => ({ href: `/teams/${id}/members`, label: name, active: id === team.value.id })),
+);
+const environments = computed(() =>
+    switcher.value.environments.map(({ uuid, name, classification }) => ({
+        href: `/environments/${uuid}/overview`,
+        label: name,
+        badge: classification,
+        active: uuid === environment.value.uuid,
+    })),
+);
 
 // Moving to another event page keeps the period, and nothing that belongs to the page itself.
 const period = computed(() => new URLSearchParams(page.url.split('?')[1]).get('period'));
@@ -71,18 +85,17 @@ const groups = [
                 <AppLogo class="[--logo-beam:var(--topbar-accent)]" />
                 <span class="h-5 w-px bg-topbar-line" />
                 <div class="flex items-center gap-2">
-                    <Link
-                        :href="`/teams/${team.id}/environments`"
-                        class="hover:text-topbar-ink"
-                        :class="environment ? 'text-topbar-muted' : 'font-medium'"
-                    >
-                        {{ team.name }}
-                    </Link>
                     <template v-if="environment">
+                        <Link href="/" class="text-topbar-muted hover:text-topbar-ink">{{ team.name }}</Link>
                         <span class="text-topbar-line" aria-hidden="true">/</span>
-                        <span class="font-medium">{{ environment.name }}</span>
-                        <AppBadge on-top-bar>{{ environment.classification }}</AppBadge>
+                        <AppMenu :label="`${environment.name} ${environment.classification}, change environment`" :items="environments">
+                            <span class="font-medium">{{ environment.name }}</span>
+                            <AppBadge on-top-bar>{{ environment.classification }}</AppBadge>
+                        </AppMenu>
                     </template>
+                    <AppMenu v-else :label="`${team.name}, change team`" :items="teams">
+                        <span class="font-medium">{{ team.name }}</span>
+                    </AppMenu>
                 </div>
             </div>
             <AppUserMenu :name="page.props.user.name" />
@@ -104,14 +117,12 @@ const groups = [
                         </AppNavItem>
                     </template>
                 </template>
-                <AppNavItem
-                    v-else
-                    :href="`/teams/${team.id}/environments`"
-                    :icon="Server"
-                    :active="page.component === 'Environments/Index'"
-                >
-                    Environments
-                </AppNavItem>
+                <template v-else>
+                    <AppNavItem href="/" :icon="Server" :active="page.component === 'Environments/Index'">Environments</AppNavItem>
+                    <AppNavItem :href="`/teams/${team.id}/members`" :icon="Users" :active="page.component === 'Teams/Members'">
+                        Members
+                    </AppNavItem>
+                </template>
             </nav>
             <main class="flex min-w-0 flex-1 flex-col gap-4 px-8 py-6">
                 <AppPipelineBanner v-if="pipeline" :behind="pipeline.behind" :quarantined="pipeline.quarantined" />

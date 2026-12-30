@@ -1,13 +1,13 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
+import { computed } from 'vue';
 import { Link } from '@inertiajs/vue3';
+import { useMenu } from '@/composables/useMenu.js';
 
 const props = defineProps({
     name: { type: String, required: true },
 });
 
-const isOpen = ref(false);
-const root = useTemplateRef('root');
+const { isOpen, close, toggle } = useMenu();
 
 const initials = computed(() =>
     props.name
@@ -17,25 +17,16 @@ const initials = computed(() =>
         .map((word) => [...word][0].toUpperCase())
         .join(''),
 );
-
-function closeWhenOutside(event) {
-    if (!root.value.contains(event.target)) {
-        isOpen.value = false;
-    }
-}
-
-onMounted(() => document.addEventListener('click', closeWhenOutside));
-onBeforeUnmount(() => document.removeEventListener('click', closeWhenOutside));
 </script>
 
 <template>
-    <div ref="root" class="relative" @keydown.esc="isOpen = false">
+    <div ref="root" class="relative" @keydown.esc="close">
         <button
             type="button"
             class="flex size-7 items-center justify-center rounded-full bg-topbar-raised text-[11px] font-semibold text-topbar-ink"
             :aria-expanded="isOpen"
             :aria-label="`Account menu for ${name}`"
-            @click="isOpen = !isOpen"
+            @click="toggle"
         >
             {{ initials }}
         </button>

@@ -1,20 +1,21 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { formatAgo, formatBucket, formatClock, formatExactTime } from './formatTime.js';
+import { formatAgo, formatBucket, formatClock, formatDate, formatExactTime } from './formatTime.js';
 
 const time = new Date('2026-12-29T20:45:11.482Z');
 
 afterEach(() => vi.unstubAllEnvs());
 
 describe.each([
-    ['UTC', '20:45', '29 Dec'],
+    ['UTC', '20:45', '29 Dec', '29 December 2026'],
     // Half an hour off, and already the next day.
-    ['Asia/Kolkata', '02:15', '30 Dec'],
-    ['America/St_Johns', '17:15', '29 Dec'],
-])('in the time zone %s', (zone, clock, date) => {
+    ['Asia/Kolkata', '02:15', '30 Dec', '30 December 2026'],
+    ['America/St_Johns', '17:15', '29 Dec', '29 December 2026'],
+])('in the time zone %s', (zone, clock, date, fullDate) => {
     it('shows local times and dates', () => {
         vi.stubEnv('TZ', zone);
 
         expect(formatClock(time)).toBe(clock);
+        expect(formatDate(time)).toBe(fullDate);
         expect(formatExactTime(time, time)).toBe(`${clock}:11.482`);
         expect(formatExactTime(time, new Date('2027-01-05T12:00:00Z'))).toBe(`${date} ${clock}:11.482`);
         expect(formatBucket(time, 60)).toBe(clock);

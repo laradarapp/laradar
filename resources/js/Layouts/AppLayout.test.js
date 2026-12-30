@@ -15,7 +15,12 @@ async function links(url, component) {
     Object.assign(current, {
         url,
         component,
-        props: { team: { id: 1, name: 'Acme' }, environment: { uuid: 'abc', name: 'Shop', classification: 'Testing' }, user: { name: 'Zoë' } },
+        props: {
+            team: { id: 1, name: 'Acme' },
+            environment: { uuid: 'abc', name: 'Shop', classification: 'Testing' },
+            switcher: { teams: [{ id: 1, name: 'Acme' }], environments: [{ uuid: 'abc', name: 'Shop', classification: 'Testing' }] },
+            user: { name: 'Zoë' },
+        },
     });
     const html = await renderToString(createSSRApp({ render: () => h(AppLayout) }));
 

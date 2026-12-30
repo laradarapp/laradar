@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Http\Resources\EnvironmentResource;
+use App\Http\Resources\TeamResource;
+use App\Models\Environment;
 use App\Services\Spool\SpoolStatus;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\ResourceCollection;
 use Inertia\Inertia;
 use Inertia\Middleware;
 use Symfony\Component\HttpFoundation\Response;
@@ -44,7 +48,27 @@ final class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'user' => fn (): ?array => $request->user()?->only('name'),
+            'switcher' => fn (): ?array => $request->user() === null ? null : $this->switcher($request),
             'pipeline' => fn (): ?array => $request->user() === null ? null : $this->pipelineWarning(),
+        ];
+    }
+
+    /**
+     * What the menus of the top bar lead to: the user's teams and, on a page of an environment, those of the same team.
+     *
+     * @return array{teams: ResourceCollection, environments: ResourceCollection|null}
+     */
+    private function switcher(Request $request): array
+    {
+        $environment = $request->route('environment');
+
+        return [
+            'teams' => TeamResource::collection($request->user()->teams()->orderBy('name')->orderBy('teams.id')->get()),
+            'environments' => $environment instanceof Environment
+                ? EnvironmentResource::collection(
+                    $environment->team->environments()->orderBy('name')->orderBy('classification')->get(),
+                )
+                : null,
         ];
     }
 

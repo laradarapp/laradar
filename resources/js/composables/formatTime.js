@@ -27,6 +27,13 @@ export function formatExactTime(time, now = new Date()) {
 }
 
 /**
+ * Formats a day in full, such as "14 March 2026".
+ */
+export function formatDate(time) {
+    return format(time, { day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+/**
  * Formats the start of a bar: its time while the bars are short, and its date when they span days.
  *
  * @param {number} width of a bar, in seconds

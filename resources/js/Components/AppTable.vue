@@ -71,6 +71,7 @@ function rangeText() {
 
 <template>
     <div class="overflow-hidden rounded-lg border border-line bg-surface">
+        <slot name="heading" />
         <div v-if="query" class="flex h-14 items-center justify-between border-b border-line px-5">
             <div class="relative">
                 <Search
