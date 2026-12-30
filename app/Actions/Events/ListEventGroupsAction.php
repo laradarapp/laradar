@@ -58,7 +58,7 @@ final readonly class ListEventGroupsAction
 
         return $this->clickHouse->select(
             $scope,
-            $definition->table($query->window),
+            $definition->joinedTable($query->window),
             array_map(fn (string $sql, string $name): string => "{$sql} AS {$name}", $columns, array_keys($columns)),
             $definition->condition()
                 .' GROUP BY r.group_hash'

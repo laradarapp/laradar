@@ -9,6 +9,23 @@ namespace App\Services\ClickHouse\Definitions;
  */
 final readonly class UserDefinition extends EventDefinition
 {
+    /**
+     * The latest name of each user. The service adds its condition outside, where it does not reach this query, so the
+     * environment is named here as well: another one may have a user of the same id.
+     */
+    protected const string JOIN = <<<'SQL'
+
+        LEFT JOIN (
+            SELECT
+                u.environment_uuid AS details_environment,
+                u.user_id AS details_id,
+                argMax((u.name, u.username), u.timestamp) AS details
+            FROM user_details AS u
+            WHERE u.environment_uuid = {environment_uuid:UUID}
+            GROUP BY u.environment_uuid, u.user_id
+        ) AS d ON d.details_environment = r.environment_uuid AND d.details_id = r.labels[1]
+        SQL;
+
     private const string REQUEST = "r.outcome = 'request'";
 
     public function source(): string
@@ -54,6 +71,9 @@ final readonly class UserDefinition extends EventDefinition
     public function columns(): array
     {
         return [
+            // Without a name, the id stands in for it.
+            'name' => "if(any(d.details).1 = '', any(r.labels)[1], any(d.details).1)",
+            'username' => 'any(d.details).2',
             'id' => 'any(r.labels)[1]',
             'total' => $this->events(self::REQUEST),
             'exceptions' => $this->events("r.outcome = 'exception'"),
@@ -63,7 +83,7 @@ final readonly class UserDefinition extends EventDefinition
 
     public function sorts(): array
     {
-        return ['id', 'total', 'exceptions', 'last_seen'];
+        return ['name', 'id', 'total', 'exceptions', 'last_seen'];
     }
 
     public function defaultSort(): string
@@ -73,7 +93,7 @@ final readonly class UserDefinition extends EventDefinition
 
     public function searched(): array
     {
-        return ['id'];
+        return ['name', 'username'];
     }
 
     public function figures(string $when): array

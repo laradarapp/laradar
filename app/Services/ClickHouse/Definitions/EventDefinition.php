@@ -14,6 +14,11 @@ use App\DTOs\Events\WindowDto;
  */
 abstract readonly class EventDefinition
 {
+    /**
+     * What the table needs beside the summary, as a join.
+     */
+    protected const string JOIN = '';
+
     private const string SUCCESS = "r.outcome IN ('1xx', '2xx', '3xx')";
 
     private const string CLIENT_ERROR = "r.outcome = '4xx'";
@@ -75,6 +80,14 @@ abstract readonly class EventDefinition
     final public function table(WindowDto $window): string
     {
         return $window->needsRawEvents() ? "({$this->projection()}) AS r" : 'event_rollups AS r';
+    }
+
+    /**
+     * @return string the same for the rows of the table, which may show more than the summary holds
+     */
+    final public function joinedTable(WindowDto $window): string
+    {
+        return $this->table($window).static::JOIN;
     }
 
     /**
