@@ -5,6 +5,10 @@ declare(strict_types=1);
 use App\Models\Environment;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Session;
+use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
 use Tests\TestCase;
 
@@ -105,4 +109,60 @@ function storeRecords(Environment $environment, array $records): void
 {
     test()->acceptBatch(gzencode(implode("\n", $records)), $environment->uuid);
     test()->artisan('laradar:drain --once')->assertSuccessful();
+}
+
+/**
+ * A browser with cookies of its own, whose session is stored in the database as in production. Use several where one
+ * person's session matters to another's.
+ */
+function browser(): object
+{
+    config(['session.driver' => 'database']);
+
+    return new class
+    {
+        /** @var array<string, string> as received, so encrypted */
+        private array $cookies = [];
+
+        public function get(string $uri): TestResponse
+        {
+            return $this->send('GET', $uri);
+        }
+
+        /**
+         * @param  array<string, mixed>  $data
+         */
+        public function post(string $uri, array $data = []): TestResponse
+        {
+            return $this->send('POST', $uri, $data);
+        }
+
+        /**
+         * @param  array<string, mixed>  $data
+         */
+        public function send(string $method, string $uri, array $data = []): TestResponse
+        {
+            // Each of these keeps the user or the session of the request before, which may be another browser's.
+            Auth::forgetGuards();
+            Session::forgetDrivers();
+            app()->forgetInstance('session.store');
+            app()->forgetInstance('redirect');
+
+            $response = test()->call($method, $uri, $data, $this->cookies);
+
+            foreach ($response->headers->getCookies() as $cookie) {
+                $this->cookies[$cookie->getName()] = $cookie->getValue();
+            }
+
+            return $response;
+        }
+    };
+}
+
+/**
+ * @return list<string> what the sessions table holds, decoded from base64, in which nothing could be found
+ */
+function sessionPayloads(): array
+{
+    return DB::table('sessions')->pluck('payload')->map(fn (string $payload): string => base64_decode($payload, true))->all();
 }

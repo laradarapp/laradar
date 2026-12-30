@@ -10,6 +10,7 @@ use App\Services\Spool\Spool;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Validation\Rules\Password;
 use InvalidArgumentException;
 
 final class AppServiceProvider extends ServiceProvider
@@ -45,6 +46,9 @@ final class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         JsonResource::withoutWrapping();
+
+        // For new passwords only. Shorter ones from before keep working.
+        Password::defaults(fn (): Password => Password::min(12));
 
         // The web process has no other start-up to refuse a bad value at. Of the commands only the drainer does,
         // through its action, so that the others can still clear a cached one.

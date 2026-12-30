@@ -43,6 +43,14 @@ it('ignores the case of the email address', function (): void {
     $this->assertAuthenticated();
 });
 
+it('still accepts a password that is shorter than a new one may be', function (): void {
+    $this->user->update(['password' => 'eight888']);
+
+    ($this->attempt)('maya@acme.example', 'eight888')->assertRedirect('/');
+
+    $this->assertAuthenticated();
+});
+
 it('gives the same answer for an unknown address and a wrong password', function (): void {
     ($this->attempt)('maya@acme.example', 'wrong')->assertSessionHasErrors('email');
     $wrongPassword = session('errors')->first('email');

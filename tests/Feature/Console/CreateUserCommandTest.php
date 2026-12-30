@@ -45,5 +45,13 @@ it('refuses invalid input', function (array $override): void {
     'empty name' => [['--name' => '']],
     'bad email address' => [['--email' => 'maya']],
     'empty team' => [['--team' => '']],
-    'short password' => [['--password' => 'short']],
+    'password of 11 characters' => [['--password' => str_repeat('x', 11)]],
 ]);
+
+it('accepts a password of 12 characters', function (): void {
+    $this->artisan('laradar:user', [
+        '--name' => 'Maya', '--email' => 'maya@acme.example', '--team' => 'Acme', '--password' => str_repeat('x', 12),
+    ])->assertSuccessful();
+
+    expect(User::count())->toBe(1);
+});
