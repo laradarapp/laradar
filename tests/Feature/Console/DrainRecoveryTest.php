@@ -390,32 +390,46 @@ it('finishes a batch that an older release began, and stores what that release d
  * is quarantined and only replayed after 1,000 or more newer blocks. The summary remembers 8,000, because several
  * views write to it, and so still counts that batch once here.
  */
-it('recognises a replayed insert until 1,000 newer blocks have reached its table', function (string $table, string $source, bool $hasDuration, Closure $record, int $newerBlocks, int $copies): void {
+it('recognises a replayed insert until 1,000 newer blocks have reached its table', function (string $table, string $source, bool $hasDuration, Closure $record): void {
     $line = $record(0, 7);
-    $row = fn (string $environmentUuid): array => decodedRow($line, $environmentUuid);
     [$environmentUuid] = $this->acceptBatch(gzencode($line));
     $sealed = app(Spool::class)->seal(app(Spool::class)->waiting());
+    $quarantined = $this->spoolPath('quarantine/'.basename($sealed));
     // Stored, but the drainer was killed before its marker. Then an operator moved it by hand.
-    app(ClickHouse::class)->insert($table, [$row($environmentUuid)], basename($sealed).":{$table}");
-    rename($sealed, $this->spoolPath('quarantine/'.basename($sealed)));
+    app(ClickHouse::class)->insert($table, [decodedRow($line, $environmentUuid)], basename($sealed).":{$table}");
+    File::copyDirectory($sealed, $this->spoolPath('copy'));
+    rename($sealed, $quarantined);
 
-    try {
-        $other = $row((string) Str::uuid());
-        app(ClickHouse::class)->insert($table, array_map(
-            fn (int $day): array => [...$other, 'timestamp' => now()->addDays($day)->format('Y-m-d H:i:s.u')],
-            range(1, $newerBlocks),
-        ), Str::uuid7().":{$table}");
-
+    $other = decodedRow($line, (string) Str::uuid());
+    $addBlocks = fn (int $firstDay, int $lastDay) => app(ClickHouse::class)->insert($table, array_map(
+        fn (int $day): array => [...$other, 'timestamp' => now()->addDays($day)->format('Y-m-d H:i:s.u')],
+        range($firstDay, $lastDay),
+    ), Str::uuid7().":{$table}");
+    $replay = function (): void {
         $this->artisan('laradar:drain --retry-quarantined')->assertSuccessful();
         $this->artisan('laradar:drain --once')->assertSuccessful();
+    };
+
+    try {
+        $addBlocks(1, 999);
+        $replay();
 
         expect($this->storedFigures([$environmentUuid], $table, $source, $hasDuration))->toBe([
-            'rows' => $copies, 'duration' => 7 * $copies,
-            'summarised_rows' => 1,
+            'rows' => 1, 'duration' => 7, 'summarised_rows' => 1, 'summarised_duration' => 7, 'received' => 1, 'receipts' => 1,
+        ], 'after 999');
+
+        // The same batch again, one block later. Both in one test, because so many parts take much of a small
+        // server's memory for minutes.
+        $addBlocks(1_000, 1_000);
+        rename($this->spoolPath('copy'), $quarantined);
+        $replay();
+
+        expect($this->storedFigures([$environmentUuid], $table, $source, $hasDuration))->toBe([
+            'rows' => 2, 'duration' => 14, 'summarised_rows' => 1,
             // Without a duration, this repeats the figure of the raw rows.
-            'summarised_duration' => $hasDuration ? 7 : 7 * $copies,
+            'summarised_duration' => $hasDuration ? 7 : 14,
             'received' => 1, 'receipts' => 1,
-        ]);
+        ], 'after 1,000');
     } finally {
         $this->emptyTables($table, 'event_rollups');
     }
@@ -423,10 +437,7 @@ it('recognises a replayed insert until 1,000 newer blocks have reached its table
     expect($this->clickHouseRows(
         "SELECT name FROM system.parts WHERE database = currentDatabase() AND table IN ('{$table}', 'event_rollups') AND active",
     ))->toBe([]);
-})->with('recorded events')->with([
-    'recognised after 999' => [999, 1],
-    'stored twice after 1,000' => [1_000, 2],
-]);
+})->with('recorded events');
 
 it('recognises a replayed insert in the summary too, although several tables write to it', function (): void {
     $line = eventRecord('request', ['user' => '1207']);

@@ -183,19 +183,12 @@ abstract class TestCase extends BaseTestCase
 
     /**
      * Empties tables of this worker's own test database, after a test that filled hundreds of partitions or stored a
-     * great many rows. So many partitions would slow every later change of a TTL. ClickHouse normally keeps replaced
-     * parts for 8 minutes, and those of a few runs take all the memory of a small server, so they go at once.
+     * great many rows. So many partitions would slow every later change of a TTL.
      */
     public function emptyTables(string ...$tables): void
     {
-        $client = $this->clickHouseClient(config('laradar.clickhouse.database'));
-
         foreach ($tables as $table) {
-            $client->write(
-                "ALTER TABLE {$table} MODIFY SETTING old_parts_lifetime = 1, cleanup_delay_period = 1, "
-                .'max_cleanup_delay_period = 5, cleanup_delay_period_random_add = 0',
-            );
-            $client->write("TRUNCATE TABLE {$table}");
+            $this->clickHouseClient(config('laradar.clickhouse.database'))->write("TRUNCATE TABLE {$table}");
         }
     }
 
