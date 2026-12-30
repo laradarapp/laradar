@@ -256,6 +256,9 @@ php8.4 "$COMPOSER" create-project --no-interaction --quiet 'laravel/laravel:^13'
     php8.4 "$COMPOSER" config repositories.beacon path "$BEACON"
     php8.4 "$COMPOSER" require --no-interaction 'laradarapp/laradar-beacon:@dev'
 ) >>"$WORK/app-install.log" 2>&1 || fail 'could not install the beacon'
+# As on a developer's machine: in every artisan command it puts a handler of its own around that of Laravel, which the
+# beacon has to see through to record what a command, job or task throws.
+grep -q 'CollisionServiceProvider' "$APP/bootstrap/cache/packages.php" || fail 'the app does not have Collision'
 cat >>"$APP/routes/web.php" <<'PHP'
 
 Route::get('/hello', fn () => 'hello');
@@ -732,6 +735,9 @@ on_page 'each scheduled task, two of them without a duration,' scheduled-tasks S
     'map([.task, .processed, .skipped, .failed, .average != null]) | sort == [
         ["orders:archive", 1, 0, 0, false], ["orders:export", 1, 0, 0, true],
         ["orders:prune", 0, 1, 0, false], ["orders:refund", 0, 0, 1, true]]'
+
+on_page 'the failure of a task' exceptions Exceptions \
+    'map(select(.message == "Scheduled command [orders:refund] failed with exit code [3].")) | length == 1 and (.[0] | .is_unhandled and .total == 1)'
 
 overview_agrees() {
     jq --exit-status --null-input \
