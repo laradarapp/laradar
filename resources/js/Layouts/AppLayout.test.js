@@ -1,0 +1,40 @@
+import { createSSRApp, h } from 'vue';
+import { renderToString } from 'vue/server-renderer';
+import { expect, it, vi } from 'vitest';
+import AppLayout from './AppLayout.vue';
+
+const current = vi.hoisted(() => ({}));
+
+vi.mock('@inertiajs/vue3', () => ({
+    Link: (props, { slots }) => h('a', props, slots.default()),
+    router: {},
+    usePage: () => current,
+}));
+
+async function links(url, component) {
+    Object.assign(current, {
+        url,
+        component,
+        props: { team: { id: 1, name: 'Acme' }, environment: { uuid: 'abc', name: 'Shop', classification: 'Testing' }, user: { name: 'Zoë' } },
+    });
+    const html = await renderToString(createSSRApp({ render: () => h(AppLayout) }));
+
+    return [...html.matchAll(/href="\/environments\/abc\/([^"]+)"/g)].map(([, link]) => link);
+}
+
+it('keeps the period, and nothing else, on the way to another event page', async () => {
+    expect(await links('/environments/abc/requests?period=7D&search=orders&sort=p95&page=3', 'Events/Requests')).toEqual([
+        'requests?period=7D',
+        'queries?period=7D',
+        'outgoing-requests?period=7D',
+        'cache?period=7D',
+        'exceptions?period=7D',
+        'logs?period=7D',
+        'users?period=7D',
+        'settings',
+    ]);
+});
+
+it('links the event pages without a period where there is none', async () => {
+    expect(await links('/environments/abc/settings', 'Environments/Settings')).toContain('requests');
+});

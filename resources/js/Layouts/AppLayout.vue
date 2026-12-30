@@ -7,11 +7,21 @@ import AppLogo from '@/Components/AppLogo.vue';
 import AppNavItem from '@/Components/AppNavItem.vue';
 import AppPipelineBanner from '@/Components/AppPipelineBanner.vue';
 import AppUserMenu from '@/Components/AppUserMenu.vue';
+import { changeQuery } from '@/composables/changeQuery.js';
 
 const page = usePage();
 const team = computed(() => page.props.team);
 const environment = computed(() => page.props.environment);
 const pipeline = computed(() => page.props.pipeline);
+
+// Moving to another event page keeps the period, and nothing that belongs to the page itself.
+const period = computed(() => new URLSearchParams(page.url.split('?')[1]).get('period'));
+
+function hrefOf({ path, component }) {
+    const isEventPage = component.startsWith('Events/');
+
+    return changeQuery(`/environments/${environment.value.uuid}/${path}`, { period: isEventPage ? period.value : null });
+}
 
 const groups = [
     {
@@ -68,13 +78,13 @@ const groups = [
                     <template v-for="{ heading, items } in groups" :key="heading">
                         <h2 class="px-4 pt-4 pb-1.5 text-[11px] font-medium text-ink-faint">{{ heading }}</h2>
                         <AppNavItem
-                            v-for="{ label, path, component, icon } in items"
-                            :key="path"
-                            :href="`/environments/${environment.uuid}/${path}`"
-                            :icon="icon"
-                            :active="page.component === component"
+                            v-for="item in items"
+                            :key="item.path"
+                            :href="hrefOf(item)"
+                            :icon="item.icon"
+                            :active="page.component === item.component"
                         >
-                            {{ label }}
+                            {{ item.label }}
                         </AppNavItem>
                     </template>
                 </template>
