@@ -7,6 +7,7 @@ import AppTable from '@/Components/AppTable.vue';
 import { formatExactTime } from '@/composables/formatTime.js';
 import { classOfLevel } from '@/composables/logLevels.js';
 import { periods as names } from '@/composables/periods.js';
+import { shortClassName } from '@/composables/shortClassName.js';
 
 defineOptions({ inheritAttrs: false });
 
@@ -54,9 +55,14 @@ const dotOf = (level) => (level.toLowerCase() === 'debug' ? 'bg-ink-faint' : dot
 
 const capitalise = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
-/** A request is named by its method and path. Other executions also need their kind. */
+/** A request is named by its method and path. Other executions also need their kind, such as "Scheduled task". */
 function executionName({ execution_type: type, execution_name: name }) {
-    return type === 'request' && name !== '' ? name : `${capitalise(type)} ${name}`.trim();
+    return type === 'request' && name !== '' ? name : `${capitalise(type.replaceAll('_', ' '))} ${name}`.trim();
+}
+
+/** The same with the class of a job alone. The whole name is in the tooltip. */
+function shortExecutionName(row) {
+    return executionName(row.execution_type === 'job' ? { ...row, execution_name: shortClassName(row.execution_name) } : row);
 }
 </script>
 
@@ -127,7 +133,7 @@ function executionName({ execution_type: type, execution_name: name }) {
             </template>
             <template #execution_name="{ row }">
                 <span class="block truncate font-mono text-xs text-ink-muted" :title="executionName(row)">
-                    {{ executionName(row) }}
+                    {{ shortExecutionName(row) }}
                 </span>
             </template>
             <template #detail="{ row }">
