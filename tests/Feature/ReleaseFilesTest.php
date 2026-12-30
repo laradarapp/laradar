@@ -11,6 +11,7 @@ beforeEach(function (): void {
     $this->compose = file_get_contents(base_path('compose.yaml'));
     // With what follows the name: ":?" and a text, or ":-" and the default.
     preg_match_all('/\$\{([A-Z_]+)([^}]*)\}/', $this->compose, $matches);
+    $this->uses = $matches;
     $this->used = array_combine($matches[1], $matches[2]);
 
     preg_match_all('/^(# )?([A-Z_]+)=(.*)$/m', file_get_contents(base_path('compose.env.example')), $matches, PREG_SET_ORDER);
@@ -87,6 +88,14 @@ it('limits the logs of every service', function (): void {
     // Each image stands beside its own limit. The two services of Laradar share theirs.
     expect(preg_match_all('/^ +image: .+$/m', $this->compose))->toBe(3)
         ->and(preg_match_all('/^( +)image: .+\n\1logging: \*logging$/m', $this->compose))->toBe(3);
+});
+
+it('reads a setting in the same way wherever it is used', function (): void {
+    [$uses, $names] = $this->uses;
+
+    // Two defaults for the spool would give the two processes a spool each.
+    expect(array_count_values($names)['LARADAR_SPOOL_VOLUME'])->toBe(2)
+        ->and(array_unique($uses))->toHaveCount(count(array_unique($names)));
 });
 
 it('does not take the set-up of ClickHouse for its start', function (): void {
