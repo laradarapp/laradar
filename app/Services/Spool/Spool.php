@@ -497,6 +497,10 @@ final readonly class Spool
     /**
      * A drainer that was killed between a change and its sync leaves a change that a power cut could still undo.
      * Everything after this start relies on it, so it has to be on disk first.
+     *
+     * The order is fixed, so for two moves the source is synced before the destination: sealed/D to quarantine/D,
+     * and quarantine/records/S.set-aside to replaying/E/S.replay. That is only safe on a filesystem that commits a
+     * rename atomically, as ext4 and XFS do. On any other, a power cut between the two syncs could lose the file.
      */
     private function syncChangesOfKilledDrainer(): void
     {
