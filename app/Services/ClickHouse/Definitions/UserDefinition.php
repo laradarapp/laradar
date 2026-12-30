@@ -1,0 +1,97 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\ClickHouse\Definitions;
+
+/**
+ * Signed-in users, by their requests and exceptions. A guest has no id, and is in neither.
+ */
+final readonly class UserDefinition extends EventDefinition
+{
+    private const string REQUEST = "r.outcome = 'request'";
+
+    public function source(): string
+    {
+        return 'user';
+    }
+
+    public function projection(): string
+    {
+        return <<<'SQL'
+            SELECT
+                environment_uuid,
+                'user' AS source,
+                lower(hex(MD5(user))) AS group_hash,
+                'request' AS outcome,
+                toStartOfMinute(timestamp) AS bucket,
+                any([user]) AS labels,
+                count() AS events,
+                sum(duration) AS duration_sum,
+                max(duration) AS duration_max,
+                max(timestamp) AS last_seen
+            FROM request_events
+            WHERE user != ''
+            GROUP BY environment_uuid, source, group_hash, outcome, bucket
+            UNION ALL
+            SELECT
+                environment_uuid,
+                'user' AS source,
+                lower(hex(MD5(user))) AS group_hash,
+                'exception' AS outcome,
+                toStartOfMinute(timestamp) AS bucket,
+                any([user]) AS labels,
+                count() AS events,
+                0 AS duration_sum,
+                0 AS duration_max,
+                max(timestamp) AS last_seen
+            FROM exception_events
+            WHERE user != ''
+            GROUP BY environment_uuid, source, group_hash, outcome, bucket
+            SQL;
+    }
+
+    public function columns(): array
+    {
+        return [
+            'id' => 'any(r.labels)[1]',
+            'total' => $this->events(self::REQUEST),
+            'exceptions' => $this->events("r.outcome = 'exception'"),
+            'last_seen' => 'max(r.last_seen)',
+        ];
+    }
+
+    public function sorts(): array
+    {
+        return ['id', 'total', 'exceptions', 'last_seen'];
+    }
+
+    public function defaultSort(): string
+    {
+        return 'total';
+    }
+
+    public function searched(): array
+    {
+        return ['id'];
+    }
+
+    public function figures(string $when): array
+    {
+        return [
+            'events' => $this->events($when),
+            'users' => $this->groups($when),
+            'requests' => $this->events(self::REQUEST." AND {$when}"),
+        ];
+    }
+
+    public function headline(): string
+    {
+        return 'users';
+    }
+
+    public function series(): array
+    {
+        return ['users' => $this->groups('1')];
+    }
+}
