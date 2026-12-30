@@ -4,6 +4,7 @@ import { expect, it, vi } from 'vitest';
 import AppEventPage from './AppEventPage.vue';
 import AppPeriodSelector from './AppPeriodSelector.vue';
 import AppTable from './AppTable.vue';
+import { typed } from '../composables/useEventQuery.js';
 
 vi.mock('@inertiajs/vue3', () => ({
     Head: { render: () => null },
@@ -31,6 +32,14 @@ it('links every offered period, keeps the search and order, and drops the page',
         'href="/environments/1/requests?period=7D&amp;search=orders&amp;sort=p95"',
     ]);
     expect(html.match(/aria-current="true"/g)).toHaveLength(1);
+});
+
+it('takes a search that is still being typed along to another period', async () => {
+    typed.value = { search: 'new' };
+    const html = await render(AppPeriodSelector, { periods: ['1H'], current: '7D' });
+    typed.value = {};
+
+    expect(html).toContain('href="/environments/1/requests?period=1H&amp;search=new&amp;sort=p95"');
 });
 
 it.each([

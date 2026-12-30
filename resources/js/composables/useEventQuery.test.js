@@ -1,10 +1,19 @@
 import { effectScope } from 'vue';
 import { router } from '@inertiajs/vue3';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { useEventQuery } from './useEventQuery.js';
+import { typed, useEventQuery } from './useEventQuery.js';
+
+const listeners = vi.hoisted(() => ({}));
 
 vi.mock('@inertiajs/vue3', () => ({
-    router: { get: vi.fn() },
+    router: {
+        get: vi.fn(),
+        on(name, listener) {
+            listeners[name] = listener;
+
+            return () => delete listeners[name];
+        },
+    },
     usePage: () => ({ url: '/requests?period=7D&search=old&sort=p95&direction=asc&page=3' }),
 }));
 
@@ -17,7 +26,10 @@ beforeEach(() => {
     query = scope.run(useEventQuery);
 });
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+    scope.stop();
+    vi.useRealTimers();
+});
 
 const visited = () => router.get.mock.calls.map(([url]) => url);
 
@@ -67,4 +79,27 @@ it('does not search after the page was left', () => {
     vi.runAllTimers();
 
     expect(visited()).toEqual([]);
+});
+
+it('leaves a typed text to a visit that starts before the search, and does not search during it', () => {
+    query.search('new');
+    expect(typed.value).toEqual({ search: 'new' });
+
+    // The figures of the page arrive.
+    listeners.start({ detail: { visit: { async: true } } });
+    expect(typed.value).toEqual({ search: 'new' });
+
+    listeners.start({ detail: { visit: { async: false } } });
+    vi.runAllTimers();
+
+    expect(visited()).toEqual([]);
+    expect(typed.value).toEqual({});
+});
+
+it('forgets a typed text with the page', () => {
+    query.search('new');
+    scope.stop();
+
+    expect(typed.value).toEqual({});
+    expect(listeners).toEqual({});
 });
