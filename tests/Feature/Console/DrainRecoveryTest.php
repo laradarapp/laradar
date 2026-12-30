@@ -146,23 +146,28 @@ it('stores every event exactly once wherever the drainer is killed', function (s
 it('stores a batch of every type exactly once wherever the drainer is killed', function (): void {
     killAtEveryChange(
         prepare: fn (): array => $this->acceptBatch(gzencode(implode("\n", [
-            trim(gzdecode(recentBatch('chunk-all-types.ndjson'))), requestRecord(), 'broken', '{"v":1,"type":"unknown"}',
+            trim(gzdecode(recentBatch('chunk-all-types.ndjson', 'chunk-background.ndjson'))),
+            requestRecord(), 'broken', '{"v":1,"type":"unknown"}',
         ]))),
         assert: function (array $batch, string $when): void {
             expect($this->everythingStored($batch[0]))->toBe([
                 'rows' => [
-                    'cache_events' => 1, 'exception_events' => 1, 'log_events' => 2, 'outgoing_request_events' => 2,
-                    'query_events' => 1, 'request_events' => 2, 'user_details' => 1,
+                    'cache_events' => 1, 'command_events' => 2, 'exception_events' => 2, 'job_attempt_events' => 3,
+                    'log_events' => 3, 'mail_events' => 2, 'notification_events' => 1, 'outgoing_request_events' => 2,
+                    'query_events' => 1, 'queued_job_events' => 1, 'request_events' => 2, 'scheduled_task_events' => 3,
+                    'user_details' => 1,
                 ],
                 'summarised' => [
-                    'cache_event' => 1, 'exception' => 1, 'log' => 2, 'outgoing_request' => 2, 'query' => 1, 'request' => 2, 'user' => 2,
+                    'cache_event' => 1, 'command' => 2, 'exception' => 2, 'job' => 4, 'log' => 3, 'mail' => 2,
+                    'notification' => 1, 'outgoing_request' => 2, 'query' => 1, 'request' => 2, 'scheduled_task' => 3,
+                    'user' => 3,
                 ],
-                'received' => 10,
+                'received' => 24,
                 'receipts' => 1,
             ], $when)
                 ->and(array_column(iterator_to_array(app(SetAsideFile::class)->entries(
                     $this->spoolPath('quarantine/records/'.implode('_', $batch).'.set-aside'),
-                )), 'line'))->toBe([11, 12], $when)
+                )), 'line'))->toBe([25, 26], $when)
                 ->and($this->spoolFiles('*'))->toBe([], $when);
         },
     );
@@ -349,13 +354,15 @@ it('keeps an earlier decision even if it can now read those records', function (
 ]);
 
 it('finishes a batch that an older release began, and stores what that release did not know when it is replayed', function (bool $isMarked): void {
-    $query = eventRecord('query');
     $request = eventRecord('request', ['user' => '']);
-    [$environmentUuid, $batchId] = $this->acceptBatch(gzencode("{$request}\n{$query}"));
+    $unknown = [eventRecord('query'), eventRecord('queued_job'), eventRecord('scheduled_task')];
+    [$environmentUuid, $batchId] = $this->acceptBatch(gzencode(implode("\n", [$request, ...$unknown])));
     $sealed = app(Spool::class)->seal(app(Spool::class)->waiting());
     [$file] = app(Spool::class)->sources($sealed);
 
-    app(Spool::class)->decide($file, [['line' => 2, 'reason' => 'The record has an unknown version or type.', 'data' => $query]]);
+    app(Spool::class)->decide($file, array_map(fn (int $index): array => [
+        'line' => $index + 2, 'reason' => 'The record has an unknown version or type.', 'data' => $unknown[$index],
+    ], array_keys($unknown)));
     app(ClickHouse::class)->insert(
         'request_events',
         [Arr::except(decodedRow($request, $environmentUuid), 'user')],
@@ -379,9 +386,9 @@ it('finishes a batch that an older release began, and stores what that release d
     $this->artisan('laradar:drain --once')->assertSuccessful();
 
     expect($this->everythingStored($environmentUuid))->toBe([
-        'rows' => ['query_events' => 1, 'request_events' => 1],
-        'summarised' => ['query' => 1, 'request' => 1],
-        'received' => 2,
+        'rows' => ['query_events' => 1, 'queued_job_events' => 1, 'request_events' => 1, 'scheduled_task_events' => 1],
+        'summarised' => ['job' => 1, 'query' => 1, 'request' => 1, 'scheduled_task' => 1],
+        'received' => 4,
         'receipts' => 2,
     ])->and([...$this->spoolFiles('*'), ...$this->spoolFiles('quarantine/records')])->toBe([]);
 })->with(['after the marker' => true, 'between the insert and its marker' => false]);

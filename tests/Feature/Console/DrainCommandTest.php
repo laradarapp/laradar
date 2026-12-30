@@ -131,7 +131,8 @@ it('waits for ClickHouse at its start, then applies the retention once and drain
         ->and(array_map(fn ($message): array => [$message->level, $message->context['table'] ?? null, $message->context['days'] ?? null], $this->logged))
         ->toBe([['error', null, null], ['error', null, null], ...array_map(fn (string $table): array => ['info', $table, 30], [
             'request_events', 'query_events', 'outgoing_request_events', 'exception_events', 'cache_events', 'log_events',
-            'user_details', 'event_rollups',
+            'queued_job_events', 'job_attempt_events', 'command_events', 'scheduled_task_events', 'mail_events',
+            'notification_events', 'user_details', 'event_rollups',
         ])])
         ->and($this->storedFigures([$environmentUuid]))
         ->toMatchArray(['rows' => 4, 'summarised_rows' => 4, 'received' => 4, 'receipts' => 1]);
