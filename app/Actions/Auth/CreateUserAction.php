@@ -23,7 +23,7 @@ final class CreateUserAction
                 'password' => $dto->password,
             ]);
 
-            $user->teams()->create(['name' => $dto->teamName], ['role' => TeamRole::Owner->value]);
+            $user->teams()->create(['name' => $dto->teamName], ['role' => TeamRole::Owner->value, 'joined_at' => now()]);
 
             return $user;
         });

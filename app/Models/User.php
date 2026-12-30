@@ -19,11 +19,17 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
  * @property string $email
  * @property string $password
  * @property string|null $remember_token
+ * @property string|null $two_factor_secret
+ * @property list<string>|null $two_factor_recovery_codes SHA-256 hashes of those not used yet
+ * @property CarbonImmutable|null $two_factor_confirmed_at
+ * @property int|null $two_factor_last_step
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  */
 #[Fillable(['name', 'email', 'password'])]
-#[Hidden(['password', 'remember_token'])]
+#[Hidden([
+    'password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes', 'two_factor_last_step',
+])]
 #[UseFactory(UserFactory::class)]
 final class User extends Authenticatable
 {
@@ -35,7 +41,7 @@ final class User extends Authenticatable
      */
     public function teams(): BelongsToMany
     {
-        return $this->belongsToMany(Team::class)->withPivot('role');
+        return $this->belongsToMany(Team::class)->withPivot('role', 'joined_at');
     }
 
     /**
@@ -45,6 +51,10 @@ final class User extends Authenticatable
     {
         return [
             'password' => 'hashed',
+            'two_factor_secret' => 'encrypted',
+            'two_factor_recovery_codes' => 'array',
+            'two_factor_confirmed_at' => 'immutable_datetime',
+            'two_factor_last_step' => 'integer',
         ];
     }
 }

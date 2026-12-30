@@ -9,6 +9,8 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Hash;
 
 it('creates a user who owns a new team', function (): void {
+    $this->freezeSecond();
+
     $user = app(CreateUserAction::class)(new CreateUserDto('Maya', 'maya@acme.example', 'Acme', 'a-long-password'));
 
     expect($user->name)->toBe('Maya')
@@ -16,7 +18,7 @@ it('creates a user who owns a new team', function (): void {
         ->and(Hash::check('a-long-password', $user->password))->toBeTrue()
         ->and($user->teams()->sole()->name)->toBe('Acme');
 
-    $this->assertDatabaseHas('team_user', ['user_id' => $user->id, 'role' => 'owner']);
+    $this->assertDatabaseHas('team_user', ['user_id' => $user->id, 'role' => 'owner', 'joined_at' => now()]);
 });
 
 it('creates no user when their team cannot be created', function (): void {

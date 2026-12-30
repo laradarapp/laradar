@@ -34,7 +34,7 @@ final class Team extends Model
      */
     public function users(): BelongsToMany
     {
-        return $this->belongsToMany(User::class)->withPivot('role');
+        return $this->belongsToMany(User::class)->withPivot('role', 'joined_at');
     }
 
     /**
@@ -43,5 +43,13 @@ final class Team extends Model
     public function environments(): HasMany
     {
         return $this->hasMany(Environment::class);
+    }
+
+    /**
+     * @return HasMany<TeamInvitation, $this>
+     */
+    public function invitations(): HasMany
+    {
+        return $this->hasMany(TeamInvitation::class);
     }
 }

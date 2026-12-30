@@ -26,6 +26,6 @@ final class TeamFactory extends Factory
 
     public function withMember(User $user, TeamRole $role = TeamRole::Member): self
     {
-        return $this->hasAttached($user, ['role' => $role->value]);
+        return $this->hasAttached($user, ['role' => $role->value, 'joined_at' => now()]);
     }
 }

@@ -24,9 +24,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $classification
  * @property string $token_hash
  * @property string $token
+ * @property CarbonImmutable|null $token_rotated_at
+ * @property int|null $token_rotated_by
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  * @property-read Team $team
+ * @property-read User|null $tokenRotator
  */
 #[Fillable(['uuid', 'name', 'classification', 'token_hash', 'token'])]
 #[Hidden(['token_hash', 'token'])]
@@ -47,12 +50,21 @@ final class Environment extends Model
     }
 
     /**
+     * @return BelongsTo<User, $this>
+     */
+    public function tokenRotator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'token_rotated_by');
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array
     {
         return [
             'token' => 'encrypted',
+            'token_rotated_at' => 'immutable_datetime',
         ];
     }
 }
