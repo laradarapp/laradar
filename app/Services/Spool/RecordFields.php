@@ -88,6 +88,16 @@ final readonly class RecordFields
     }
 
     /**
+     * @return int|null null when the field is missing or null
+     *
+     * @throws UnreadableRecordException
+     */
+    public function optionalInteger(string $field): ?int
+    {
+        return isset($this->record[$field]) ? $this->integer($field) : null;
+    }
+
+    /**
      * @throws UnreadableRecordException
      */
     public function string(string $field): string
@@ -109,6 +119,22 @@ final readonly class RecordFields
     public function optionalString(string $field): string
     {
         return isset($this->record[$field]) ? $this->string($field) : '';
+    }
+
+    /**
+     * @param  list<string>  $values  the only ones allowed
+     *
+     * @throws UnreadableRecordException
+     */
+    public function choice(string $field, array $values): string
+    {
+        $value = $this->string($field);
+
+        if (! in_array($value, $values, true)) {
+            throw new UnreadableRecordException("The record's {$field} is unknown.");
+        }
+
+        return $value;
     }
 
     /**

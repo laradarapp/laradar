@@ -3,12 +3,18 @@
 declare(strict_types=1);
 
 use App\DTOs\Events\CacheEventDto;
+use App\DTOs\Events\CommandEventDto;
 use App\DTOs\Events\EventDto;
 use App\DTOs\Events\ExceptionEventDto;
+use App\DTOs\Events\JobAttemptEventDto;
 use App\DTOs\Events\LogEventDto;
+use App\DTOs\Events\MailEventDto;
+use App\DTOs\Events\NotificationEventDto;
 use App\DTOs\Events\OutgoingRequestEventDto;
 use App\DTOs\Events\QueryEventDto;
+use App\DTOs\Events\QueuedJobEventDto;
 use App\DTOs\Events\RequestEventDto;
+use App\DTOs\Events\ScheduledTaskEventDto;
 use App\DTOs\Events\UnreadableRecordException;
 use App\DTOs\Events\UserDetailsDto;
 use App\Services\Spool\JsonObject;
@@ -16,13 +22,13 @@ use App\Services\Spool\RecordDecoder;
 use Illuminate\Support\Str;
 
 /**
- * The first record of a type in the golden chunk, with some changes, as a row.
+ * The first record of a type in the golden chunks, with some changes, as a row.
  *
  * @param  class-string<EventDto>  $class
  */
 function eventRow(string $class, string $type, array $changes = [], ?string $without = null): array
 {
-    foreach (explode("\n", trim(formatFixture('chunk-all-types.ndjson'))) as $line) {
+    foreach (explode("\n", trim(formatFixture('chunk-all-types.ndjson').formatFixture('chunk-background.ndjson'))) as $line) {
         $record = json_decode($line, true, flags: JSON_THROW_ON_ERROR);
 
         if ($record['type'] === $type) {
@@ -51,6 +57,16 @@ dataset('fields', function (): iterable {
             'level' => 'text', 'message' => 'text', 'context' => 'object', 'execution_type' => 'text', 'execution_name' => 'text',
         ]],
         [UserDetailsDto::class, 'user', ['id' => 'text', 'name' => 'text', 'username' => 'text']],
+        [QueuedJobEventDto::class, 'queued_job', ['job_id' => 'text', 'class' => 'text', 'queue' => 'text']],
+        [JobAttemptEventDto::class, 'job_attempt', [
+            'duration' => 'number', 'job_id' => 'text', 'class' => 'text', 'queue' => 'text', 'outcome' => 'choice',
+        ]],
+        [CommandEventDto::class, 'command', ['duration' => 'number', 'name' => 'text', 'outcome' => 'choice']],
+        [ScheduledTaskEventDto::class, 'scheduled_task', [
+            'duration' => 'optional number', 'name' => 'text', 'expression' => 'text', 'outcome' => 'choice',
+        ]],
+        [MailEventDto::class, 'mail', ['duration' => 'number', 'class' => 'text']],
+        [NotificationEventDto::class, 'notification', ['duration' => 'number', 'class' => 'text', 'channel' => 'text']],
     ] as [$class, $type, $fields]) {
         foreach ([...($type === 'user' ? ['timestamp' => 'number'] : $common), ...$fields] as $field => $kind) {
             yield "{$type}: {$field}" => [$class, $type, $field, $kind];
@@ -64,13 +80,18 @@ it('refuses a record with a missing or wrongly typed field, and names the field 
     };
     $wrong = match ($kind) {
         'number' => ['marker', '', true, ['marker'], null],
+        'optional number' => ['marker', '', true, ['marker']],
         'text' => [true, ['marker'], null],
         'choice' => ['marker', 5, true, ['marker'], null],
         'boolean' => ['marker', '1', 2, 1.5, ['marker'], null],
         'object' => ['marker', 5, true, null],
     };
 
-    expect(fn () => eventRow($class, $type, without: $field))->toThrow($refusal);
+    if ($kind === 'optional number') {
+        expect(eventRow($class, $type, without: $field))->toBe(eventRow($class, $type, [$field => null]));
+    } else {
+        expect(fn () => eventRow($class, $type, without: $field))->toThrow($refusal);
+    }
 
     foreach ($wrong as $value) {
         expect(fn () => eventRow($class, $type, [$field => $value]))->toThrow($refusal);
@@ -78,7 +99,7 @@ it('refuses a record with a missing or wrongly typed field, and names the field 
 })->with('fields');
 
 it('never gives a row that cannot be sent, whatever number a field holds', function (string $class, string $type, string $field, string $kind): void {
-    if (! in_array($kind, ['number', 'text'], true)) {
+    if (! in_array($kind, ['number', 'optional number', 'text'], true)) {
         expect(fn () => eventRow($class, $type, [$field => json_decode('1e999')]))->toThrow(UnreadableRecordException::class);
 
         return;
@@ -109,6 +130,12 @@ it('refuses a record of another version or type', function (string $class, strin
     [CacheEventDto::class, 'cache_event'],
     [LogEventDto::class, 'log'],
     [UserDetailsDto::class, 'user'],
+    [QueuedJobEventDto::class, 'queued_job'],
+    [JobAttemptEventDto::class, 'job_attempt'],
+    [CommandEventDto::class, 'command'],
+    [ScheduledTaskEventDto::class, 'scheduled_task'],
+    [MailEventDto::class, 'mail'],
+    [NotificationEventDto::class, 'notification'],
 ]);
 
 it('never takes the environment from the record', function (string $class, string $type): void {
@@ -123,6 +150,12 @@ it('never takes the environment from the record', function (string $class, strin
     [CacheEventDto::class, 'cache_event'],
     [LogEventDto::class, 'log'],
     [UserDetailsDto::class, 'user'],
+    [QueuedJobEventDto::class, 'queued_job'],
+    [JobAttemptEventDto::class, 'job_attempt'],
+    [CommandEventDto::class, 'command'],
+    [ScheduledTaskEventDto::class, 'scheduled_task'],
+    [MailEventDto::class, 'mail'],
+    [NotificationEventDto::class, 'notification'],
 ]);
 
 it('groups by what identifies the event, and by nothing else', function (string $class, string $type, array $same, array $others): void {
@@ -142,6 +175,20 @@ it('groups by what identifies the event, and by nothing else', function (string 
         ['class' => 'Other', 'file' => 'app/Other.php', 'line' => 43],
     ],
     [CacheEventDto::class, 'cache_event', ['event' => 'miss'], ['key' => 'other']],
+    [QueuedJobEventDto::class, 'queued_job', ['job_id' => 'other'], ['class' => 'Other', 'queue' => 'other']],
+    [
+        JobAttemptEventDto::class, 'job_attempt',
+        ['job_id' => 'other', 'duration' => 5, 'outcome' => 'failed'],
+        ['class' => 'Other', 'queue' => 'other'],
+    ],
+    [CommandEventDto::class, 'command', ['duration' => 5, 'outcome' => 'failed'], ['name' => 'other']],
+    [
+        ScheduledTaskEventDto::class, 'scheduled_task',
+        ['duration' => null, 'outcome' => 'skipped'],
+        ['name' => 'other', 'expression' => '0 0 * * *'],
+    ],
+    [MailEventDto::class, 'mail', ['duration' => 5], ['class' => 'Other']],
+    [NotificationEventDto::class, 'notification', ['duration' => 5], ['class' => 'Other', 'channel' => 'other']],
 ]);
 
 it('gives lists of any length one group', function (string $sql, string $expected): void {
@@ -230,3 +277,17 @@ it('takes an exception without a user for that of a guest', function (): void {
 it('refuses a user without an id', function (): void {
     eventRow(UserDetailsDto::class, 'user', ['id' => '']);
 })->throws(UnreadableRecordException::class, "The record's id is empty.");
+
+it('gives a queued job and its attempts one group', function (): void {
+    $job = ['class' => 'App\\Jobs\\A', 'queue' => 'high'];
+    $attempt = fn (array $changes = []): string => eventRow(JobAttemptEventDto::class, 'job_attempt', [...$job, ...$changes])['group_hash'];
+
+    expect(eventRow(QueuedJobEventDto::class, 'queued_job', $job)['group_hash'])
+        ->toBe($attempt())
+        ->not->toBe($attempt(['queue' => 'low']));
+});
+
+it('tells a run without a duration from one that took no time', function (?int $duration, int $isTimed): void {
+    expect(eventRow(ScheduledTaskEventDto::class, 'scheduled_task', ['duration' => $duration]))
+        ->toMatchArray(['duration' => 0, 'is_timed' => $isTimed]);
+})->with([[null, 0], [0, 1]]);

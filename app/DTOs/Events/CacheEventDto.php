@@ -30,18 +30,13 @@ final readonly class CacheEventDto implements EventDto
     public static function fromRecord(string $environmentUuid, array $record, string $line): self
     {
         $fields = RecordFields::of($record, 'cache_event');
-        $event = $fields->string('event');
-
-        if (! in_array($event, self::EVENTS, true)) {
-            throw new UnreadableRecordException("The record's event is unknown.");
-        }
 
         return new self(
             environmentUuid: $environmentUuid,
             timestamp: $fields->timestamp(),
             traceId: $fields->string('trace_id'),
             executionId: $fields->string('execution_id'),
-            event: $event,
+            event: $fields->choice('event', self::EVENTS),
             key: $fields->string('key'),
         );
     }
