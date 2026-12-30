@@ -18,6 +18,8 @@ vi.mock('@inertiajs/vue3', () => ({
     })),
 }));
 
+vi.mock('@/Components/AppToast.vue', () => ({ default: { render: () => null } }));
+
 // v-model on a real input needs a DOM.
 vi.mock('@/Components/Form/AppInput.vue', () => ({
     default: { props: ['label', 'modelValue', 'error'], render() { return h('input', { label: this.label }); } },

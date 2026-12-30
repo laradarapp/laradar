@@ -1,6 +1,7 @@
 <script setup>
 import { Head } from '@inertiajs/vue3';
 import AppLogo from '@/Components/AppLogo.vue';
+import AppToast from '@/Components/AppToast.vue';
 
 defineProps({
     title: { type: String, required: true },
@@ -24,4 +25,5 @@ defineProps({
         <!-- Links that lead elsewhere -->
         <div class="text-[13px] font-medium text-accent-ink"><slot name="below" /></div>
     </main>
+    <AppToast />
 </template>

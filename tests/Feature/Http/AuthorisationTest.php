@@ -16,7 +16,10 @@ use PHPUnit\Framework\ExpectationFailedException;
  */
 const PUBLIC_ROUTES = [
     'api/v1/ingest', // authenticates by ingest token
+    'forgot-password',
     'login',
+    'reset-password',
+    'reset-password/{token}',
     'storage/{path}', // Laravel's own, for signed addresses only
     'two-factor', // sends anybody without a pending login to the login page
     'up',

@@ -1,5 +1,5 @@
 <script setup>
-import { useForm } from '@inertiajs/vue3';
+import { Link, useForm } from '@inertiajs/vue3';
 import AppButton from '@/Components/AppButton.vue';
 import AppSignedOutCard from '@/Components/AppSignedOutCard.vue';
 import AppInput from '@/Components/Form/AppInput.vue';
@@ -31,5 +31,8 @@ const form = useForm({ email: '', password: '' });
             />
             <AppButton type="submit" class="h-[38px]!" :disabled="form.processing">Log in</AppButton>
         </form>
+        <template #below>
+            <Link href="/forgot-password" class="hover:underline">Forgot your password?</Link>
+        </template>
     </AppSignedOutCard>
 </template>
