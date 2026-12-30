@@ -1,0 +1,73 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Actions\Events\ChartEventsAction;
+use App\Actions\Events\ListEventGroupsAction;
+use App\Actions\Events\ListLogsAction;
+use App\Actions\Events\SummariseEventsAction;
+use App\DTOs\Events\TableQueryDto;
+use App\Enums\Period;
+use App\Models\Environment;
+use App\Services\ClickHouse\ClickHouse;
+use App\Services\ClickHouse\Definitions\EventDefinition;
+use App\Services\ClickHouse\Definitions\LogDefinition;
+use App\Services\ClickHouse\EventScope;
+use Illuminate\Support\Str;
+
+it('reads the events of one environment only', function (EventDefinition $definition, array $tables, Period $period): void {
+    $this->travelTo(now()->setTime(12, 30, 30));
+    [$own, $other] = Environment::factory()->count(2)->create();
+    $window = $period->window(30);
+
+    // The same groups, users and times in both, and rows in the window before as well.
+    $store = function (Environment $environment, array $counts) use ($tables, $window): void {
+        storeEventGroups($environment->uuid, $tables, $counts, fn (int $number): DateTimeInterface => now()->toImmutable()
+            ->setTimestamp($number % 2 === 0 ? $window->end() - 1 : $window->start - 1));
+        app(ClickHouse::class)->insert('user_details', [[
+            'environment_uuid' => $environment->uuid, 'user_id' => '1', 'name' => "User of {$environment->uuid}",
+            'timestamp' => now()->format('Y-m-d H:i:s.u'),
+        ]], Str::uuid7().':user_details');
+    };
+
+    $read = function (Environment $environment) use ($definition, $window): array {
+        $scope = EventScope::forEnvironment($environment);
+        $query = new TableQueryDto($window, search: '', sort: $definition->defaultSort(), descending: true, page: 1);
+        // A search of its own, because the total of log lines is counted differently then.
+        $search = new TableQueryDto($window, search: '1', sort: $definition->defaultSort(), descending: true, page: 1);
+        $list = fn (TableQueryDto $query): array => $definition instanceof LogDefinition
+            ? app(ListLogsAction::class)($scope, $query)
+            : app(ListEventGroupsAction::class)($scope, $definition, $query);
+
+        return [
+            'table' => $list($query),
+            'found' => $list($search),
+            'chart' => app(ChartEventsAction::class)($scope, $definition, $window),
+            'summary' => app(SummariseEventsAction::class)($scope, $definition, $window),
+        ];
+    };
+
+    $store($own, [1 => 28, 2 => 28]);
+    $alone = $read($own);
+
+    $store($other, [1 => 56, 2 => 56, 3 => 56]);
+    $ofOther = $read($other);
+
+    expect($alone['summary']['events'])->toBe(28 * count($tables))
+        ->and($ofOther['summary']['events'])->toBe(84 * count($tables));
+
+    foreach ($read($own) as $part => $figures) {
+        expect($figures)->toBe($alone[$part], "The {$part} changed with the other environment")
+            ->and($figures)->not->toBe($ofOther[$part], "The {$part} would not show a leak");
+    }
+})->with('event definitions')->with([Period::Hour, Period::Day]);
+
+it('proves this for every definition', function (): void {
+    $defined = array_map(
+        fn (string $path): string => 'App\\Services\\ClickHouse\\Definitions\\'.basename($path, '.php'),
+        glob(app_path('Services/ClickHouse/Definitions/*.php')),
+    );
+
+    expect(array_map(fn (array $case): string => $case[0]::class, array_values(eventDefinitions())))
+        ->toEqualCanonicalizing(array_values(array_diff($defined, [EventDefinition::class])));
+});
