@@ -5,10 +5,13 @@ import AppButton from '@/Components/AppButton.vue';
 import AppCard from '@/Components/AppCard.vue';
 import AppPageHeader from '@/Components/AppPageHeader.vue';
 import AppInput from '@/Components/Form/AppInput.vue';
+import TwoFactorCard from './TwoFactorCard.vue';
 
 const props = defineProps({
     // { name, email }
     profile: { type: Object, required: true },
+    // see TwoFactorCard
+    two_factor: { type: [Object, null], required: true },
 });
 
 const details = useForm({ ...props.profile, password: '' });
@@ -108,4 +111,6 @@ function changePassword() {
             <AppButton type="submit" class="mt-[23px]" :disabled="password.processing">Change</AppButton>
         </form>
     </AppCard>
+
+    <TwoFactorCard :two-factor="two_factor" />
 </template>

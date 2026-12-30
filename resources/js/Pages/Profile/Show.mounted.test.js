@@ -16,6 +16,9 @@ vi.mock('@inertiajs/vue3', () => ({
     },
 }));
 
+// It has tests of its own.
+vi.mock('./TwoFactorCard.vue', () => ({ default: { render: () => null } }));
+
 // v-model on a real input needs a DOM.
 vi.mock('@/Components/Form/AppInput.vue', () => ({
     default: { props: ['label', 'modelValue', 'error'], render() { return h('input', { label: this.label }); } },
@@ -24,7 +27,7 @@ vi.mock('@/Components/Form/AppInput.vue', () => ({
 beforeEach(() => (inertia.forms = []));
 
 it('asks for the password only once the address differs', async () => {
-    const page = mount(Show, { profile: { name: 'Maya', email: 'maya@acme.example' } });
+    const page = mount(Show, { profile: { name: 'Maya', email: 'maya@acme.example' }, two_factor: null });
     const [details] = inertia.forms;
     const asks = () => page.all('input').some(({ props }) => props.label === 'Your password');
 
