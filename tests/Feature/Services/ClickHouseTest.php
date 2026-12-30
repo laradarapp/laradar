@@ -82,6 +82,54 @@ it('stores the largest insert as a single block', function (): void {
         ->toBe([['rows' => 1_500_000, 'parts' => 1]]);
 });
 
+// In this file, so that no two of these large inserts ever run at the same time.
+it('stores the largest drain batch as a single block, and so does its summary', function (string $table, int $count, int $groups, Closure $row): void {
+    $environmentUuid = (string) Str::uuid();
+    $timestamp = now()->startOfHour()->format('Y-m-d H:i:s.u');
+
+    $rows = function () use ($environmentUuid, $timestamp, $count, $row): Generator {
+        for ($number = 0; $number < $count; $number++) {
+            yield ['environment_uuid' => $environmentUuid, 'timestamp' => $timestamp, 'trace_id' => '', 'execution_id' => '', ...$row($number)];
+        }
+    };
+    $token = Str::uuid7().":{$table}";
+
+    $this->clickHouse->statement("SYSTEM STOP MERGES {$table}");
+    $this->clickHouse->statement('SYSTEM STOP MERGES event_rollups');
+
+    try {
+        // The server is shared, and may be out of memory for a moment. Like the drainer, send the same insert again.
+        retry(
+            20,
+            fn () => $this->clickHouse->insert($table, $rows(), $token),
+            500,
+            fn (Throwable $exception): bool => $exception->getCode() === 241,
+        );
+
+        expect($this->clickHouseRows(<<<SQL
+            SELECT toUInt32(count()) AS rows, toUInt32(uniqExact(_part)) AS parts
+            FROM {$table} WHERE environment_uuid = '{$environmentUuid}'
+            SQL))->toBe([['rows' => $count, 'parts' => 1]])
+            ->and($this->clickHouseRows(<<<SQL
+                SELECT toUInt32(count()) AS rows, toUInt32(sum(r.events)) AS events, toUInt32(uniqExact(_part)) AS parts
+                FROM event_rollups AS r WHERE environment_uuid = '{$environmentUuid}'
+                SQL))->toBe([['rows' => $groups, 'events' => $count, 'parts' => 1]]);
+    } finally {
+        $this->clickHouse->statement("SYSTEM START MERGES {$table}");
+        $this->clickHouse->statement('SYSTEM START MERGES event_rollups');
+        // In this worker's own test database. Merging so many rows would slow the tests that follow.
+        $this->clickHouse->statement("TRUNCATE TABLE {$table}");
+        $this->clickHouse->statement('TRUNCATE TABLE event_rollups');
+    }
+})->with([
+    'the most records, of the smallest kind' => ['cache_events', 500_000, 1_000, fn (int $number): array => [
+        'group_hash' => md5((string) ($number % 1_000)), 'event' => 'hit', 'key' => (string) ($number % 1_000),
+    ]],
+    'the most different queries' => ['query_events', 350_000, 350_000, fn (int $number): array => [
+        'group_hash' => md5((string) $number), 'duration' => 1, 'sql' => "select {$number}", 'connection' => 'pgsql',
+    ]],
+]);
+
 it('waits longer for the drainer than for a page', function (Closure $call, int $seconds): void {
     $client = (new ReflectionProperty(ClickHouse::class, 'client'))->getValue($this->clickHouse);
     $client->setTimeout(1);

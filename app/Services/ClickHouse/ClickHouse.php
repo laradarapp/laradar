@@ -93,7 +93,10 @@ final readonly class ClickHouse
         $sql = "INSERT INTO {$table} SETTINGS insert_deduplication_token = '{$deduplicationToken}', "
             .'async_insert = 0, deduplicate_blocks_in_dependent_materialized_views = 1, '
             // A backlog may span more days, and so partitions, than the default limit of 100.
-            .'max_partitions_per_insert_block = 0, '.self::ONE_BLOCK.' FORMAT JSONEachRow';
+            .'max_partitions_per_insert_block = 0, '
+            // Parsing in parallel is faster, but takes up to a third more memory. An insert that ran a small server
+            // out of memory would be retried forever, and hold up every environment behind it.
+            .'input_format_parallel_parsing = 0, '.self::ONE_BLOCK.' FORMAT JSONEachRow';
 
         $this->client->setTimeout(self::PIPELINE_SECONDS);
 
