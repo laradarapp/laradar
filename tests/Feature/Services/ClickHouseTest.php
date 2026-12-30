@@ -117,9 +117,7 @@ it('stores the largest drain batch as a single block, and so does its summary', 
     } finally {
         $this->clickHouse->statement("SYSTEM START MERGES {$table}");
         $this->clickHouse->statement('SYSTEM START MERGES event_rollups');
-        // In this worker's own test database. Merging so many rows would slow the tests that follow.
-        $this->clickHouse->statement("TRUNCATE TABLE {$table}");
-        $this->clickHouse->statement('TRUNCATE TABLE event_rollups');
+        $this->emptyTables($table, 'event_rollups');
     }
 })->with([
     'the most records, of the smallest kind' => ['cache_events', 500_000, 1_000, fn (int $number): array => [

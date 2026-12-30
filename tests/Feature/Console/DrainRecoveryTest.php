@@ -417,9 +417,7 @@ it('recognises a replayed insert until 1,000 newer blocks have reached its table
             'received' => 1, 'receipts' => 1,
         ]);
     } finally {
-        // In this worker's own test database. So many partitions would slow every later change of a TTL.
-        app(ClickHouse::class)->statement("TRUNCATE TABLE {$table}");
-        app(ClickHouse::class)->statement('TRUNCATE TABLE event_rollups');
+        $this->emptyTables($table, 'event_rollups');
     }
 
     expect($this->clickHouseRows(
@@ -458,9 +456,6 @@ it('recognises a replayed insert in the summary too, although several tables wri
             'receipts' => 1,
         ]);
     } finally {
-        // In this worker's own test database. So many partitions would slow every later change of a TTL.
-        foreach (['request_events', 'query_events', 'cache_events', 'event_rollups'] as $table) {
-            app(ClickHouse::class)->statement("TRUNCATE TABLE {$table}");
-        }
+        $this->emptyTables('request_events', 'query_events', 'cache_events', 'event_rollups');
     }
 });

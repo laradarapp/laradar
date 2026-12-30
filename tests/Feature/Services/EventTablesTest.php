@@ -85,8 +85,6 @@ it('stores rows of more than 100 days once when the same insert is sent twice', 
         app(ClickHouse::class)->insert($table, $rows, $token);
         expect($stored())->toBe([['rows' => 120, 'days' => 120]]);
     } finally {
-        // In this worker's own test database. So many partitions would slow every later change of a TTL.
-        app(ClickHouse::class)->statement("TRUNCATE TABLE {$table}");
-        app(ClickHouse::class)->statement('TRUNCATE TABLE event_rollups');
+        $this->emptyTables($table, 'event_rollups');
     }
 })->with('event tables');
