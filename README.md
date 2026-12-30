@@ -28,6 +28,16 @@ php artisan laradar:drain   # moves accepted events into ClickHouse
 
 The drainer exits from time to time by design, so run it under something that restarts it.
 
+### Looking after the pipeline
+
+- `php artisan laradar:status` shows how many accepted batches wait for ClickHouse and for how long, how many are in
+  quarantine, and whether both databases answer. It exits with 1 if one does not. Every page shows a warning when
+  the oldest batch has waited for more than five minutes, or when anything is in quarantine.
+- Records that Laradar cannot read, and batches that ClickHouse refuses, are kept in quarantine. After an upgrade or
+  a repair, `php artisan laradar:drain --retry-quarantined` asks the running drainer to store them again.
+- `LARADAR_RETENTION_DAYS` sets how many days events are kept, from 1 to 90. The default is 30. Restart both processes
+  after changing it. **Lowering it deletes the older events for good.**
+
 ### Accepting batches
 
 - PHP needs `enable_post_data_reading = Off` and a `post_max_size` of at least `9M`. Set both in `php.ini`, or for
