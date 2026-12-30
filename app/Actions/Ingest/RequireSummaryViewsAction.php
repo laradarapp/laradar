@@ -19,6 +19,12 @@ final readonly class RequireSummaryViewsAction
         'exception_events_user_rollup',
         'cache_events_rollup',
         'log_events_rollup',
+        'queued_job_events_rollup',
+        'job_attempt_events_rollup',
+        'command_events_rollup',
+        'scheduled_task_events_rollup',
+        'mail_events_rollup',
+        'notification_events_rollup',
     ];
 
     public function __construct(private ClickHouse $clickHouse) {}

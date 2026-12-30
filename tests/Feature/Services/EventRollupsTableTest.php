@@ -143,6 +143,15 @@ it('labels each group', function (string $table, array $row, string $source, str
     'exception of a user' => ['exception_events', ['user' => '1207'], 'user', 'exception', ['1207']],
     'cache event' => ['cache_events', ['event' => 'write_failed', 'key' => 'a:b'], 'cache_event', 'write_failed', ['a:b']],
     'log line' => ['log_events', ['level' => 'CRITICAL'], 'log', 'error', []],
+    'queued job' => ['queued_job_events', ['class' => 'A\B', 'queue' => 'high'], 'job', 'queued', ['A\B', 'high']],
+    'job attempt' => ['job_attempt_events', ['class' => 'A\B', 'queue' => 'high', 'outcome' => 'released'], 'job', 'released', ['A\B', 'high']],
+    'command' => ['command_events', ['name' => 'a:b', 'outcome' => 'failed'], 'command', 'failed', ['a:b']],
+    'scheduled task' => ['scheduled_task_events', ['name' => 'a:b', 'expression' => '* * * * *', 'outcome' => 'processed', 'is_timed' => 1], 'scheduled_task', 'processed', ['a:b', '* * * * *']],
+    'scheduled task without a duration' => ['scheduled_task_events', ['name' => 'a:b', 'expression' => '* * * * *', 'outcome' => 'processed'], 'scheduled_task', 'processed_untimed', ['a:b', '* * * * *']],
+    'failed scheduled task without a duration' => ['scheduled_task_events', ['name' => 'a:b', 'expression' => '* * * * *', 'outcome' => 'failed'], 'scheduled_task', 'failed_untimed', ['a:b', '* * * * *']],
+    'skipped scheduled task' => ['scheduled_task_events', ['name' => 'a:b', 'expression' => '* * * * *', 'outcome' => 'skipped'], 'scheduled_task', 'skipped', ['a:b', '* * * * *']],
+    'mail' => ['mail_events', ['class' => 'A\B'], 'mail', '', ['A\B']],
+    'notification' => ['notification_events', ['class' => 'A\B', 'channel' => 'slack'], 'notification', '', ['A\B', 'slack']],
 ]);
 
 it('summarises the users and the most recent message of an exception', function (): void {
@@ -228,6 +237,49 @@ dataset('summarised events', [
         ['log_events' => fn (): array => [
             'level' => Arr::random(['emergency', 'alert', 'critical', 'error', 'warning', 'notice', 'info', 'debug', 'other']),
         ]],
+    ],
+    'job' => [
+        'job',
+        "SELECT environment_uuid, group_hash, timestamp, duration, 'queued' AS outcome FROM queued_job_events
+         UNION ALL
+         SELECT environment_uuid, group_hash, timestamp, duration, outcome FROM job_attempt_events",
+        [
+            'queued_job_events' => fn (): array => [],
+            'job_attempt_events' => fn (): array => [
+                'duration' => random_int(0, 5_000_000), 'outcome' => Arr::random(['processed', 'released', 'failed']),
+            ],
+        ],
+    ],
+    'command' => [
+        'command',
+        'SELECT environment_uuid, group_hash, timestamp, duration, outcome FROM command_events',
+        ['command_events' => fn (): array => [
+            'duration' => random_int(0, 5_000_000), 'outcome' => Arr::random(['successful', 'failed']),
+        ]],
+    ],
+    'scheduled_task' => [
+        'scheduled_task',
+        "SELECT environment_uuid, group_hash, timestamp, duration,
+                multiIf(outcome = 'skipped', 'skipped', is_timed = 1, toString(outcome),
+                        outcome = 'failed', 'failed_untimed', 'processed_untimed') AS outcome
+         FROM scheduled_task_events",
+        ['scheduled_task_events' => fn (): array => Arr::random([
+            ['duration' => random_int(0, 5_000_000), 'is_timed' => 1, 'outcome' => 'processed'],
+            ['duration' => random_int(0, 5_000_000), 'is_timed' => 1, 'outcome' => 'failed'],
+            ['outcome' => 'processed'],
+            ['outcome' => 'failed'],
+            ['outcome' => 'skipped'],
+        ])],
+    ],
+    'mail' => [
+        'mail',
+        "SELECT environment_uuid, group_hash, timestamp, duration, '' AS outcome FROM mail_events",
+        ['mail_events' => fn (): array => ['duration' => random_int(0, 5_000_000)]],
+    ],
+    'notification' => [
+        'notification',
+        "SELECT environment_uuid, group_hash, timestamp, duration, '' AS outcome FROM notification_events",
+        ['notification_events' => fn (): array => ['duration' => random_int(0, 5_000_000)]],
     ],
 ]);
 
