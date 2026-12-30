@@ -7,9 +7,11 @@ use App\Models\Environment;
 use App\Models\User;
 use App\Services\Spool\Spool;
 use Illuminate\Database\QueryException;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Env;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
 
 beforeEach(function (): void {
     $this->environment = Environment::factory()->create();
@@ -242,8 +244,11 @@ it('does not confirm a batch when the spool cannot be written', function (): voi
     unlink($this->spoolPath());
 });
 
-it('does not blame the token when PostgreSQL is down', function (): void {
-    Exceptions::fake();
+it('does not blame the token when PostgreSQL is down, and logs nothing of it', function (): void {
+    $logged = [];
+    Log::listen(function (MessageLogged $message) use (&$logged): void {
+        $logged[] = $message->message.print_r(array_map(strval(...), $message->context), true);
+    });
     $default = config('database.default');
     config([
         'database.connections.unreachable' => [...config("database.connections.{$default}"), 'port' => 1],
@@ -254,8 +259,11 @@ it('does not blame the token when PostgreSQL is down', function (): void {
 
     config(['database.default' => $default]);
 
-    expect($status)->toBe(503)->and(($this->stored)())->toBe([]);
-    Exceptions::assertReported(QueryException::class);
+    expect($status)->toBe(503)->and(($this->stored)())->toBe([])
+        ->and($logged)->toHaveCount(1)
+        ->and($logged[0])->toContain(QueryException::class)
+        ->not->toContain($this->environment->token)
+        ->not->toContain($this->environment->token_hash);
 });
 
 it('gives up quickly on a PostgreSQL that accepts connections but never answers', function (): void {
