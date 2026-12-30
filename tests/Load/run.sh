@@ -74,8 +74,8 @@ trap 'exit 130' INT TERM
 [[ ! -f $SERVER/bootstrap/cache/config.php ]] || fail 'the server has a cached configuration; run "php artisan config:clear"'
 ! listening || fail "port $LARADAR_PORT is already in use"
 
-HAS_DATABASE=yes
 databases create "$DATABASE" || fail 'could not create the databases'
+HAS_DATABASE=yes
 "${SETTINGS[@]}" php8.4 "$SERVER/tests/EndToEnd/target.php" "$DATABASE" || fail 'Laradar would use another database'
 "${SETTINGS[@]}" php8.4 "$SERVER/artisan" migrate --force >"$WORK/migrate.log" 2>&1 || fail 'migrate'
 ok "created $DATABASE on ClickHouse $(databases query "$DATABASE" 'SELECT version()')"

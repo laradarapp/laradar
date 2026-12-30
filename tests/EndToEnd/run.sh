@@ -205,8 +205,8 @@ stop_postgres() {
 }
 start_clickhouse
 start_postgres
-HAS_DATABASE=yes
 databases create "$DATABASE" || fail 'could not create the databases'
+HAS_DATABASE=yes
 "${SETTINGS[@]}" php8.4 "$SERVER/tests/EndToEnd/target.php" "$DATABASE" || fail 'Laradar would use another database'
 "${LARADAR[@]}" migrate --force >"$WORK/migrate.log" 2>&1 || fail 'migrate'
 PASSWORD=$(php8.4 -r 'echo bin2hex(random_bytes(12));')
