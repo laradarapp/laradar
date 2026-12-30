@@ -19,7 +19,7 @@ It was fixed before the first run and is never changed after seeing a result. A 
 - **(a)** at least 6,000 events a second were confirmed with `202` over the measured time;
 - **(b)** the backlog does not grow. In the last 30 seconds, the most batches seen waiting are at most **10** above
   the most in the first 30 measured seconds, and the age of the oldest is at most **5 seconds** above it. That is
-  one drain batch and a few passes of the drainer, which is noise on a healthy system. A drainer that is more than
+  two drain batches and a few passes of the drainer, which is noise on a healthy system. A drainer that is more than
   about 2% too slow still fails, because the run sends 600 batches in five minutes;
 - **(c)** the stored rows, the events in the hourly summary and those in the receipts all equal the events confirmed.
 

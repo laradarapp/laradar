@@ -49,11 +49,11 @@ it('looks past any number of resends', function (): void {
         ->and($this->spoolFiles('incoming'))->toBe([]);
 });
 
-it('seals at most ten batches, the oldest first', function (): void {
+it('seals at most five batches, the oldest first', function (): void {
     $names = array_map(fn (): string => implode('_', $this->acceptBatch('a')).'.gz', range(1, 12));
 
-    expect(($this->sealedNames)(app(SealNextBatchAction::class)()))->toEqualCanonicalizing(array_slice($names, 0, 10))
-        ->and($this->spoolFiles('incoming'))->toEqualCanonicalizing(array_slice($names, 10));
+    expect(($this->sealedNames)(app(SealNextBatchAction::class)()))->toEqualCanonicalizing(array_slice($names, 0, 5))
+        ->and($this->spoolFiles('incoming'))->toEqualCanonicalizing(array_slice($names, 5));
 });
 
 it('returns nothing when nothing new is waiting', function (): void {

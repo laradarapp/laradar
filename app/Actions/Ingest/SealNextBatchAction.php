@@ -11,9 +11,10 @@ use App\Services\Spool\Spool;
 final readonly class SealNextBatchAction
 {
     /**
-     * With the limits on one batch, this keeps an insert within one block: at most 1,000,000 records.
+     * With the limits on one batch, this keeps an insert within one block, at most 500,000 records, and within the
+     * memory of a small ClickHouse: one of 2 GB can store five full batches of different queries, but not ten.
      */
-    public const int BATCHES = 10;
+    public const int BATCHES = 5;
 
     public function __construct(private Spool $spool, private ClickHouse $clickHouse) {}
 

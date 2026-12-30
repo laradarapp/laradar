@@ -179,7 +179,7 @@ it('deletes a batch that holds no records at all', function (): void {
     expect($this->spoolFiles('*'))->toBe([]);
 });
 
-it('drains a backlog larger than one drain batch, oldest first', function (): void {
+it('drains a directory of ten batches, as an older version sealed it, and then the rest', function (): void {
     $environmentUuids = array_map(fn (): string => ($this->accept)(), range(1, 12));
 
     $sealed = app(Spool::class)->seal(array_slice(app(Spool::class)->waiting(), 0, 10));
@@ -190,8 +190,11 @@ it('drains a backlog larger than one drain batch, oldest first', function (): vo
     $this->artisan('laradar:drain --once')->assertSuccessful();
 
     foreach ($environmentUuids as $environmentUuid) {
-        expect(($this->storedPaths)($environmentUuid))->toHaveCount(4);
+        expect($this->storedFigures([$environmentUuid]))
+            ->toMatchArray(['rows' => 4, 'summarised_rows' => 4, 'received' => 4, 'receipts' => 1]);
     }
+
+    expect($this->spoolFiles('*'))->toBe([]);
 });
 
 it('returns files that an interrupted run left in sealing to incoming, and stores them once', function (): void {
@@ -301,7 +304,7 @@ it('confirms batches while ClickHouse is down, and stores each once afterwards',
 });
 
 it('works through a backlog without pausing', function (): void {
-    foreach (range(1, 25) as $batch) {
+    foreach (range(1, 23) as $batch) {
         ($this->accept)();
     }
 
@@ -313,7 +316,7 @@ it('works through a backlog without pausing', function (): void {
 
     $this->artisan('laradar:drain')->assertSuccessful();
 
-    expect(array_slice($waiting, 0, 3))->toBe([5, 0, 0]);
+    expect(array_slice($waiting, 0, 3))->toBe([3, 0, 0]);
 });
 
 it('keeps a batch unchanged while ClickHouse fails for any other reason than its data', function (int $code, Closure $break, Closure $repair): void {
@@ -496,7 +499,7 @@ it('judges the age of a replayed record by the time of the replay', function ():
         ->and($this->logged[0]->context)->toMatchArray(['set_aside' => 1, 'too_old' => 1]);
 });
 
-it('replays set-aside files in drain batches of ten', function (): void {
+it('replays set-aside files in drain batches of five', function (): void {
     $environmentUuids = array_map(fn (): string => $this->setAsideRecords([[1, requestRecord()]])[0], range(1, 25));
     $spool = app(Spool::class);
     $spool->requestReplay();
@@ -504,7 +507,7 @@ it('replays set-aside files in drain batches of ten', function (): void {
 
     $sizes = array_map(fn (string $sealed): int => count($spool->sources($sealed)), $spool->files($this->spoolPath('sealed')));
 
-    expect($sizes)->toBe([10, 10, 5]);
+    expect($sizes)->toBe([5, 5, 5, 5, 5]);
 
     $this->artisan('laradar:drain --once')->assertSuccessful();
 

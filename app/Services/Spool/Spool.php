@@ -42,8 +42,8 @@ final readonly class Spool
 
     private const string REPLAY_REQUEST = 'replaying/request';
 
-    // With the limits on one batch, this keeps the insert of a replay within one block, like sealing does.
-    private const int REPLAYS_PER_DRAIN_BATCH = 10;
+    // Limits the insert of a replay for the same reasons as SealNextBatchAction::BATCHES.
+    private const int REPLAYS_PER_DRAIN_BATCH = 5;
 
     // The table whose marker says that everything is stored. It is always written and deleted last.
     private const string LAST_TABLE = 'ingest_receipts';

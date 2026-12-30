@@ -26,7 +26,7 @@ final readonly class ClickHouse
 
     /**
      * Keeps each insert one block in its table and in every view's target. Deduplication works per block, so
-     * a retry that is cut differently would be stored twice. The rows are twice what a drain batch can hold,
+     * a retry that is cut differently would be stored twice. The rows are four times what a drain batch can hold,
      * and 0 removes the limits by size.
      */
     private const string ONE_BLOCK = 'max_insert_block_size = 2000000, max_insert_block_size_bytes = 0, '
