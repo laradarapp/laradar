@@ -84,6 +84,21 @@ it('has the same defaults as the application', function (): void {
         ->and($this->used['LARADAR_SPOOL_MIN_FREE_BYTES'])->toBe(":-{$settings['spool']['min_free_bytes']}");
 });
 
+it('forgets exactly the migrations of ClickHouse when it is restored empty', function (): void {
+    // The guide's pattern for PostgreSQL means the same here, as it is nothing but words and bars.
+    expect(preg_match("/WHERE migration ~ '([a-z_|]+)'/", file_get_contents(base_path('GUIDE.md')), $pattern))->toBe(1);
+
+    foreach (glob(database_path('migrations/*.php')) as $file) {
+        $name = basename($file, '.php');
+        $content = file_get_contents($file);
+        $isClickHouse = str_contains($content, 'ClickHouse::class');
+
+        // Every migration is of one of the two, or this comparison says nothing about it.
+        expect($isClickHouse)->not->toBe(str_contains($content, 'Schema::'), $name)
+            ->and(preg_match("/{$pattern[1]}/", $name) === 1)->toBe($isClickHouse, $name);
+    }
+});
+
 it('limits the logs of every service', function (): void {
     // Each image stands beside its own limit. The two services of Laradar share theirs.
     expect(preg_match_all('/^ +image: .+$/m', $this->compose))->toBe(3)

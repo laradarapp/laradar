@@ -20,7 +20,7 @@ RELEASE=ADDRESS-TO-FILL-IN     # holds compose.yaml and compose.env.example of t
 [Apps in containers](#apps-in-containers) · [Measured overhead](#measured-overhead) ·
 [A slow or network disk](#a-slow-or-network-disk) · [Sampled counts are not totals](#sampled-counts-are-not-totals)
 
-**Plan:** [Sizing](#sizing) · [A disk for the spool](#a-disk-for-the-spool) · [Backups](#backups) · [Retention](#retention) ·
+**Plan:** [Sizing](#sizing) · [A disk for the spool](#a-disk-for-the-spool) · [Backups](#backups) · [Restoring](#restoring) · [Retention](#retention) ·
 [When events can still be lost](#when-events-can-still-be-lost) · [Limits](#limits)
 
 **Operate:** [Watching it](#watching-it) · [A stuck batch](#a-stuck-batch) · [Replaying quarantine](#replaying-quarantine) ·
@@ -69,11 +69,11 @@ An event counts as accepted once it is in the spool. So none is lost while Click
 3. Fill in the five required settings at the top of `.env`: those three, `APP_URL` such as `https://laradar.example.com`, and
    `LARADAR_ADDRESS` such as `laradar.example.com`. Behind a proxy, read
    [Address, certificates and a proxy](#address-certificates-and-a-proxy) first. **Keep a copy of `APP_KEY` elsewhere.**
-4. Start the databases, create the tables in both, then start everything:
+4. Start the databases, create the tables in both, then start everything. If one command fails, the rest is not run:
 
    ```bash
-   docker compose up -d --wait postgres clickhouse
-   docker compose run --rm app php artisan migrate --force
+   docker compose up -d --wait postgres clickhouse &&
+   docker compose run --rm app php artisan migrate --force &&
    docker compose up -d
    ```
 
@@ -86,6 +86,8 @@ An event counts as accepted once it is in the spool. So none is lost while Click
 6. Open the address and log in. Create an environment: one deployment of one app, such as *Shop, production*. Its settings page
    shows the token, and what to do in the app.
 7. [Connect the app](#connecting-an-app).
+
+**Never type `docker compose down --volumes`** (or `-v`). It deletes both databases, the spool and quarantine for good. Without that option, `down` keeps them.
 
 ## Settings
 
@@ -127,10 +129,11 @@ LARADAR_HTTPS_PORT=127.0.0.1:8443
 LARADAR_TRUSTED_PROXIES=172.18.0.1
 ```
 
-- **Which address to trust.** A proxy on the server itself, outside of Docker, seems to come from the address of Docker's gateway. This
-  prints it:
+- **Which address to trust.** A proxy on the server itself, outside of Docker, seems to come from the address of Docker's gateway. The
+  network exists only once something runs. So start the databases, look the address up, fill it in, and go on with step 4 of [First steps](#first-steps):
 
   ```bash
+  docker compose up -d --wait postgres clickhouse
   docker network inspect laradar_default --format '{{(index .IPAM.Config 0).Gateway}}'
   ```
 
@@ -207,7 +210,8 @@ sends them. Each has a README with all steps. The order matters, because the wat
 ## Shared file permissions
 
 **The likeliest thing to go wrong.** The web server, the queue workers and the watcher often run as different users, and all three write to
-`storage/laradar`. Give them one common group, on Debian and Ubuntu `www-data`. With `deploy` as the user of the queue workers and the scheduler:
+`storage/laradar`. Give them one common group, on Debian and Ubuntu `www-data`. In the directory of the app, with `deploy` as the user of the queue
+workers and the scheduler:
 
 ```bash
 sudo usermod --append --groups www-data deploy
@@ -284,7 +288,8 @@ An event is a request, but also each query, cache access, log line and so on: on
 - `CLICKHOUSE_MEMORY` is the one setting for memory. **Never set it below `4g`.** If the log of `drain` repeats an error with code `241`, ClickHouse has
   too little: raise it and run `docker compose up -d`.
 - What the containers print is limited to 50 MB for each of the four. ClickHouse also keeps text logs of its own inside its container, in
-  `/var/log/clickhouse-server`, which can grow to several GB. They go when the container is replaced.
+  `/var/log/clickhouse-server`, ten files of 1,000 MB for each of two logs at most, so 20 GB. That is the
+  limit of its default configuration, not checked for this version. They go when the container is replaced.
 
 ## A disk for the spool
 
@@ -302,6 +307,8 @@ spool keeps the two apart. Do this **before the first start**:
 - **With the wrong owner nothing is accepted.** Sending answers `500`, and `drain` restarts again and again with `Could not create` in its log.
   The same `install` command repairs it.
 - The disk needs more than `LARADAR_SPOOL_MIN_FREE_BYTES` free, and beyond that room for as long as ClickHouse may be away.
+- **If you change the place later,** what waits in the old one, or is in quarantine there, stays there and is not stored. Stop `app` and `drain`, copy everything with
+  `sudo cp -a` into the new directory, change the setting, and run `docker compose up -d`.
 - **Never delete or edit anything in it,** except as this guide says. It may be the only copy.
 
 ## Backups
@@ -312,7 +319,7 @@ Nothing is backed up by itself. In order of importance:
 | --- | --- |
 | `.env`, with `APP_KEY` | With another key, tokens can no longer be shown and two-factor login fails for everybody who uses it. Apps still deliver. Replace each token on its environment's page, and use `laradar:user --disable-two-factor` |
 | PostgreSQL | All users, teams, environments and tokens. **The stored events can no longer be reached,** because new environments get new ids. Apps keep their events and are refused until they have a new token |
-| ClickHouse | The history of events. New ones are recorded as before, once the tables exist again |
+| ClickHouse | The history of events. New ones are recorded again after the steps in [Restoring](#restoring) |
 | The spool | What was accepted but not yet stored, and everything in quarantine |
 
 PostgreSQL is small, so copy it every day, together with `.env`, to another machine:
@@ -321,14 +328,48 @@ PostgreSQL is small, so copy it every day, together with `.env`, to another mach
 docker compose exec -T postgres pg_dump --username=laradar --format=custom laradar >laradar.dump
 ```
 
-It goes back into an empty database, before `migrate`:
-
-```bash
-docker compose exec -T postgres pg_restore --username=laradar --dbname=laradar <laradar.dump
-```
+The dump holds hashes of tokens and passwords, and encrypted secrets. `.env` holds their key. **Whoever has both can read them, so protect that copy like the server itself.**
 
 For ClickHouse, use its own `BACKUP` statement, which its documentation explains. Or stop everything with `docker compose stop` and copy the directories
-of all volumes together. A copy of a running database's files is worth nothing.
+of all volumes together. `docker volume inspect laradar_clickhouse` shows where one lies; the others are `laradar_postgres`, `laradar_spool` and `laradar_certificates`.
+A copy of a running database's files is worth nothing.
+
+### Restoring
+
+Laradar notes in PostgreSQL which tables it has created, **those in ClickHouse included**. So a restored PostgreSQL beside an empty ClickHouse believes that nothing is missing:
+`migrate` does nothing, `drain` waits for its tables for ever, and at last no event is accepted. Step 4 is for that.
+
+1. In a new directory, put the `compose.yaml` of **the version that made the backup**, the saved `.env`, and `laradar.dump`. If `.env` names directories for the
+   data, those of the databases have to be empty.
+2. Start only the databases. At their first start they create an empty database each:
+
+   ```bash
+   docker compose up -d --wait postgres clickhouse
+   ```
+
+3. Load the dump. It is loaded whole or not at all, and an error leaves the database empty:
+
+   ```bash
+   docker compose exec -T postgres pg_restore --username=laradar --dbname=laradar --single-transaction <laradar.dump
+   ```
+
+4. **Only if ClickHouse is empty,** make Laradar forget that it has created tables there. It answers `DELETE` and a number:
+
+   ```bash
+   docker compose exec postgres psql --username=laradar --dbname=laradar \
+       --command="DELETE FROM migrations WHERE migration ~ 'events|rollup|receipts|user_details'"
+   ```
+
+   If ClickHouse still has its data, or was restored from a backup of its own, leave this step out.
+5. Create what is missing, and start everything:
+
+   ```bash
+   docker compose run --rm app php artisan migrate --force &&
+   docker compose up -d
+   ```
+
+**If only ClickHouse is lost,** on an install that otherwise runs, type `docker compose stop drain`, start ClickHouse empty, and take steps 4 and 5. `app` can go on: what it
+accepts waits in the spool until `drain` runs again.
 
 ## Retention
 
@@ -471,15 +512,18 @@ An accepted event survives the failure of any one part, but not of the disk it l
 **The server first, then laradar-beacon in your apps.** An older server puts the newer kinds of records in quarantine. Your apps hold their events while
 Laradar is away.
 
-1. [Back up](#backups) PostgreSQL and `.env`. **Going back to an older version is not supported.**
+1. [Back up](#backups) PostgreSQL and `.env`, and keep the old `compose.yaml`. **An older version cannot run on the data of a newer one.** If you have to
+   go back, use that old `compose.yaml` with that backup, as in [Restoring](#restoring). Users, teams, environments and tokens that changed since
+   the backup are lost then, and apps with a newer token are refused. Whether an older version works with the newer tables of ClickHouse has
+   not been tried.
 2. Replace `compose.yaml` by that of the new version, and compare its `compose.env.example` with your `.env` for new settings.
-3. Then, in this order:
+3. Then, in this order. If one fails, the rest is not run:
 
    ```bash
-   docker compose pull
-   docker compose up -d --wait postgres clickhouse
-   docker compose run --rm app php artisan migrate --force
-   docker compose up -d
+   docker compose pull &&
+   docker compose up -d --wait postgres clickhouse &&
+   docker compose run --rm app php artisan migrate --force &&
+   docker compose up -d &&
    docker compose exec drain php artisan laradar:drain --retry-quarantined
    ```
 
@@ -521,5 +565,13 @@ This section goes once each point was shown with the released image.
   time (`curl --limit-rate`): it has to be accepted.
 - **No secret link in the logs.** Make the web server itself fail for an address with `/reset-password/` in it, for example by ending PHP during the request, and search
   `docker compose logs app` for the address.
+  A filter that keeps these lines, without the address and the header `Referer`, may replace leaving them out, once it has been run.
 - **"Forgot password" takes equally long** for an address with an account and one without, while the mail server does not answer.
 - **The address that Laradar sees** behind a proxy, and without one.
+- **Counts stay exact** while events arrive and each part is restarted, stopped or killed, and through an upgrade.
+- **The memory limits are enough** for the largest drain batch: 256 MB for PHP, and 4 GB for ClickHouse.
+- **Neither database can be reached** from another machine.
+- **Both processors,** x86_64 and arm64.
+- **All four containers come back** after the server restarts.
+- **The watcher on Linux:** its two programs, its service and its image, and a spool that two users share.
+- **[Restoring](#restoring) as it is written,** `pg_restore` in the container included.
