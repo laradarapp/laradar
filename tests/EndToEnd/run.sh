@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Proves that the server, laradar-beacon and laradar-watcher work together: from empty databases to a
-# request on the Requests page, then while each part is stopped in turn, and with a full spool. It covers
+# request on the Requests page, then while each part is stopped in turn, for a request that goes wrong, and with a full spool. It covers
 # only what no other test does, and is run by hand:
 #
 #   bash tests/EndToEnd/run.sh
@@ -127,21 +127,32 @@ if [[ -f $SERVER/public/build/manifest.json ]]; then
     INERTIA_VERSION=$(php8.4 -r 'echo hash_file("xxh128", $argv[1]);' "$SERVER/public/build/manifest.json")
 fi
 
-# web <path> [<json to post>]: prints the page as JSON, after following any redirect
+# web <path> [<json to post, or nothing> [<curl arguments...>]]: prints the page as JSON, after following any redirect
 web() {
+    local path=$1 json=${2:-}
+    shift $(($# > 2 ? 2 : $#))
     local arguments=(--silent --show-error --fail --location --cookie "$WORK/cookies" --cookie-jar "$WORK/cookies"
         --header 'X-Inertia: true' --header "X-Inertia-Version: $INERTIA_VERSION" --header 'Accept: text/html')
-    if (($# > 1)); then
+    if [[ -n $json ]]; then
         local token
         token=$(awk '$6 == "XSRF-TOKEN" { print $7 }' "$WORK/cookies")
         token=$(php8.4 -r 'echo rawurldecode($argv[1]);' "$token")
-        arguments+=(--header "X-XSRF-TOKEN: $token" --header 'Content-Type: application/json' --data "$2")
+        arguments+=(--header "X-XSRF-TOKEN: $token" --header 'Content-Type: application/json' --data "$json")
     fi
-    curl "${arguments[@]}" "http://127.0.0.1:$LARADAR_PORT$1"
+    curl "${arguments[@]}" "$@" "http://127.0.0.1:$LARADAR_PORT$path"
 }
 
-# recorded <jq condition on the list of requests>
-recorded() { web "/environments/$ENVIRONMENT/requests" | jq --exit-status ".props.requests | $1"; }
+# figures <page> <component>: prints the props of an event page, with the figures that a browser asks for afterwards
+figures() {
+    web "/environments/$ENVIRONMENT/$1" '' --header "X-Inertia-Partial-Component: Events/$2" \
+        --header 'X-Inertia-Partial-Data: summary,chart,table' | jq --exit-status .props
+}
+
+# shows <page> <component> <jq condition on the rows of its table>
+shows() { figures "$1" "$2" | jq --exit-status ".table.rows | $3"; }
+
+# recorded <jq condition on the rows of the Requests page>
+recorded() { shows requests Requests "$1"; }
 
 # --- Checks before anything is started
 
@@ -249,7 +260,37 @@ cat >>"$APP/routes/web.php" <<'PHP'
 Route::get('/hello', fn () => 'hello');
 Route::get('/items', fn () => 'items');
 Route::get('/items/{item}', fn (string $item) => "item {$item}");
+// Everything that can go wrong in one request, with a secret in each place where one must not be recorded.
+Route::get('/trouble', function () {
+    $secrets = config('trouble.secrets');
+    $shop = Illuminate\Support\Facades\DB::connectUsing('shop', config('trouble.shop'));
+
+    $shop->select('select pg_sleep(0.3), cast(? as text)', [$secrets['bound']]);
+
+    try {
+        $shop->select('select * from missing where card = ?', [$secrets['refused']]);
+    } catch (Illuminate\Database\QueryException $exception) {
+        report($exception);
+    }
+
+    try {
+        Illuminate\Support\Facades\Http::get("http://127.0.0.1:1/{$secrets['path']}?token={$secrets['query']}");
+    } catch (Illuminate\Http\Client\ConnectionException) {
+    }
+
+    Illuminate\Support\Facades\Log::warning('Payment is late', ['order' => 7, 'password' => $secrets['password']]);
+
+    throw new RuntimeException('Order 7 failed');
+});
 PHP
+SECRETS=$WORK/secrets
+for _ in 1 2 3 4 5; do php8.4 -r 'echo "secret", bin2hex(random_bytes(12)), "\n";'; done >"$SECRETS"
+databases laravel "$DATABASE" >"$APP/config/shop.php"
+php8.4 -r '
+    $secrets = array_combine(["bound", "refused", "path", "query", "password"], file($argv[1], FILE_IGNORE_NEW_LINES));
+    echo "<?php return ", var_export(["shop" => require $argv[2], "secrets" => $secrets], true), ";\n";
+' "$SECRETS" "$APP/config/shop.php" >"$APP/config/trouble.php"
+rm "$APP/config/shop.php"
 printf '\nLARADAR_ENABLED=true\n' >>"$APP/.env"
 (cd "$APP" && php8.4 artisan optimize) >>"$WORK/app-install.log" 2>&1 || fail 'optimize'
 [[ -f $APP/bootstrap/cache/config.php ]] || fail 'the configuration is not cached'
@@ -308,15 +349,15 @@ start_drainer() {
 }
 start_drainer
 wait_for 30 'the three waiting requests are on the Requests page' \
-    recorded 'map(.path) | sort == ["/hello", "/items", "/items/{item}"]'
+    recorded 'map(.route) | sort == ["/hello", "/items", "/items/{item}"]'
 
 started=$SECONDS
 visit /items/7 'item 7'
-wait_for 30 'a new request is on the Requests page' recorded 'length == 4'
+wait_for 30 'a new request is on the Requests page' recorded 'map(.total) | add == 4'
 elapsed=$((SECONDS - started))
-recorded '.[0] | .method == "GET" and .path == "/items/{item}" and .status == 200 and .duration > 0' >/dev/null ||
+recorded '.[0] | .method == "GET" and .route == "/items/{item}" and .total == 2 and .success == 2 and .average > 0' >/dev/null ||
     fail 'the new request is not shown as recorded'
-ok "it took about $elapsed seconds, and shows GET /items/{item}, 200 and a duration"
+ok "it took about $elapsed seconds, and shows GET /items/{item}, two successes and a duration"
 
 stage 'Each part stopped in turn'
 # Requests /hello about five times a second. It is stopped by a file, never by a signal, which could end it
@@ -341,7 +382,7 @@ stop_traffic() {
 
 served() { wc -l <"$WORK/served" | tr -d ' '; }
 
-# stored <expression> [<table>]: asks ClickHouse directly, because the Requests page shows only 100
+# stored <expression> [<table>]: asks ClickHouse directly, because the pages show no executions
 stored() { databases query "$DATABASE" "SELECT $1 FROM ${2:-request_events} WHERE environment_uuid = '$ENVIRONMENT'"; }
 # Rows as well as distinct executions, or a request that is stored twice would go unnoticed.
 stored_requests() { [[ $(stored "concat(count(), ' ', uniqExact(execution_id))") == "$1 $1" ]]; }
@@ -392,7 +433,9 @@ kill_drainer() {
     wait "$DRAINER_PID" 2>/dev/null || true
     DRAINER_PID=
 }
-page_has_no_figures() { web "/environments/$ENVIRONMENT/requests" | jq --exit-status '.props | has("requests") and .requests == null'; }
+page_has_no_figures() {
+    figures requests Requests | jq --exit-status '[has("summary", "chart", "table")] == [true, true, true] and [.summary, .chart, .table] == [null, null, null]'
+}
 banner() { web "/environments/$ENVIRONMENT/settings" | jq --exit-status ".props.pipeline | $1"; }
 status_exits() {
     local code=0
@@ -402,9 +445,21 @@ status_exits() {
 }
 waits_for_clickhouse() { grep -q 'Could not drain the spool.*"drain_batch":null' "$WORK/drain-$DRAINERS.log"; }
 batches_are_accepted() { [[ $(files "$SPOOL/incoming" '*.gz') -ge 1 ]]; }
-# Rows, their hourly summary and the receipts of their batches.
+EVENT_TABLES=(request_events query_events outgoing_request_events exception_events cache_events log_events)
+# The rows of every type and their hourly summary, type by type, and all of them and the receipts of their batches. Nobody
+# signs in to the app, so there are no rows without a summary.
 everything_agrees() {
-    stored_requests "$1" && [[ $(stored 'sum(events)' event_rollups) == "$1" && $(stored 'sum(event_count)' ingest_receipts) == "$1" ]]
+    local rows='' table source
+    for table in "${EVENT_TABLES[@]}"; do
+        source=${table%_events}
+        [[ $source != cache ]] || source=cache_event
+        rows+="SELECT '$source' AS source, count() AS stored, 0 AS summarised FROM $table WHERE environment_uuid = '$ENVIRONMENT' UNION ALL "
+    done
+    rows+="SELECT source, 0, sum(events) FROM event_rollups WHERE environment_uuid = '$ENVIRONMENT' GROUP BY source"
+    stored_requests "$1" && [[ $(databases query "$DATABASE" "
+        SELECT countIf(a != b), sum(a) = (SELECT sum(event_count) FROM ingest_receipts WHERE environment_uuid = '$ENVIRONMENT')
+        FROM (SELECT source, sum(stored) AS a, sum(summarised) AS b FROM ($rows) GROUP BY source)
+    ") == $'0\t1' ]]
 }
 
 banner '. == null' >/dev/null || fail 'the banner is shown before the outage'
@@ -459,6 +514,71 @@ wait_for 10 'the banner is gone' banner '. == null'
 status_exits 0
 [[ $(files "$SPOOL/quarantine" '*') == 0 ]] || fail 'something is in quarantine'
 ok 'quarantine is empty'
+
+stage 'A request that goes wrong'
+# Prints the content of every file below a directory, with gzip opened.
+contents() {
+    find "$1" -type f -print0 | while IFS= read -r -d '' file; do
+        if [[ $file == *.gz ]]; then gzip -dc "$file"; else cat "$file"; fi
+    done
+}
+# without_secrets <description> <command that prints what is stored...>
+without_secrets() {
+    local description=$1 found
+    shift
+    "$@" >"$WORK/searched"
+    # Proves that the search looks at the right thing.
+    grep -q 'Order 7 failed' "$WORK/searched" || fail "$description does not hold the request"
+    found=$(grep -cF -f "$SECRETS" "$WORK/searched") || true
+    [[ $found == 0 ]] || fail "$description holds a secret"
+    ok "no secret is in $description"
+}
+every_table() {
+    local table
+    for table in "${EVENT_TABLES[@]}" event_rollups user_details ingest_receipts; do
+        databases query "$DATABASE" "SELECT * FROM $table FORMAT JSONEachRow"
+    done
+}
+
+stop_watcher
+[[ $(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 30 "http://127.0.0.1:$APP_PORT/trouble") == 500 ]] ||
+    fail '/trouble did not answer 500'
+echo /trouble >>"$WORK/served"
+trouble_written() { grep -rqs 'Order 7 failed' "$READY"; }
+wait_for 5 'the chunk is in ready/' trouble_written
+without_secrets "the app's spool" contents "$APP/storage/laradar"
+kill_drainer
+stop_web
+start_watcher
+wait_for 30 'the batch waits on the app host' batch_waits
+without_secrets "the watcher's spool" contents "$APP/storage/laradar"
+start_web
+wait_for 60 "the batch is in Laradar's spool" delivered
+without_secrets "Laradar's spool" contents "$SPOOL"
+start_drainer
+expected=$(served)
+wait_for 60 "rows, summary and receipts of every type agree on $expected requests" everything_agrees "$expected"
+without_secrets 'any table of ClickHouse' every_table
+
+# on_page <description> <page> <component> <jq condition on the rows of its table>
+on_page() {
+    shows "$2" "$3" "$4" >/dev/null || {
+        figures "$2" "$3" >"$WORK/page.json" || true
+        fail "$1 is not on its page; see $WORK/page.json"
+    }
+    ok "$1 is on its page"
+}
+on_page 'the request' requests Requests 'any(.route == "/trouble" and .server_errors == 1 and .total == 1)'
+on_page 'the slow query' queries Queries \
+    'any(.connection == "shop" and .query == "select pg_sleep(0.3), cast(? as text)" and .total == 1 and .average >= 300000)'
+on_page 'the failed call' outgoing-requests OutgoingRequests 'any(.host == "127.0.0.1" and .failed == 1 and .total == 1)'
+on_page 'the exception' exceptions Exceptions \
+    'any(.exception == "RuntimeException" and .message == "Order 7 failed" and .is_unhandled and .total == 1)'
+on_page 'the failed query' exceptions Exceptions \
+    'any(.exception == "Illuminate\\Database\\QueryException" and .message == "SQLSTATE[42P01] select * from missing where card = ?" and (.is_unhandled | not))'
+on_page 'the log line' logs Logs \
+    'any(.message == "Payment is late" and .level == "warning" and .execution_name == "GET /trouble" and .context == [{"key":"order","value":"7"},{"key":"password","value":"[redacted]"}])'
+[[ $(stored 'count()' user_details) == 0 ]] || fail 'somebody signed in to the app'
 
 stage 'A full spool'
 stop_watcher

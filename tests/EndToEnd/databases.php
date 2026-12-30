@@ -10,6 +10,7 @@ declare(strict_types=1);
  *   php databases.php create <name>                   on both servers, empty
  *   php databases.php query <name> <sql>              asks ClickHouse, and prints tab-separated values
  *   php databases.php drop <name>                     on both servers
+ *   php databases.php laravel <name>                  prints a PHP file with the PostgreSQL connection for Laravel
  *
  * It refuses any name that is not one of those scripts' own, because other projects share these servers.
  */
@@ -109,6 +110,14 @@ try {
         'create' => $create(),
         'query' => print $clickHouse($argv[3] ?? '', $name),
         'drop' => $drop(),
+        'laravel' => print '<?php return '.var_export([
+            'driver' => 'pgsql',
+            'host' => $settings['DB_HOST'],
+            'port' => $settings['DB_PORT'],
+            'database' => $name,
+            'username' => $settings['DB_USERNAME'],
+            'password' => $settings['DB_PASSWORD'],
+        ], true).";\n",
         default => $fail("Unknown command \"{$command}\"."),
     };
 } catch (PDOException|RuntimeException $exception) {
