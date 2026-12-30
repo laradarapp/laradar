@@ -18,6 +18,7 @@ const PUBLIC_ROUTES = [
     'api/v1/ingest', // authenticates by ingest token
     'forgot-password',
     'invitations/{token}', // for anybody who has the link
+    'invitations/{token}/account',
     'login',
     'reset-password',
     'reset-password/{token}',
