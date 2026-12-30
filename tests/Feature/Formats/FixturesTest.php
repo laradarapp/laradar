@@ -58,7 +58,7 @@ it('gives every sample record exactly the specified fields and types', function 
     }
 });
 
-it('gives every type of record exactly the specified fields and types', function (): void {
+it('gives every type of record exactly the specified fields and types', function (string $fixture, array $types, int $executions): void {
     $common = [
         'v' => 'int',
         'type' => 'string',
@@ -95,14 +95,44 @@ it('gives every type of record exactly the specified fields and types', function
             'execution_name' => 'string',
         ],
         'user' => ['id' => 'string', 'name' => 'string', 'username' => 'string'],
+        'queued_job' => ['job_id' => 'string', 'class' => 'string', 'queue' => 'string'],
+        'job_attempt' => [
+            'duration' => 'int',
+            'job_id' => 'string',
+            'class' => 'string',
+            'queue' => 'string',
+            'outcome' => 'string',
+        ],
+        'command' => ['duration' => 'int', 'name' => 'string', 'outcome' => 'string'],
+        'scheduled_task' => ['duration' => 'int', 'name' => 'string', 'expression' => 'string', 'outcome' => 'string'],
+        'mail' => ['duration' => 'int', 'class' => 'string'],
+        'notification' => ['duration' => 'int', 'class' => 'string', 'channel' => 'string'],
     ];
 
     $records = array_map(
         fn (string $line): array => get_object_vars(json_decode($line, flags: JSON_THROW_ON_ERROR)),
-        explode("\n", rtrim(formatFixture('chunk-all-types.ndjson'), "\n")),
+        explode("\n", rtrim(formatFixture($fixture), "\n")),
     );
 
-    expect(array_count_values(array_column($records, 'type')))->toEqual([
+    expect(array_count_values(array_column($records, 'type')))->toEqual($types)
+        ->and(array_unique(array_column($records, 'execution_id')))->toHaveCount($executions);
+
+    foreach ($records as $record) {
+        $fields = $specified[$record['type']];
+
+        // The only optional field here: a run in the background and a skipped one have none.
+        if ($record['type'] === 'scheduled_task' && $record['name'] !== 'tokens:prune') {
+            unset($fields['duration']);
+        }
+
+        expect(array_map(get_debug_type(...), $record))->toBe([...$common, ...$fields])
+            ->and($record['v'])->toBe(1)
+            ->and(Str::isUuid($record['trace_id'], 7))->toBeTrue()
+            ->and(Str::isUuid($record['execution_id'], 7))->toBeTrue()
+            ->and($record['trace_id'])->toBe($records[0]['trace_id']);
+    }
+})->with([
+    'a request' => ['chunk-all-types.ndjson', [
         'request' => 1,
         'query' => 1,
         'outgoing_request' => 2,
@@ -110,17 +140,18 @@ it('gives every type of record exactly the specified fields and types', function
         'cache_event' => 1,
         'log' => 2,
         'user' => 1,
-    ]);
-
-    foreach ($records as $record) {
-        expect(array_map(get_debug_type(...), $record))->toBe([...$common, ...$specified[$record['type']]])
-            ->and($record['v'])->toBe(1)
-            ->and(Str::isUuid($record['trace_id'], 7))->toBeTrue()
-            ->and(Str::isUuid($record['execution_id'], 7))->toBeTrue()
-            ->and($record['trace_id'])->toBe($records[0]['trace_id'])
-            ->and($record['execution_id'])->toBe($records[0]['execution_id']);
-    }
-});
+    ], 1],
+    'background work' => ['chunk-background.ndjson', [
+        'queued_job' => 1,
+        'job_attempt' => 3,
+        'command' => 2,
+        'scheduled_task' => 3,
+        'mail' => 2,
+        'notification' => 1,
+        'log' => 1,
+        'exception' => 1,
+    ], 10],
+]);
 
 it('shows the special values of the specification', function (): void {
     $records = collect(explode("\n", rtrim(formatFixture('chunk-all-types.ndjson'), "\n")))
@@ -132,4 +163,18 @@ it('shows the special values of the specification', function (): void {
         ->and($contexts[0])->toBe([])
         ->and($contexts[1]['payment']['card_number'])->toBe('[redacted]')
         ->and($contexts[1]['customer'])->toBe('Zoë Müller');
+});
+
+it('shows every outcome of background work', function (): void {
+    $records = collect(explode("\n", rtrim(formatFixture('chunk-background.ndjson'), "\n")))
+        ->map(fn (string $line): array => json_decode($line, true, flags: JSON_THROW_ON_ERROR));
+
+    expect($records->where('type', 'job_attempt')->pluck('outcome')->sort()->values()->all())->toBe(['failed', 'processed', 'released'])
+        ->and($records->where('type', 'command')->pluck('outcome')->all())->toBe(['successful', 'failed'])
+        ->and($records->where('type', 'scheduled_task')->pluck('outcome')->all())->toBe(['processed', 'processed', 'skipped'])
+        ->and($records->where('type', 'mail')->pluck('class')->all())->toBe(['App\\Mail\\ReceiptMail', ''])
+        ->and($records->firstWhere('type', 'log')['execution_type'])->toBe('scheduled_task')
+        ->and($records->firstWhere('type', 'exception')['handled'])->toBeFalse()
+        // A job's attempts are found by the id it was queued with.
+        ->and($records->where('type', 'job_attempt')->pluck('job_id'))->toContain($records->firstWhere('type', 'queued_job')['job_id']);
 });
