@@ -128,7 +128,10 @@ it('waits for ClickHouse at its start, then applies the retention once and drain
 
     expect(array_slice($waits, 0, 3))->toBe([[5, false], [5, false], [1, true]])
         ->and(array_map(fn ($message): array => [$message->level, $message->context['table'] ?? null, $message->context['days'] ?? null], $this->logged))
-        ->toBe([['error', null, null], ['error', null, null], ['info', 'request_events', 30], ['info', 'event_rollups', 30]])
+        ->toBe([['error', null, null], ['error', null, null], ...array_map(fn (string $table): array => ['info', $table, 30], [
+            'request_events', 'query_events', 'outgoing_request_events', 'exception_events', 'cache_events', 'log_events',
+            'user_details', 'event_rollups',
+        ])])
         ->and($this->storedFigures([$environmentUuid]))
         ->toMatchArray(['rows' => 4, 'summarised_rows' => 4, 'received' => 4, 'receipts' => 1]);
 });
@@ -435,7 +438,8 @@ it('stores a quarantined batch exactly once when it is replayed, whatever was st
         ->and($this->spoolFiles('quarantine/records'))->toBe(["{$environmentUuid}_{$batchId}.set-aside"])
         ->and($this->spoolFiles('*'))->toBe([]);
 })->with([
-    'its events' => ['request_events', "path = '/marker'", true, ['rows' => 2, 'summarised_rows' => 2, 'receipts' => 0]],
+    // ClickHouse runs the views of a table in no fixed order, so the refusal may come before or after a summary.
+    'its events' => ['request_events', "path = '/marker'", true, ['rows' => 2, 'receipts' => 0]],
     'its events, but not their summary' => ['request_events', "path = '/marker'", false, ['rows' => 2, 'summarised_rows' => 0, 'receipts' => 0]],
     'everything but a marker' => ['ingest_receipts', 'event_count = 2', true, ['rows' => 2, 'summarised_rows' => 2, 'receipts' => 1]],
 ]);

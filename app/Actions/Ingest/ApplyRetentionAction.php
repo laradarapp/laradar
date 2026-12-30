@@ -16,6 +16,12 @@ final readonly class ApplyRetentionAction
      */
     private const array TABLES = [
         'request_events' => 'timestamp',
+        'query_events' => 'timestamp',
+        'outgoing_request_events' => 'timestamp',
+        'exception_events' => 'timestamp',
+        'cache_events' => 'timestamp',
+        'log_events' => 'timestamp',
+        'user_details' => 'timestamp',
         'event_rollups' => 'bucket',
     ];
 

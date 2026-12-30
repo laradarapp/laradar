@@ -5,7 +5,9 @@ declare(strict_types=1);
 use App\Actions\Ingest\ApplyRetentionAction;
 use App\Actions\Ingest\DrainSealedBatchAction;
 use App\Actions\Ingest\SealNextBatchAction;
+use App\Services\ClickHouse\ClickHouse;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 beforeEach(function (): void {
     $this->keep = function (int $days): void {
@@ -73,8 +75,13 @@ it('changes a table only when its retention differs, and never the receipts', fu
     $definitions = fn (): array => array_column($this->clickHouseRows(<<<'SQL'
         SELECT name, extract(engine_full, 'TTL (.+) SETTINGS') AS ttl
         FROM system.tables
-        WHERE database = currentDatabase() AND name IN ('request_events', 'event_rollups', 'ingest_receipts')
+        WHERE database = currentDatabase()
+          AND (name IN ('event_rollups', 'ingest_receipts', 'user_details') OR name LIKE '%\_events')
         SQL), 'ttl', 'name');
+    $tables = [
+        'request_events', 'query_events', 'outgoing_request_events', 'exception_events', 'cache_events', 'log_events',
+        'user_details', 'event_rollups',
+    ];
 
     ($this->keep)(30);
     $logged = [];
@@ -89,12 +96,48 @@ it('changes a table only when its retention differs, and never the receipts', fu
 
         ($this->keep)(31);
 
-        expect($logged)->toBe([['table' => 'request_events', 'days' => 31], ['table' => 'event_rollups', 'days' => 31]])
-            ->and($definitions())->toEqualCanonicalizing([
-                'request_events' => 'toDate(timestamp) + toIntervalDay(32)',
+        expect($logged)->toBe(array_map(fn (string $table): array => ['table' => $table, 'days' => 31], $tables))
+            ->and($definitions())->toEqual([
+                ...array_fill_keys($tables, 'toDate(timestamp) + toIntervalDay(32)'),
                 'event_rollups' => 'toDate(bucket) + toIntervalDay(32)',
                 'ingest_receipts' => 'toDate(received_at) + toIntervalDay(91)',
             ]);
+    } finally {
+        ($this->keep)(30);
+    }
+});
+
+it('covers every table that holds data of an environment', function (): void {
+    $tables = array_column($this->clickHouseRows(<<<'SQL'
+        SELECT DISTINCT table
+        FROM system.columns
+        WHERE database = currentDatabase() AND name = 'environment_uuid' AND table != 'ingest_receipts'
+          AND table IN (SELECT name FROM system.tables WHERE database = currentDatabase() AND engine LIKE '%MergeTree')
+        SQL), 'table');
+
+    expect(array_keys((new ReflectionClassConstant(ApplyRetentionAction::class, 'TABLES'))->getValue()))
+        ->toEqualCanonicalizing($tables);
+});
+
+it('forgets a user who was last seen before the retention', function (): void {
+    $environmentUuid = (string) Str::uuid();
+    $users = fn (): array => array_column($this->clickHouseRows(
+        "SELECT user_id FROM user_details FINAL WHERE environment_uuid = '{$environmentUuid}' ORDER BY user_id",
+    ), 'user_id');
+
+    try {
+        ($this->keep)(90);
+        app(ClickHouse::class)->insert('user_details', array_map(fn (int $daysAgo): array => [
+            'environment_uuid' => $environmentUuid,
+            'user_id' => "seen {$daysAgo} days ago",
+            'timestamp' => now()->subDays($daysAgo)->format('Y-m-d H:i:s.u'),
+        ], [5, 40]), Str::uuid7().':user_details');
+
+        expect($users())->toBe(['seen 40 days ago', 'seen 5 days ago']);
+
+        ($this->keep)(30);
+
+        ($this->waitFor)(['seen 5 days ago'], $users);
     } finally {
         ($this->keep)(30);
     }
