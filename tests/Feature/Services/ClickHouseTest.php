@@ -213,6 +213,40 @@ it('reads only the rows of the scoped environment', function (): void {
     expect($rows)->toBe([['path' => '/a'], ['path' => '/c']]);
 });
 
+it('takes bound values for text, whatever they hold', function (string $text): void {
+    $environment = Environment::factory()->create();
+
+    $rows = $this->clickHouse->select(
+        EventScope::forEnvironment($environment), '(SELECT toUUID({uuid:String}) AS environment_uuid)', ['{text:String} AS text'], '',
+        ['text' => $text, 'uuid' => $environment->uuid],
+    );
+
+    expect($rows)->toBe([['text' => $text]]);
+})->with([
+    "' OR 1 = 1 --", '"; DROP TABLE request_events', '100%', 'a_b', 'back\\slash \\n \\\'', "tab\tline\nbreak", '{environment_uuid:UUID}',
+    ':text', 'naïve 日本語 🚀', '&param_environment_uuid=1', ' ', '',
+]);
+
+it('takes the environment from the scope only', function (): void {
+    $this->clickHouse->select(
+        EventScope::forEnvironment(Environment::factory()->create()), 'request_events', ['path'], '',
+        ['environment_uuid' => (string) Str::uuid()],
+    );
+})->throws(InvalidArgumentException::class);
+
+it('reads only the scoped rows of a query in brackets', function (): void {
+    [$own, $other] = Environment::factory()->count(2)->create();
+
+    $rows = $this->clickHouse->select(
+        EventScope::forEnvironment($own),
+        "(SELECT arrayJoin([toUUID('{$own->uuid}'), toUUID('{$other->uuid}')]) AS environment_uuid) AS r",
+        ['toString(r.environment_uuid) AS uuid'],
+        '',
+    );
+
+    expect($rows)->toBe([['uuid' => $own->uuid]]);
+});
+
 it('reports a failed read', function (): void {
     $this->clickHouse->select(
         EventScope::forEnvironment(Environment::factory()->create()), 'table_that_does_not_exist', ['path'], '',

@@ -7,6 +7,7 @@ namespace App\Services\ClickHouse;
 use ClickHouseDB\Client;
 use ClickHouseDB\Exception\DatabaseException;
 use ClickHouseDB\Transport\StreamWrite;
+use InvalidArgumentException;
 use RuntimeException;
 use Throwable;
 
@@ -111,20 +112,28 @@ final readonly class ClickHouse
      * Reads event rows. The scope's condition is added here, so no read is possible without one.
      *
      * The table, columns and clauses are part of the SQL: they must come from our own code, never from a
-     * request.
+     * request. Anything else is a value: write {name:Type} in the SQL and pass it by that name.
      *
+     * @param  string  $table  a table, or a query in brackets that keeps the column environment_uuid
      * @param  list<string>  $columns
+     * @param  array<string, string|int>  $values
      * @return list<array<string, mixed>>
      */
-    public function select(EventScope $scope, string $table, array $columns, string $clauses): array
+    public function select(EventScope $scope, string $table, array $columns, string $clauses, array $values = []): array
     {
+        if (array_key_exists('environment_uuid', $values)) {
+            throw new InvalidArgumentException('The environment of a read comes from its scope only.');
+        }
+
         $sql = 'SELECT '.implode(', ', $columns)." FROM {$table} "
             ."WHERE environment_uuid = {environment_uuid:UUID} {$clauses}";
 
         $this->client->setTimeout(self::READ_SECONDS);
 
         try {
-            return $this->client->selectWithParams($sql, ['environment_uuid' => $scope->environmentUuid])->rows();
+            return $this->client->selectWithParams($sql, [
+                ...$values, 'environment_uuid' => $scope->environmentUuid,
+            ])->rows();
         } catch (Throwable $exception) {
             throw $this->withoutSql($exception);
         }
