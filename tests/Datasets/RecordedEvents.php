@@ -11,10 +11,57 @@ dataset('recorded events', [
         'request_events',
         'request',
         true,
-        fn (int $daysAgo, int $number): string => requestRecord([
+        fn (int $daysAgo, int $number): string => eventRecord('request', [
             'timestamp' => (int) now()->subDays($daysAgo)->getPreciseTimestamp(6),
             'trace_id' => (string) $number,
             'duration' => $number,
+        ]),
+    ],
+    'query' => [
+        'query_events',
+        'query',
+        true,
+        fn (int $daysAgo, int $number): string => eventRecord('query', [
+            'timestamp' => (int) now()->subDays($daysAgo)->getPreciseTimestamp(6),
+            'trace_id' => (string) $number,
+            'duration' => $number,
+        ]),
+    ],
+    'outgoing_request' => [
+        'outgoing_request_events',
+        'outgoing_request',
+        true,
+        fn (int $daysAgo, int $number): string => eventRecord('outgoing_request', [
+            'timestamp' => (int) now()->subDays($daysAgo)->getPreciseTimestamp(6),
+            'trace_id' => (string) $number,
+            'duration' => $number,
+        ]),
+    ],
+    'exception' => [
+        'exception_events',
+        'exception',
+        false,
+        fn (int $daysAgo, int $number): string => eventRecord('exception', [
+            'timestamp' => (int) now()->subDays($daysAgo)->getPreciseTimestamp(6),
+            'trace_id' => (string) $number,
+        ]),
+    ],
+    'cache_event' => [
+        'cache_events',
+        'cache_event',
+        false,
+        fn (int $daysAgo, int $number): string => eventRecord('cache_event', [
+            'timestamp' => (int) now()->subDays($daysAgo)->getPreciseTimestamp(6),
+            'trace_id' => (string) $number,
+        ]),
+    ],
+    'log' => [
+        'log_events',
+        'log',
+        false,
+        fn (int $daysAgo, int $number): string => eventRecord('log', [
+            'timestamp' => (int) now()->subDays($daysAgo)->getPreciseTimestamp(6),
+            'trace_id' => (string) $number,
         ]),
     ],
 ]);

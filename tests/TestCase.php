@@ -148,6 +148,40 @@ abstract class TestCase extends BaseTestCase
     }
 
     /**
+     * What ClickHouse holds of one environment in every table and for every source of the summary. Names without rows
+     * are absent.
+     *
+     * @return array{rows: array<string, int>, summarised: array<string, int>, received: int, receipts: int}
+     */
+    public function everythingStored(string $environmentUuid): array
+    {
+        $where = "WHERE environment_uuid = '{$environmentUuid}'";
+        $counts = fn (string $sql): array => array_map(intval(...), array_column($this->clickHouseRows($sql), 'number', 'name'));
+
+        $rows = $counts(implode(' UNION ALL ', array_map(
+            // The names of a user collapse into one row at any time.
+            fn (string $table): string => "SELECT '{$table}' AS name, count() AS number FROM {$table} "
+                .($table === 'user_details' ? 'FINAL ' : '').$where,
+            [
+                'request_events', 'query_events', 'outgoing_request_events', 'exception_events', 'cache_events',
+                'log_events', 'user_details',
+            ],
+        )));
+        $summarised = $counts("SELECT source AS name, sum(events) AS number FROM event_rollups {$where} GROUP BY source");
+        ksort($rows);
+        ksort($summarised);
+
+        [$receipts] = $this->clickHouseRows("SELECT sum(event_count) AS a, count() AS b FROM ingest_receipts {$where}");
+
+        return [
+            'rows' => array_filter($rows),
+            'summarised' => array_filter($summarised),
+            'received' => (int) $receipts['a'],
+            'receipts' => (int) $receipts['b'],
+        ];
+    }
+
+    /**
      * Makes ClickHouse refuse, as bad data, every insert into a table that has a row meeting the condition. The
      * error comes from a view, so the rows themselves are stored. Ends with acceptAllRows() or the test.
      */

@@ -143,6 +143,59 @@ it('stores every event exactly once wherever the drainer is killed', function (s
     );
 })->with('recorded events');
 
+it('stores a batch of every type exactly once wherever the drainer is killed', function (): void {
+    killAtEveryChange(
+        prepare: fn (): array => $this->acceptBatch(gzencode(implode("\n", [
+            trim(gzdecode(recentBatch('chunk-all-types.ndjson'))), requestRecord(), 'broken', '{"v":1,"type":"unknown"}',
+        ]))),
+        assert: function (array $batch, string $when): void {
+            expect($this->everythingStored($batch[0]))->toBe([
+                'rows' => [
+                    'cache_events' => 1, 'exception_events' => 1, 'log_events' => 2, 'outgoing_request_events' => 2,
+                    'query_events' => 1, 'request_events' => 2, 'user_details' => 1,
+                ],
+                'summarised' => [
+                    'cache_event' => 1, 'exception' => 1, 'log' => 2, 'outgoing_request' => 2, 'query' => 1, 'request' => 2, 'user' => 2,
+                ],
+                'received' => 10,
+                'receipts' => 1,
+            ], $when)
+                ->and(array_column(iterator_to_array(app(SetAsideFile::class)->entries(
+                    $this->spoolPath('quarantine/records/'.implode('_', $batch).'.set-aside'),
+                )), 'line'))->toBe([11, 12], $when)
+                ->and($this->spoolFiles('*'))->toBe([], $when);
+        },
+    );
+});
+
+it('replays a batch exactly once that was refused after some of its tables were stored', function (): void {
+    [$environmentUuid] = $this->acceptBatch(gzencode(implode("\n", [
+        eventRecord('log'), eventRecord('exception', ['trace_id' => '7']), eventRecord('query'), eventRecord('request'),
+        eventRecord('user'),
+    ])));
+    $this->refuseRows('exception_events', "trace_id = '7'");
+
+    $this->artisan('laradar:drain --once')->assertSuccessful();
+
+    [$sealed] = $this->spoolFiles('quarantine');
+
+    expect(array_values(preg_grep('/\.stored$/', $this->spoolFiles("quarantine/{$sealed}"))))
+        ->toBe(['query_events.stored', 'request_events.stored'])
+        ->and($this->everythingStored($environmentUuid))
+        ->toMatchArray(['rows' => ['exception_events' => 1, 'query_events' => 1, 'request_events' => 1], 'receipts' => 0]);
+
+    $this->acceptAllRows();
+    $this->artisan('laradar:drain --retry-quarantined')->assertSuccessful();
+    $this->artisan('laradar:drain --once')->assertSuccessful();
+
+    expect($this->everythingStored($environmentUuid))->toBe([
+        'rows' => ['exception_events' => 1, 'log_events' => 1, 'query_events' => 1, 'request_events' => 1, 'user_details' => 1],
+        'summarised' => ['exception' => 1, 'log' => 1, 'query' => 1, 'request' => 1, 'user' => 2],
+        'received' => 5,
+        'receipts' => 1,
+    ])->and($this->spoolFiles('*'))->toBe([]);
+});
+
 it('quarantines a refused batch wherever the drainer is killed', function (string $table, string $source, bool $hasDuration, Closure $record): void {
     killAtEveryChange(
         prepare: function () use ($table, $record): array {
@@ -320,7 +373,9 @@ it('recognises a replayed insert until 1,000 newer blocks have reached its table
 
         expect($this->storedFigures([$environmentUuid], $table, $source, $hasDuration))->toBe([
             'rows' => $copies, 'duration' => 7 * $copies,
-            'summarised_rows' => 1, 'summarised_duration' => 7,
+            'summarised_rows' => 1,
+            // Without a duration, this repeats the figure of the raw rows.
+            'summarised_duration' => $hasDuration ? 7 : 7 * $copies,
             'received' => 1, 'receipts' => 1,
         ]);
     } finally {
@@ -336,3 +391,38 @@ it('recognises a replayed insert until 1,000 newer blocks have reached its table
     'recognised after 999' => [999, 1],
     'stored twice after 1,000' => [1_000, 2],
 ]);
+
+it('recognises a replayed insert in the summary too, although several tables write to it', function (): void {
+    $line = eventRecord('request', ['user' => '1207']);
+    [$environmentUuid] = $this->acceptBatch(gzencode($line));
+    $sealed = app(Spool::class)->seal(app(Spool::class)->waiting());
+    // Stored, but the drainer was killed before its marker. Then an operator moved it by hand.
+    app(ClickHouse::class)->insert('request_events', [decodedRow($line, $environmentUuid)], basename($sealed).':request_events');
+    rename($sealed, $this->spoolPath('quarantine/'.basename($sealed)));
+
+    try {
+        // Each adds a block for every day to its own table, and together four for every day to the summary.
+        foreach (['request' => 'request_events', 'query' => 'query_events', 'cache_event' => 'cache_events'] as $type => $table) {
+            $other = decodedRow(eventRecord($type), (string) Str::uuid());
+            app(ClickHouse::class)->insert($table, array_map(
+                fn (int $day): array => [...$other, 'timestamp' => now()->addDays($day)->format('Y-m-d H:i:s.u')],
+                range(1, 999),
+            ), Str::uuid7().":{$table}");
+        }
+
+        $this->artisan('laradar:drain --retry-quarantined')->assertSuccessful();
+        $this->artisan('laradar:drain --once')->assertSuccessful();
+
+        expect($this->everythingStored($environmentUuid))->toBe([
+            'rows' => ['request_events' => 1],
+            'summarised' => ['request' => 1, 'user' => 1],
+            'received' => 1,
+            'receipts' => 1,
+        ]);
+    } finally {
+        // In this worker's own test database. So many partitions would slow every later change of a TTL.
+        foreach (['request_events', 'query_events', 'cache_events', 'event_rollups'] as $table) {
+            app(ClickHouse::class)->statement("TRUNCATE TABLE {$table}");
+        }
+    }
+});

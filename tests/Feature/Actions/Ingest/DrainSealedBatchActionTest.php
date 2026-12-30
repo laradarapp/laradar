@@ -64,21 +64,18 @@ it('stores a batch of every type', function (): void {
 
     ($this->drain)(($this->seal)());
 
-    $counts = fn (string $sql): array => array_map(intval(...), array_column($this->clickHouseRows($sql), 'number', 'name'));
-    $tables = [
-        'request_events', 'query_events', 'outgoing_request_events', 'exception_events', 'cache_events', 'log_events', 'user_details',
-    ];
-
-    expect($counts(implode(' UNION ALL ', array_map(
-        fn (string $table): string => "SELECT '{$table}' AS name, count() AS number FROM {$table} WHERE environment_uuid = '{$all[0]}'",
-        $tables,
-    ))))->toEqual([
-        'request_events' => 5, 'query_events' => 1, 'outgoing_request_events' => 2, 'exception_events' => 1,
-        'cache_events' => 1, 'log_events' => 2, 'user_details' => 1,
-    ])
-        ->and($counts("SELECT source AS name, sum(events) AS number FROM event_rollups WHERE environment_uuid = '{$all[0]}' GROUP BY source"))
+    expect($this->everythingStored($all[0]))->toBe([
+        'rows' => [
+            'cache_events' => 1, 'exception_events' => 1, 'log_events' => 2, 'outgoing_request_events' => 2,
+            'query_events' => 1, 'request_events' => 5, 'user_details' => 1,
+        ],
         // The request and the exception of the signed-in user are both in "user" as well.
-        ->toEqual(['request' => 5, 'user' => 2, 'query' => 1, 'outgoing_request' => 2, 'exception' => 1, 'cache_event' => 1, 'log' => 2])
+        'summarised' => [
+            'cache_event' => 1, 'exception' => 1, 'log' => 2, 'outgoing_request' => 2, 'query' => 1, 'request' => 5, 'user' => 2,
+        ],
+        'received' => 13,
+        'receipts' => 2,
+    ])
         ->and(array_column(($this->receipts)($all[0]), 'event_count', 'batch_id'))->toEqual([$all[1] => 9, $requests[1] => 4])
         ->and($this->spoolFiles('quarantine/records'))->toBe([])
         ->and($this->spoolFiles('*'))->toBe([]);

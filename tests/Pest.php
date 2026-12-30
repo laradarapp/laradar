@@ -48,3 +48,21 @@ function requestRecord(array $changes = []): string
         ...$changes,
     ]);
 }
+
+/**
+ * One record of any type and of the current time, as a line of a batch. The rest is as in the sample of all types.
+ *
+ * @param  array<string, mixed>  $changes
+ */
+function eventRecord(string $type, array $changes = []): string
+{
+    foreach (explode("\n", trim(formatFixture('chunk-all-types.ndjson'))) as $line) {
+        $record = json_decode($line, flags: JSON_THROW_ON_ERROR);
+
+        if ($record->type === $type) {
+            return json_encode([...(array) $record, 'timestamp' => (int) now()->getPreciseTimestamp(6), ...$changes]);
+        }
+    }
+
+    throw new InvalidArgumentException("There is no sample of the type {$type}.");
+}
