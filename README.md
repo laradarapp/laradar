@@ -28,6 +28,13 @@ php artisan laradar:drain   # moves accepted events into ClickHouse
 
 The drainer exits from time to time by design, so run it under something that restarts it.
 
+### Upgrading
+
+1. Upgrade the server before the beacon in your applications. Records of a kind that the server does not know yet are
+   kept in quarantine.
+2. Let `php artisan migrate` finish before the new drainer starts.
+3. Run `php artisan laradar:drain --retry-quarantined` to store what was set aside as unknown.
+
 ### Looking after the pipeline
 
 - `php artisan laradar:status` shows how many accepted batches wait for ClickHouse and for how long, how many are in
