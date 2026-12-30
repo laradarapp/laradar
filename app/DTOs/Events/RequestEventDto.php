@@ -9,7 +9,7 @@ use App\Services\Spool\RecordFields;
 /**
  * One `request` record, version 1, as specified in tests/Formats.
  */
-final readonly class RequestEventDto
+final readonly class RequestEventDto implements EventDto
 {
     private const int MAX_STATUS = 65_535;
 
@@ -29,13 +29,11 @@ final readonly class RequestEventDto
         public int $status,
     ) {}
 
-    /**
-     * The environment comes from the ingest token through the file name. Nothing in the record can change it.
-     *
-     * @param  array<mixed>  $record
-     *
-     * @throws UnreadableRecordException
-     */
+    public static function table(): string
+    {
+        return 'request_events';
+    }
+
     public static function fromRecord(string $environmentUuid, array $record): self
     {
         $fields = RecordFields::of($record, 'request');
@@ -54,9 +52,6 @@ final readonly class RequestEventDto
         );
     }
 
-    /**
-     * @return array<string, int|string> the values by column of request_events
-     */
     public function toRow(): array
     {
         return [
