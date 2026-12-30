@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Session;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
+use PragmaRX\Google2FA\Google2FA;
 use Tests\TestCase;
 
 pest()->extend(TestCase::class)
@@ -176,6 +177,14 @@ function browser(): object
 function sessionPayloads(): array
 {
     return DB::table('sessions')->pluck('payload')->map(fn (string $payload): string => base64_decode($payload, true))->all();
+}
+
+/**
+ * What an authenticator app shows for a secret, now or some steps of 30 seconds later.
+ */
+function twoFactorCode(string $secret, int $steps = 0): string
+{
+    return app(Google2FA::class)->oathTotp($secret, intdiv(now()->getTimestamp(), 30) + $steps);
 }
 
 /**

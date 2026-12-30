@@ -1,8 +1,8 @@
 <script setup>
-import { Head, useForm } from '@inertiajs/vue3';
+import { useForm } from '@inertiajs/vue3';
 import AppButton from '@/Components/AppButton.vue';
+import AppSignedOutCard from '@/Components/AppSignedOutCard.vue';
 import AppInput from '@/Components/Form/AppInput.vue';
-import AppLogo from '@/Components/AppLogo.vue';
 
 defineOptions({ layout: false });
 
@@ -10,18 +10,8 @@ const form = useForm({ email: '', password: '' });
 </script>
 
 <template>
-    <Head title="Log in" />
-    <main class="flex flex-col items-center gap-6 pt-[170px]">
-        <AppLogo size="large" />
-
-        <form
-            class="flex w-100 flex-col gap-5 rounded-[10px] border border-line bg-surface p-[30px]"
-            @submit.prevent="form.post('/login', { onError: () => form.reset('password') })"
-        >
-            <div class="flex flex-col gap-1.5">
-                <h1 class="text-lg leading-tight font-semibold">Log in</h1>
-                <p class="text-[13px] text-ink-muted">Use the email address you were invited with.</p>
-            </div>
+    <AppSignedOutCard title="Log in" description="Use the email address you were invited with.">
+        <form class="flex flex-col gap-5" @submit.prevent="form.post('/login', { onError: () => form.reset('password') })">
             <AppInput
                 v-model="form.email"
                 label="Email address"
@@ -41,5 +31,5 @@ const form = useForm({ email: '', password: '' });
             />
             <AppButton type="submit" class="h-[38px]!" :disabled="form.processing">Log in</AppButton>
         </form>
-    </main>
+    </AppSignedOutCard>
 </template>

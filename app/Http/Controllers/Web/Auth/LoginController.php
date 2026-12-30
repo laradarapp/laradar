@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Web\Auth;
 
 use App\Actions\Auth\LoginAction;
+use App\Actions\Auth\SignInAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use Illuminate\Http\RedirectResponse;
@@ -15,12 +16,10 @@ use Spatie\RouteAttributes\Attributes\Post;
 final class LoginController extends Controller
 {
     #[Post('/login', name: 'login.store')]
-    public function __invoke(LoginRequest $request, LoginAction $login): RedirectResponse
+    public function __invoke(LoginRequest $request, LoginAction $login, SignInAction $signIn): RedirectResponse
     {
-        $login($request->toDto());
+        $isSignedIn = $signIn($login($request->toDto()), $request->session());
 
-        $request->session()->regenerate();
-
-        return redirect()->intended('/');
+        return $isSignedIn ? redirect()->intended('/') : to_route('two-factor');
     }
 }

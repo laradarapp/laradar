@@ -18,6 +18,7 @@ const PUBLIC_ROUTES = [
     'api/v1/ingest', // authenticates by ingest token
     'login',
     'storage/{path}', // Laravel's own, for signed addresses only
+    'two-factor', // sends anybody without a pending login to the login page
     'up',
 ];
 

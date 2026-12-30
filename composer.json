@@ -8,6 +8,7 @@
         "php": "^8.4",
         "inertiajs/inertia-laravel": "^3.8",
         "laravel/framework": "^13.49",
+        "pragmarx/google2fa": "9.1.0",
         "smi2/phpclickhouse": "^1.26.1230",
         "spatie/laravel-route-attributes": "^1.28"
     },

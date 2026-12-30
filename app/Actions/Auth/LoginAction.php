@@ -6,16 +6,16 @@ namespace App\Actions\Auth;
 
 use App\DTOs\Auth\LoginDto;
 use App\Models\User;
-use Illuminate\Container\Attributes\Auth;
-use Illuminate\Contracts\Auth\StatefulGuard;
 use Illuminate\Contracts\Hashing\Hasher;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
+/**
+ * Checks an address and password. It signs nobody in: that is for SignInAction, which may ask for a code first.
+ */
 final readonly class LoginAction
 {
     public function __construct(
-        #[Auth] private StatefulGuard $guard,
         private Hasher $hasher,
         private LimitAttemptsAction $limitAttempts,
     ) {}
@@ -23,7 +23,7 @@ final readonly class LoginAction
     /**
      * @throws ValidationException
      */
-    public function __invoke(LoginDto $dto): void
+    public function __invoke(LoginDto $dto): User
     {
         $key = "login:{$dto->email}|{$dto->ipAddress}";
         ($this->limitAttempts)($key, 'email');
@@ -41,8 +41,9 @@ final readonly class LoginAction
             $user->update(['password' => $dto->password]);
         }
 
-        $this->guard->login($user);
         $this->limitAttempts->clear($key);
+
+        return $user;
     }
 
     /**
