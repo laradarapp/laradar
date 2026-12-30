@@ -4,20 +4,106 @@ import { Link, usePage } from '@inertiajs/vue3';
 import { Plus } from '@lucide/vue';
 import AppBadge from '@/Components/AppBadge.vue';
 import AppButton from '@/Components/AppButton.vue';
+import AppFiguresError from '@/Components/AppFiguresError.vue';
 import AppPageHeader from '@/Components/AppPageHeader.vue';
+import AppSparkline from '@/Components/AppSparkline.vue';
+import AppSummaryStrip from '@/Components/AppSummaryStrip.vue';
 import AppTable from '@/Components/AppTable.vue';
+import { formatChange } from '@/composables/comparePeriods.js';
+import { formatCount, formatHeadline, formatNumberOf } from '@/composables/formatCount.js';
+import { describeReceiving, receivingDots } from '@/composables/receiving.js';
+import { useFiguresRequest } from '@/composables/useFiguresRequest.js';
 
-defineProps({
+const props = defineProps({
     // where a new environment goes
     team: { type: Object, required: true },
     // of every team of the user, each with the name of its `team`
     environments: { type: Array, required: true },
+    retention_days: { type: Number, required: true },
+    // { this_month, last_month, last_month_so_far, last_event_at, days } by UUID. They arrive after the page, and are null
+    // when ClickHouse is unavailable.
+    figures: { type: [Object, null], default: undefined },
 });
 
 const page = usePage();
 const hasSeveralTeams = computed(() => page.props.switcher.teams.length > 1);
+const hasFailed = useFiguresRequest('figures', () => props.figures === undefined);
+const hasNoFigures = computed(() => props.figures === null || (props.figures === undefined && hasFailed.value));
 
-const columns = [{ key: 'name', label: 'Environment' }];
+const rows = computed(() => {
+    if (!props.figures) {
+        return props.environments;
+    }
+
+    return props.environments
+        // One that was deleted since the page was opened has none.
+        .filter(({ uuid }) => props.figures[uuid])
+        .map((environment) => {
+            const figures = props.figures[environment.uuid];
+
+            return {
+                ...environment,
+                ...figures,
+                receiving: describeReceiving(figures.last_event_at),
+                change: formatChange(figures.this_month, figures.last_month_so_far),
+            };
+        })
+        .sort((a, b) => b.this_month - a.this_month);
+});
+
+const count = { align: 'right', class: 'w-[142px]', format: formatHeadline };
+const names = { key: 'name', label: 'Environment' };
+const columns = computed(() =>
+    hasNoFigures.value
+        ? [names]
+        : [
+              names,
+              { key: 'receiving', label: 'Last event', class: 'w-[182px]' },
+              { key: 'this_month', label: 'This month', ...count, cell: 'font-medium' },
+              { key: 'last_month', label: 'Last month', ...count, cell: 'text-ink-secondary' },
+              { key: 'change', label: 'Change', align: 'right', class: 'w-[112px]', cell: 'text-xs text-ink-muted' },
+              { key: 'days', label: 'Last 30 days', align: 'right', class: 'w-[226px]' },
+          ],
+);
+
+const sum = (key) => (props.figures ? formatHeadline(rows.value.reduce((total, row) => total + row[key], 0)) : undefined);
+
+// Days and months are counted in UTC.
+const today = new Date();
+const monthOf = (time) => new Intl.DateTimeFormat('en-GB', { month: 'long', timeZone: 'UTC' }).format(time);
+const lastMonth = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 1));
+
+const receiving = computed(() => {
+    if (!props.figures || rows.value.length === 0) {
+        return null;
+    }
+
+    const count = rows.value.filter((row) => row.receiving.state === 'receiving').length;
+    const quiet = rows.value.length - count;
+
+    return `${formatCount(count)} receiving events${quiet === 0 ? '' : `, ${formatCount(quiet)} quiet`}`;
+});
+
+const strip = computed(() => [
+    {
+        label: 'Events this month',
+        value: sum('this_month'),
+        note: `${today.getUTCDate() === 1 ? '1' : `1 to ${today.getUTCDate()}`} ${monthOf(today)}`,
+    },
+    { label: 'Events last month', value: sum('last_month'), note: `All of ${monthOf(lastMonth)}` },
+    { label: 'Environments', value: formatCount(rows.value.length), note: receiving.value },
+    {
+        label: 'Events are kept for',
+        value: formatNumberOf(props.retention_days, ['day', 'days']),
+        note: "Set in the server's configuration",
+    },
+]);
+
+function describeDays(days) {
+    const total = days.reduce((sum, events) => sum + events, 0);
+
+    return `${formatNumberOf(total, ['event', 'events'])} in the last 30 days, at most ${formatCount(Math.max(...days))} in one day`;
+}
 </script>
 
 <template>
@@ -25,18 +111,40 @@ const columns = [{ key: 'name', label: 'Environment' }];
         <AppButton :href="`/teams/${team.id}/environments/create`" :icon="Plus">New environment</AppButton>
     </AppPageHeader>
 
-    <AppTable :columns="columns" :rows="environments" row-key="uuid" row-class="h-[57px]" empty="No environments yet.">
+    <AppFiguresError v-if="figures === null" title="Event data is unavailable" :only="['figures']" is-low>
+        Laradar cannot reach its event storage, so there are no figures to show. Your apps are not affected: new events are
+        still being accepted and are held on disk until storage is back.
+    </AppFiguresError>
+    <AppFiguresError v-else-if="hasNoFigures" title="Event data could not be loaded" :only="['figures']" is-low>
+        The request for these figures failed. Check your connection, then try again. If it keeps failing, the log of the
+        Laradar server says why.
+    </AppFiguresError>
+    <AppSummaryStrip v-else :figures="strip" />
+
+    <AppTable :columns="columns" :rows="rows" row-key="uuid" row-class="h-[57px]" empty="No environments yet.">
         <template #name="{ row }">
             <span class="flex flex-col gap-0.5 leading-tight">
                 <span class="flex items-center gap-3">
                     <!-- The link covers the whole row. -->
-                    <Link :href="`/environments/${row.uuid}/overview`" class="text-sm font-medium after:absolute after:inset-0">
+                    <Link :href="`/environments/${row.uuid}/overview`" class="text-sm font-semibold after:absolute after:inset-0">
                         {{ row.name }}
                     </Link>
                     <AppBadge>{{ row.classification }}</AppBadge>
                 </span>
                 <span v-if="hasSeveralTeams" class="text-xs text-ink-muted">{{ row.team }}</span>
             </span>
+        </template>
+        <template v-for="{ key } in figures ? [] : columns.slice(1)" #[key] :key="key">
+            <span class="inline-block h-3 w-17.5 rounded bg-skeleton align-middle motion-safe:animate-pulse" />
+        </template>
+        <template v-if="figures" #receiving="{ row }">
+            <span class="flex items-center gap-2">
+                <span class="size-1.5 rounded-full" :class="receivingDots[row.receiving.state]" aria-hidden="true" />
+                <span :class="{ 'text-ink-secondary': row.receiving.state === 'receiving' }">{{ row.receiving.text }}</span>
+            </span>
+        </template>
+        <template v-if="figures" #days="{ row }">
+            <span class="flex justify-end"><AppSparkline :values="row.days" :label="describeDays(row.days)" /></span>
         </template>
     </AppTable>
 </template>

@@ -1,6 +1,5 @@
 <script setup>
-import { computed, nextTick, onScopeDispose, ref } from 'vue';
-import { router } from '@inertiajs/vue3';
+import { computed } from 'vue';
 import AppEmptyPeriod from '@/Components/AppEmptyPeriod.vue';
 import AppEventSkeleton from '@/Components/AppEventSkeleton.vue';
 import AppFiguresError from '@/Components/AppFiguresError.vue';
@@ -8,6 +7,7 @@ import AppPageHeader from '@/Components/AppPageHeader.vue';
 import AppPeriodSelector from '@/Components/AppPeriodSelector.vue';
 import { formatClock } from '@/composables/formatTime.js';
 import { periods as names } from '@/composables/periods.js';
+import { useFiguresRequest } from '@/composables/useFiguresRequest.js';
 
 const props = defineProps({
     title: { type: String, required: true },
@@ -26,41 +26,24 @@ const props = defineProps({
     table: { type: [Object, null], default: undefined },
 });
 
-const hasFailed = ref(false);
+const hasFailed = useFiguresRequest('summary', () => [props.summary, props.chart, props.table].includes(undefined));
+// What "Try again" asks for.
+const parts = ['period', 'summary', 'chart', 'table', 'query'];
 
 const state = computed(() => {
-    const parts = [props.summary, props.chart, props.table];
+    const figures = [props.summary, props.chart, props.table];
 
-    if (parts.includes(null)) {
+    if (figures.includes(null)) {
         return 'unavailable';
     }
 
-    if (parts.includes(undefined)) {
+    if (figures.includes(undefined)) {
         return hasFailed.value ? 'failed' : 'loading';
     }
 
     // Not the headline, which can be zero while there are events, such as writes to a cache that is never read.
     return props.summary.events === 0 ? 'empty' : 'ready';
 });
-
-// The request for the figures can also end without them, when the network or the server fails.
-const stopListening = [
-    router.on('finish', async ({ detail: { visit } }) => {
-        if (visit.only.includes('summary') && !visit.cancelled && !visit.interrupted) {
-            await nextTick();
-            hasFailed.value = state.value === 'loading' || state.value === 'failed';
-        }
-    }),
-    // Instead of Inertia's window with the server's error page, which would cover this one. Only for the figures: when a
-    // link fails in the meantime, that window is all there is to see. The first request for them is Inertia's own, so
-    // this is the one place to reach it.
-    router.on('start', ({ detail: { visit } }) => {
-        if (visit.only.includes('summary')) {
-            visit.onHttpException = () => false;
-        }
-    }),
-];
-onScopeDispose(() => stopListening.forEach((stop) => stop()));
 </script>
 
 <template>
@@ -71,11 +54,11 @@ onScopeDispose(() => stopListening.forEach((stop) => stop()));
         <AppPeriodSelector :periods="periods" :current="period.value" />
     </AppPageHeader>
 
-    <AppFiguresError v-if="state === 'unavailable'" :title="`${source} data is unavailable`">
+    <AppFiguresError v-if="state === 'unavailable'" :only="parts" :title="`${source} data is unavailable`">
         Laradar cannot reach its event storage, so there are no figures to show for this page. Your apps are not affected:
         new events are still being accepted and are held on disk until storage is back.
     </AppFiguresError>
-    <AppFiguresError v-else-if="state === 'failed'" :title="`${source} data could not be loaded`">
+    <AppFiguresError v-else-if="state === 'failed'" :only="parts" :title="`${source} data could not be loaded`">
         The request for these figures failed. Check your connection, then try again. If it keeps failing, the log of the
         Laradar server says why.
     </AppFiguresError>

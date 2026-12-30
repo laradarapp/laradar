@@ -22,3 +22,16 @@ export function comparePeriods(current, previous, period) {
 
     return `${change} ${current > previous ? 'more' : 'fewer'} than ${periods[period].before}`;
 }
+
+/**
+ * Formats the change of a number since a comparable time, such as "+6.3%". It is "–" when there is nothing to compare with.
+ */
+export function formatChange(current, previous) {
+    if (previous === 0) {
+        return '–';
+    }
+
+    const sign = current === previous ? '' : current > previous ? '+' : '-';
+
+    return `${sign}${formatPercent(Math.abs(current - previous) / previous)}`;
+}

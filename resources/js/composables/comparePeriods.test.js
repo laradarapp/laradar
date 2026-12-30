@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { comparePeriods } from './comparePeriods.js';
+import { comparePeriods, formatChange } from './comparePeriods.js';
 
 it.each([
     [1_062, 1_000, '24H', '6.2% more than the day before'],
@@ -11,4 +11,15 @@ it.each([
     [7, null, '90D', null],
 ])('compares %i with %s over %s', (current, previous, period, expected) => {
     expect(comparePeriods(current, previous, period)).toBe(expected);
+});
+
+it.each([
+    [1_063, 1_000, '+6.3%'],
+    [923, 1_000, '-7.7%'],
+    [0, 5, '-100.0%'],
+    [5, 5, '0%'],
+    [5, 0, '–'],
+    [0, 0, '–'],
+])('formats the change to %i from %i', (current, previous, expected) => {
+    expect(formatChange(current, previous)).toBe(expected);
 });

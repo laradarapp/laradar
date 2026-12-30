@@ -4,8 +4,12 @@ import { router, usePage } from '@inertiajs/vue3';
 import { TriangleAlert } from '@lucide/vue';
 import AppButton from '@/Components/AppButton.vue';
 
-defineProps({
+const props = defineProps({
     title: { type: String, required: true },
+    // the page props to ask for again
+    only: { type: Array, required: true },
+    // Lower, above a page that is still of use without the figures.
+    isLow: { type: Boolean, default: false },
 });
 
 const page = usePage();
@@ -18,7 +22,7 @@ function tryAgain() {
     // Not reload(), which is always asynchronous: Inertia ignores the answer to such a request that Laradar has been
     // upgraded, so it would fail until somebody loads the page again. After this one, it does so itself.
     router.visit(page.url, {
-        only: ['period', 'summary', 'chart', 'table', 'query'],
+        only: props.only,
         preserveState: true,
         preserveScroll: true,
         replace: true,
@@ -33,10 +37,11 @@ function tryAgain() {
 
 <template>
     <section
-        class="flex h-140 flex-col items-center justify-center gap-4 rounded-lg border border-line bg-surface text-center"
+        class="flex flex-col items-center justify-center rounded-lg border border-line bg-surface text-center"
+        :class="isLow ? 'gap-3 py-6' : 'h-140 gap-4'"
         role="alert"
     >
-        <span class="flex size-14 items-center justify-center rounded-full bg-warning-surface">
+        <span v-if="!isLow" class="flex size-14 items-center justify-center rounded-full bg-warning-surface">
             <TriangleAlert class="size-7 text-warning" :stroke-width="1.8" aria-hidden="true" />
         </span>
         <h2 class="text-lg font-semibold">{{ title }}</h2>
