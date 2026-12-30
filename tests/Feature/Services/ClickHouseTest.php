@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+use App\Actions\Events\ListLogsAction;
+use App\DTOs\Events\TableQueryDto;
+use App\Enums\Period;
 use App\Models\Environment;
 use App\Services\ClickHouse\ClickHouse;
 use App\Services\ClickHouse\ClickHouseException;
@@ -127,6 +130,49 @@ it('stores the largest drain batch as a single block, and so does its summary', 
         'group_hash' => md5((string) $number), 'duration' => 1, 'sql' => "select {$number}", 'connection' => 'pgsql',
     ]],
 ]);
+
+// In this file for the same reason.
+it('lists the newest of many log lines', function (): void {
+    $environment = Environment::factory()->create();
+    $list = fn (string $search, int $page): array => app(ListLogsAction::class)(
+        EventScope::forEnvironment($environment),
+        new TableQueryDto(Period::Day->window(30), $search, sort: 'time', descending: true, page: $page),
+    );
+    $now = now()->format('Y-m-d H:i:s');
+
+    // Filled inside ClickHouse, in small blocks. The server is shared, and may be out of memory for a moment.
+    $fill = function () use ($now, $environment): void {
+        $this->emptyTables('log_events');
+        $this->clickHouse->statement(<<<SQL
+            INSERT INTO log_events (environment_uuid, timestamp, execution_id, level, message, context)
+            SELECT '{$environment->uuid}', toDateTime64('{$now}', 6, 'UTC') - toIntervalMillisecond(number * 100),
+                   toString(number), 'info', concat('Line ', toString(number)), concat('{"text":"', randomPrintableASCII(500), '"}')
+            FROM numbers(500000)
+            SETTINGS max_threads = 1, max_block_size = 10000, min_insert_block_size_rows = 0, min_insert_block_size_bytes = 0
+            SQL);
+    };
+
+    // Merging lines that are deleted in a moment would take more memory than writing and reading them.
+    $this->clickHouse->statement('SYSTEM STOP MERGES log_events');
+    $this->clickHouse->statement('SYSTEM STOP MERGES event_rollups');
+
+    try {
+        retry(20, $fill, 500, fn (Throwable $exception): bool => $exception->getCode() === 241);
+
+        foreach ([1, 10_000] as $page) {
+            $result = $list('', $page);
+
+            expect($result['total'])->toBe(500_000)
+                ->and($result['rows'][0]['message'])->toBe('Line '.(($page - 1) * 25));
+        }
+
+        expect($list('line 49999', 1)['total'])->toBe(11);
+    } finally {
+        $this->clickHouse->statement('SYSTEM START MERGES log_events');
+        $this->clickHouse->statement('SYSTEM START MERGES event_rollups');
+        $this->emptyTables('log_events', 'event_rollups');
+    }
+});
 
 it('waits longer for the drainer than for a page', function (Closure $call, int $seconds): void {
     $client = (new ReflectionProperty(ClickHouse::class, 'client'))->getValue($this->clickHouse);

@@ -82,43 +82,6 @@ it('counts the lines of the period, with and without a search', function (Period
         ->and(($this->list)(['search' => '%'], $period))->toBe(['rows' => [], 'total' => 0, 'page' => 1]);
 })->with([Period::Hour, Period::Day]);
 
-it('lists the newest of many lines', function (): void {
-    $now = now()->format('Y-m-d H:i:s');
-
-    // Filled inside ClickHouse, in small blocks. The server is shared, and may be out of memory for a moment.
-    $fill = function () use ($now): void {
-        $this->emptyTables('log_events');
-        app(ClickHouse::class)->statement(<<<SQL
-            INSERT INTO log_events (environment_uuid, timestamp, execution_id, level, message, context)
-            SELECT '{$this->environment->uuid}', toDateTime64('{$now}', 6, 'UTC') - toIntervalMillisecond(number * 100),
-                   toString(number), 'info', concat('Line ', toString(number)), concat('{"text":"', randomPrintableASCII(500), '"}')
-            FROM numbers(500000)
-            SETTINGS max_threads = 1, max_block_size = 10000, min_insert_block_size_rows = 0, min_insert_block_size_bytes = 0
-            SQL);
-    };
-
-    // Merging lines that are deleted in a moment would take more memory than writing and reading them.
-    app(ClickHouse::class)->statement('SYSTEM STOP MERGES log_events');
-    app(ClickHouse::class)->statement('SYSTEM STOP MERGES event_rollups');
-
-    try {
-        retry(20, $fill, 500, fn (Throwable $exception): bool => $exception->getCode() === 241);
-
-        foreach ([1, 10_000] as $page) {
-            $result = ($this->list)(['page' => $page]);
-
-            expect($result['total'])->toBe(500_000)
-                ->and($result['rows'][0]['message'])->toBe('Line '.(($page - 1) * 25));
-        }
-
-        expect(($this->list)(['search' => 'line 49999'])['total'])->toBe(11);
-    } finally {
-        app(ClickHouse::class)->statement('SYSTEM START MERGES log_events');
-        app(ClickHouse::class)->statement('SYSTEM START MERGES event_rollups');
-        $this->emptyTables('log_events', 'event_rollups');
-    }
-});
-
 it('fails instead of returning nothing when ClickHouse is unreachable', function (): void {
     config(['laradar.clickhouse.port' => 1]);
     app()->forgetInstance(ClickHouse::class);
