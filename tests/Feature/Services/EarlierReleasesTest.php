@@ -11,9 +11,12 @@ use App\Services\Spool\SetAsideFile;
  * release adds a directory to tests/Releases, and nobody ever edits an earlier one:
  *
  *   written.ndjson      what the beacon of that time writes
+ *   rows.ndjson         the row that release made of each of those lines
  *   tolerated.ndjson    what the decoder accepts beyond that
  *   records.set-aside   a file of quarantine/records as that release writes it
  */
+
+const SAMPLE_ENVIRONMENT = '0b0f7a54-6d2f-4f0e-9d53-0c7f6c0a9b11';
 
 /** Of each release, the types that its samples must hold. */
 const RELEASES = [
@@ -34,7 +37,7 @@ it('reads every record that a release accepted', function (string $release, arra
 
         foreach ($lines as $index => $line) {
             try {
-                $event = app(RecordDecoder::class)->decode($line, '0b0f7a54-6d2f-4f0e-9d53-0c7f6c0a9b11', $sealedAt);
+                $event = app(RecordDecoder::class)->decode($line, SAMPLE_ENVIRONMENT, $sealedAt);
                 $problem = $event === null ? 'Skipped as too old.' : null;
                 json_encode($event?->toRow(), JSON_THROW_ON_ERROR);
             } catch (UnreadableRecordException|JsonException $exception) {
@@ -51,6 +54,25 @@ it('reads every record that a release accepted', function (string $release, arra
 
     expect($refused)->toBe([]);
 })->with(array_map(fn (string $release): array => [$release, RELEASES[$release]], array_keys(RELEASES)));
+
+it('reads into a record what the release did that accepted it', function (string $release): void {
+    [$lines, $rows] = array_map(
+        fn (string $name): array => file(base_path("tests/Releases/{$release}/{$name}.ndjson"), FILE_IGNORE_NEW_LINES),
+        ['written', 'rows'],
+    );
+
+    expect($rows)->toHaveCount(count($lines));
+
+    foreach ($lines as $index => $line) {
+        $sealedAt = json_decode($line, true, flags: JSON_THROW_ON_ERROR)['timestamp'];
+        $event = app(RecordDecoder::class)->decode($line, SAMPLE_ENVIRONMENT, $sealedAt);
+        $row = json_decode(json_encode($event?->toRow(), JSON_THROW_ON_ERROR), true);
+        $expected = json_decode($rows[$index], true, flags: JSON_THROW_ON_ERROR);
+
+        // A column that a later release adds is not in the row of an earlier one.
+        expect(array_intersect_key($row, $expected))->toBe($expected, "{$release}/written.ndjson:".($index + 1));
+    }
+})->with(array_keys(RELEASES));
 
 it('knows every release that has samples', function (): void {
     expect(array_map(basename(...), glob(base_path('tests/Releases/*'))))->toBe(array_keys(RELEASES));
