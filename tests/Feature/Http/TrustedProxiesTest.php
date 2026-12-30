@@ -18,12 +18,18 @@ beforeEach(function (): void {
     mailOn();
 
     // Reads the setting as a process does that starts with this environment variable.
-    $this->trust = function (string $proxies): void {
+    $this->trust = function (string $proxies): string {
         Env::getRepository()->set('LARADAR_TRUSTED_PROXIES', $proxies);
+        $log = tempnam(sys_get_temp_dir(), 'laradar');
+        $previous = ini_set('error_log', $log);
 
         try {
             config(['trustedproxy' => require config_path('trustedproxy.php')]);
+
+            return file_get_contents($log);
         } finally {
+            ini_set('error_log', $previous);
+            unlink($log);
             Env::getRepository()->clear('LARADAR_TRUSTED_PROXIES');
         }
     };
@@ -79,6 +85,21 @@ it('believes nobody else', function (string $setting): void {
     ($this->useUp)('10.0.0.6', '203.0.113.7');
     ($this->ask)('10.0.0.6', '203.0.113.8')->assertSessionHasErrors('email');
 })->with(['another address' => PROXY, 'nobody' => '']);
+
+it('never trusts whoever connects', function (string $setting, bool $isProxyTrusted): void {
+    expect(($this->trust)($setting))->toContain('are ignored')
+        ->and(($this->isEncrypted)(($this->visit)('10.0.0.6')))->toBeFalse()
+        ->and(($this->isEncrypted)(($this->visit)(PROXY)))->toBe($isProxyTrusted);
+})->with([
+    '*' => ['*', false],
+    '**' => ['**', false],
+    'REMOTE_ADDR' => ['REMOTE_ADDR', false],
+    'beside an address' => [PROXY.', REMOTE_ADDR', true],
+]);
+
+it('says nothing about addresses', function (): void {
+    expect(($this->trust)(PROXY))->toBe('');
+});
 
 it('mails links on APP_URL, whatever host a trusted proxy names', function (): void {
     ($this->trust)(PROXY);
