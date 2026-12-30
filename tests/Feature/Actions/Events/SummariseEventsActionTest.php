@@ -89,6 +89,11 @@ it('measures only the runs of a task that have a duration, and counts all', func
 
     expect($timed)->toMatchArray(['events' => 2, 'timed' => 2, 'average' => 2_000_000, 'p95' => 3_000_000])
         ->and($all)->toBe([...$timed, 'events' => 5, 'processed' => 2, 'skipped' => 1, 'failed' => 2]);
+
+    // Enough to pull a percentile down, if they had a part in it.
+    storeTaskRuns($this->environment->uuid, 2, array_fill(0, 60, ['processed', null]));
+
+    expect(($this->summarise)(new ScheduledTaskDefinition, $period))->toBe([...$all, 'events' => 65, 'processed' => 62]);
 })->with([Period::Hour, Period::Day]);
 
 it('compares with exactly the buckets before', function (EventDefinition $definition, array $tables): void {
