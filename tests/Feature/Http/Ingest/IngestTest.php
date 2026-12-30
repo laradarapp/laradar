@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use App\Actions\Environments\RotateTokenAction;
 use App\Models\Environment;
+use App\Models\User;
 use App\Services\Spool\Spool;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Env;
@@ -80,6 +82,18 @@ it('refuses a bad request and keeps nothing', function (array $headers, int $sta
     'batch id that is not a UUIDv7' => [['Laradar-Batch-Id' => '7c9e6679-7425-40de-944b-e07fc1f90ae7'], 400],
     'batch id that is a path' => [['Laradar-Batch-Id' => '../../evil'], 400],
 ]);
+
+it('refuses the old token and accepts the new one on the next request after a rotation', function (): void {
+    ($this->ingest)()->assertStatus(202);
+
+    app(RotateTokenAction::class)($this->environment, User::factory()->create());
+
+    // Sends the token that the model still holds, which is the old one.
+    ($this->ingest)()->assertStatus(401);
+
+    $this->environment->refresh();
+    ($this->ingest)()->assertStatus(202);
+});
 
 it('refuses a cut-off upload, keeps nothing and accepts its retry', function (int $received): void {
     ($this->ingest)(body: substr(formatFixture('batch.ndjson.gz'), 0, $received))->assertStatus(422);

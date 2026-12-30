@@ -17,6 +17,7 @@ it('shows a member the ingest token', function (): void {
         ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
             ->component('Environments/Settings')
             ->where('token', $environment->token)
+            ->where('rotation', null)
             ->where('team', ['id' => $environment->team->id, 'name' => $environment->team->name])
             ->where('environment', [
                 'uuid' => $environment->uuid,

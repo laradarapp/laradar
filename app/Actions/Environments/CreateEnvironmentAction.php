@@ -9,11 +9,13 @@ use App\Models\Environment;
 use App\Models\Team;
 use Illuminate\Support\Str;
 
-final class CreateEnvironmentAction
+final readonly class CreateEnvironmentAction
 {
+    public function __construct(private GenerateTokenAction $generateToken) {}
+
     public function __invoke(Team $team, CreateEnvironmentDto $dto): Environment
     {
-        $token = 'ldr_'.Str::random(48);
+        $token = ($this->generateToken)();
 
         return $team->environments()->create([
             'uuid' => (string) Str::uuid(),

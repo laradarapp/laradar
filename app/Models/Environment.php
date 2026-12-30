@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Models\Concerns\ReadsToken;
 use App\Policies\EnvironmentPolicy;
 use Carbon\CarbonImmutable;
 use Database\Factories\EnvironmentFactory;
@@ -40,6 +41,8 @@ final class Environment extends Model
 {
     /** @use HasFactory<EnvironmentFactory> */
     use HasFactory;
+
+    use ReadsToken;
 
     /**
      * @return BelongsTo<Team, $this>

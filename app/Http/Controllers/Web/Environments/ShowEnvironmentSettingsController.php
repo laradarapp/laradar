@@ -24,7 +24,12 @@ final class ShowEnvironmentSettingsController extends Controller
         return Inertia::render('Environments/Settings', [
             'team' => new TeamResource($environment->team),
             'environment' => new EnvironmentResource($environment),
-            'token' => $environment->token,
+            'token' => $environment->readableToken(),
+            'rotation' => $environment->token_rotated_at === null ? null : [
+                'at' => $environment->token_rotated_at->toJSON(),
+                // Null once their account is gone.
+                'by' => $environment->tokenRotator?->name,
+            ],
         ]);
     }
 }

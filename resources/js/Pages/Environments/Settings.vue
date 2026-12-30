@@ -1,32 +1,44 @@
 <script setup>
-import { ref } from 'vue';
-import { useForm } from '@inertiajs/vue3';
-import { Copy, Eye, EyeOff } from '@lucide/vue';
+import { computed, ref } from 'vue';
+import { router, useForm } from '@inertiajs/vue3';
+import { Copy, Eye, EyeOff, RefreshCw } from '@lucide/vue';
 import AppButton from '@/Components/AppButton.vue';
 import AppCard from '@/Components/AppCard.vue';
+import AppConfirm from '@/Components/AppConfirm.vue';
 import AppPageHeader from '@/Components/AppPageHeader.vue';
 import AppInput from '@/Components/Form/AppInput.vue';
+import { formatDate } from '@/composables/formatTime.js';
+import { useCopy } from '@/composables/useCopy.js';
 
 const props = defineProps({
     environment: { type: Object, required: true },
-    token: { type: String, required: true },
+    // null when it was stored under an APP_KEY that is lost
+    token: { type: [String, null], required: true },
+    // { at, by }, or null for a token that was never rotated. `by` is null once their account is gone.
+    rotation: { type: [Object, null], required: true },
 });
 
 const names = useForm({ name: props.environment.name, classification: props.environment.classification });
 
 const isShown = ref(false);
-const isCopied = ref(false);
+const { isCopied, copy } = useCopy();
 
-async function copy() {
-    try {
-        await navigator.clipboard.writeText(props.token);
-        isCopied.value = true;
-        setTimeout(() => (isCopied.value = false), 2000);
-    } catch {
-        // Browsers offer the clipboard over HTTPS only. Show the token, so it can be selected.
-        isShown.value = true;
-    }
+async function copyToken() {
+    isShown.value = !(await copy(props.token)) || isShown.value;
 }
+
+const isAsking = ref(false);
+
+function rotate() {
+    isAsking.value = false;
+    router.post(`/environments/${props.environment.uuid}/token`, {}, { preserveScroll: true });
+}
+
+const lastRotated = computed(() => {
+    const { at, by } = props.rotation;
+
+    return `Last rotated ${formatDate(new Date(at))}${by === null ? '' : ` by ${by}`}.`;
+});
 </script>
 
 <template>
@@ -51,17 +63,30 @@ async function copy() {
         </form>
     </AppCard>
 
-    <AppCard title="Ingest token" description="The watcher sends this with every batch.">
+    <AppCard
+        title="Ingest token"
+        description="The watcher sends this with every batch. Rotating it stops the old token working straight away, so restart the watcher with the new token afterwards. It keeps its events until then."
+    >
         <div class="flex items-center gap-2">
-            <code class="flex h-9 w-[440px] items-center rounded-md border border-line bg-sunken px-3 font-mono text-[13px]">
-                {{ isShown ? token : `${token.slice(0, 8)}${'•'.repeat(28)}${token.slice(-4)}` }}
-            </code>
-            <AppButton variant="secondary" :icon="isShown ? EyeOff : Eye" @click="isShown = !isShown">
-                {{ isShown ? 'Hide' : 'Show' }}
-            </AppButton>
-            <AppButton variant="secondary" :icon="Copy" @click="copy">
-                <span aria-live="polite">{{ isCopied ? 'Copied' : 'Copy' }}</span>
-            </AppButton>
+            <template v-if="token !== null">
+                <code class="flex h-9 w-[430px] items-center rounded-md border border-line bg-sunken px-3 font-mono text-[13px]">
+                    {{ isShown ? token : `${token.slice(0, 8)}${'•'.repeat(28)}${token.slice(-4)}` }}
+                </code>
+                <AppButton variant="secondary" :icon="isShown ? EyeOff : Eye" @click="isShown = !isShown">
+                    {{ isShown ? 'Hide' : 'Show' }}
+                </AppButton>
+                <AppButton variant="secondary" :icon="Copy" @click="copyToken">
+                    <span aria-live="polite">{{ isCopied ? 'Copied' : 'Copy' }}</span>
+                </AppButton>
+            </template>
+            <p v-else class="flex-1 text-[13px]">This token can no longer be shown. Rotate it to get a new one.</p>
+            <AppButton variant="secondary" :icon="RefreshCw" @click="isAsking = true">Rotate</AppButton>
         </div>
+        <p v-if="rotation !== null" class="text-xs text-ink-muted">{{ lastRotated }}</p>
     </AppCard>
+
+    <AppConfirm :open="isAsking" title="Rotate the ingest token?" action="Rotate token" @confirm="rotate" @close="isAsking = false">
+        The old token stops working straight away. Restart the watcher with the new token afterwards. It keeps its events until
+        then.
+    </AppConfirm>
 </template>
