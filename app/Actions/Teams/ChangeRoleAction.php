@@ -22,6 +22,8 @@ final readonly class ChangeRoleAction
     {
         DB::transaction(function () use ($team, $member, $dto): void {
             $team = Team::query()->lockForUpdate()->findOrFail($team->id);
+            // They may have left while this waited.
+            $team->users()->findOrFail($member->id);
 
             if ($dto->role !== TeamRole::Owner) {
                 ($this->requireAnotherOwner)($team, $member);

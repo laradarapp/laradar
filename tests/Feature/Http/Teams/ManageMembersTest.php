@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Actions\Teams\ChangeRoleAction;
 use App\Enums\TeamRole;
 use App\Models\Environment;
 use App\Models\Team;
@@ -34,6 +35,15 @@ it('lets an owner change a role', function (): void {
     $this->put("{$this->url}/members/{$this->owner->id}", ['role' => 'member'])
         ->assertInertiaFlash('notice', 'Maya is now a member.');
     expect(($this->roles)())->toEqual([$this->owner->id => 'member', $this->member->id => 'owner']);
+});
+
+it('does not claim to have changed the role of somebody who has just left', function (): void {
+    // After the route has found the membership.
+    app()->resolving(ChangeRoleAction::class, fn () => $this->team->users()->detach($this->member));
+
+    $this->actingAs($this->owner)->put("{$this->url}/members/{$this->member->id}", ['role' => 'owner'])
+        ->assertNotFound()
+        ->assertInertiaFlashMissing('notice');
 });
 
 it('refuses a role that does not exist', function (mixed $role): void {
