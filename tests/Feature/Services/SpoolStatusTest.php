@@ -103,3 +103,18 @@ it('fails when a directory cannot be read', function (string $directory): void {
         chmod($path, 0770);
     }
 })->with(['incoming', 'quarantine/records', '']);
+
+it('fails when a directory above the spool cannot be entered', function (string $spool): void {
+    $parent = $this->spoolPath('parent');
+    File::ensureDirectoryExists("{$parent}/spool");
+    config(['laradar.spool.path' => "{$parent}/{$spool}"]);
+    chmod($parent, 0600);
+
+    try {
+        expect(fn () => ($this->read)())->toThrow(RuntimeException::class, "Could not read {$parent}/{$spool}.");
+    } finally {
+        chmod($parent, 0770);
+    }
+
+    expect(($this->read)())->toEqual(new SpoolStatusDto(0, 0, null, 0));
+})->with(['spool', 'missing/spool']);

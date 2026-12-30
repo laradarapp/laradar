@@ -23,10 +23,7 @@ final readonly class SpoolStatus
      */
     public function read(?int $limit = null): SpoolStatusDto
     {
-        // Otherwise the directories below would look as if they did not exist.
-        if (file_exists($this->root) && ! (is_dir($this->root) && is_readable($this->root) && is_executable($this->root))) {
-            throw new RuntimeException("Could not read {$this->root}.");
-        }
+        $this->checkAccess();
 
         $waiting = 0;
         $bytes = 0;
@@ -66,6 +63,31 @@ final readonly class SpoolStatus
             oldestAgeSeconds: $oldest === null ? null : max(0, (int) now()->timestamp - $oldest),
             quarantined: $quarantined,
         );
+    }
+
+    /**
+     * To PHP, a file in a directory that may not be entered does not exist. Without this check, a spool that is out
+     * of reach would look empty.
+     */
+    private function checkAccess(): void
+    {
+        clearstatcache();
+
+        if (file_exists($this->root)) {
+            $isAccessible = is_dir($this->root) && is_readable($this->root) && is_executable($this->root);
+        } else {
+            $ancestor = dirname($this->root);
+
+            while (! file_exists($ancestor) && $ancestor !== dirname($ancestor)) {
+                $ancestor = dirname($ancestor);
+            }
+
+            $isAccessible = is_executable($ancestor);
+        }
+
+        if (! $isAccessible) {
+            throw new RuntimeException("Could not read {$this->root}.");
+        }
     }
 
     /**
