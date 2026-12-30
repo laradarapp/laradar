@@ -6,6 +6,7 @@ use App\Actions\Auth\ResetPasswordAction;
 use App\DTOs\Auth\ResetPasswordDto;
 use App\Mail\BrandedMail;
 use App\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Defer\DeferredCallbackCollection;
 use Illuminate\Support\Facades\DB;
@@ -145,6 +146,41 @@ it('gives one password when a link is used twice at the same moment', function (
                 ->and(Hash::check($outcomes[0] === 'done' ? 'the-first-password' : 'the-second-password', $stored))->toBeTrue();
         },
     );
+});
+
+it('refuses a wrong link without waiting for somebody who has locked the user', function (): void {
+    $default = config('database.default');
+    $settings = config("database.connections.{$default}");
+    // The other connections see only what is committed, so this is, and is deleted at the end.
+    config([
+        'database.connections.committed' => $settings,
+        'database.connections.holder' => $settings,
+        'database.default' => 'committed',
+    ]);
+    app()->forgetInstance('auth.password');
+
+    try {
+        $user = User::factory()->create(['email' => 'lee@acme.example']);
+        $token = Password::createToken($user);
+        DB::connection('holder')->beginTransaction();
+        DB::connection('holder')->table('users')->where('id', $user->id)->lockForUpdate()->sole();
+        DB::statement("SET lock_timeout = '300ms'");
+        $reset = fn (string $token): bool => app(ResetPasswordAction::class)(
+            new ResetPasswordDto('lee@acme.example', $token, 'another-long-password'),
+        );
+
+        expect($reset(str_repeat('a', 64)))->toBeFalse()
+            // The right one does wait, which shows that the row is locked.
+            ->and(fn () => $reset($token))->toThrow(QueryException::class, 'lock timeout');
+    } finally {
+        DB::connection('holder')->rollBack();
+        DB::table('users')->delete();
+        DB::table('password_reset_tokens')->delete();
+        config(['database.default' => $default]);
+        DB::purge('committed');
+        DB::purge('holder');
+        app()->forgetInstance('auth.password');
+    }
 });
 
 it('still asks for a two-factor code after a reset', function (): void {
