@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
@@ -19,6 +20,8 @@ const LINK_REFUSED = 'This link no longer works. Ask for a new one.';
 
 beforeEach(function (): void {
     $this->freezeSecond();
+    // Every refused link, and every mail, waits for a second.
+    Sleep::fake();
     mailOn();
 
     $this->user = User::factory()->create(['email' => 'maya@acme.example', 'password' => 'a-long-password']);
@@ -156,6 +159,27 @@ it('says the same of every link that does not work', function (array $changes): 
     'not an address' => [['email' => 'maya']],
     'wrong token' => [['token' => str_repeat('a', 64)]],
     'no token' => [['token' => '']],
+]);
+
+it('takes a second to refuse a link, whether or not there is an account', function (string $email, bool $hasLink): void {
+    if ($hasLink) {
+        Password::createToken($this->user);
+    }
+
+    $slept = 0;
+    Sleep::whenFakingSleep(function ($duration) use (&$slept): void {
+        $slept += $duration->totalMicroseconds;
+    });
+    $startedAt = microtime(true);
+
+    ($this->reset)(str_repeat('a', 64), ['email' => $email])->assertSessionHasErrors(['email' => LINK_REFUSED]);
+
+    // The wait that was left, and the work before it.
+    expect($slept + (microtime(true) - $startedAt) * 1_000_000)->toBeGreaterThanOrEqual(1_000_000);
+})->with([
+    'no account' => ['sam@acme.example', false],
+    'an account without a link' => ['maya@acme.example', false],
+    'an account with a link' => ['maya@acme.example', true],
 ]);
 
 it('refuses a password that is short or not repeated, and leaves the link usable', function (): void {

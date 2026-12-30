@@ -105,6 +105,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Shortest Time Of A Refused Reset
+    |--------------------------------------------------------------------------
+    |
+    | In microseconds. Only an address with an account and an open link costs a
+    | check of a hash, which takes about 300 ms. Every refusal takes this long,
+    | so that its time does not tell whether there is an account.
+    |
+    */
+
+    'timebox_duration' => 1_000_000,
+
+    /*
+    |--------------------------------------------------------------------------
     | Password Confirmation Timeout
     |--------------------------------------------------------------------------
     |
