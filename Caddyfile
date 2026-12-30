@@ -1,9 +1,13 @@
 {
 	admin off
 	frankenphp
+	# The addresses of invitations and password resets are secrets. So there is no access log, and the log of errors
+	# inside the web server, which would hold the whole request, is left out. Laradar logs its own errors.
+	log {
+		exclude http.log.error
+	}
 }
 
-# No access log on purpose: the addresses of invitations and password resets are secrets.
 (laradar) {
 	root * /app/public
 	php_server

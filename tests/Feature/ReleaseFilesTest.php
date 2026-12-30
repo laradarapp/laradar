@@ -27,6 +27,14 @@ it('lets the web server pass on the largest batch', function (): void {
         ->and((int) $size[1] * $units[$size[2]])->toBeGreaterThanOrEqual(9 * 1_024 ** 2);
 });
 
+it('keeps addresses out of the logs of the web server', function (): void {
+    $lines = array_map(trim(...), file(base_path('Caddyfile')));
+
+    // One "log" with this in it. Any other would be an access log.
+    expect($lines)->toContain('exclude http.log.error')
+        ->and(preg_grep('/^log\b/', $lines))->toHaveCount(1);
+});
+
 it('leaves everything in the build that the Dockerfile copies', function (): void {
     $ignored = array_filter(
         file(base_path('.dockerignore'), FILE_IGNORE_NEW_LINES),
