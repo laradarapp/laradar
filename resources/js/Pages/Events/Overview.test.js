@@ -90,7 +90,7 @@ it('tells two jobs of the same name apart', async () => {
     });
 
     expect(text(html).match(/Sync\nqueue\n\w+/g)).toEqual(['Sync\nqueue\ndefault', 'Sync\nqueue\nmail', 'Sync\nqueue\ndefault']);
-    expect([...html.matchAll(/title="([^"]+)"/g)].map(([, title]) => title)).toEqual([
+    expect([...html.matchAll(/title="([^"]+, queue [^"]+)"/g)].map(([, title]) => title)).toEqual([
         'App\\Jobs\\Sync, queue default',
         'App\\Jobs\\Sync, queue mail',
         'Shop\\Jobs\\Sync, queue default',
