@@ -1,0 +1,82 @@
+import { createSSRApp, h } from 'vue';
+import { renderToString } from 'vue/server-renderer';
+import { expect, it, vi } from 'vitest';
+import AppEventPage from './AppEventPage.vue';
+import AppPeriodSelector from './AppPeriodSelector.vue';
+import AppTable from './AppTable.vue';
+
+vi.mock('@inertiajs/vue3', () => ({
+    Head: { render: () => null },
+    Link: (props, { slots }) => h('a', props, slots.default()),
+    router: {},
+    usePage: () => ({ url: '/environments/1/requests?period=7D&search=orders&sort=p95&page=3' }),
+}));
+
+const render = (component, props, slots = {}) => renderToString(createSSRApp({ render: () => h(component, props, slots) }));
+
+const page = {
+    title: 'Requests',
+    noun: 'requests',
+    source: 'Request',
+    period: { value: '7D', width: 21_600, now: 1_798_600_000 },
+    periods: ['1H', '24H', '7D', '14D'],
+};
+const figures = { summary: { events: 1 }, chart: {}, table: {} };
+
+it('links every offered period, keeps the search and order, and drops the page', async () => {
+    const html = await render(AppPeriodSelector, { periods: ['1H', '7D'], current: '7D' });
+
+    expect(html.match(/href="[^"]+"/g)).toEqual([
+        'href="/environments/1/requests?period=1H&amp;search=orders&amp;sort=p95"',
+        'href="/environments/1/requests?period=7D&amp;search=orders&amp;sort=p95"',
+    ]);
+    expect(html.match(/aria-current="true"/g)).toHaveLength(1);
+});
+
+it.each([
+    ['nothing has arrived', {}, 'Loading'],
+    ['a figure is unavailable', { ...figures, table: null }, 'Request data is unavailable'],
+    ['there are no events', { ...figures, summary: { events: 0 } }, 'No requests in the last 7 days'],
+    ['there are events', figures, 'the figures'],
+])('shows one state when %s', async (_, props, expected) => {
+    const html = await render(AppEventPage, { ...page, ...props }, { default: () => 'the figures' });
+    const states = ['Loading', 'Request data is unavailable', 'No requests in the last 7 days', 'the figures'];
+
+    expect(states.filter((state) => html.includes(state))).toEqual([expected]);
+});
+
+it('offers the next longer period when there are no events, unless it is the longest', async () => {
+    const empty = { ...page, ...figures, summary: { events: 0 } };
+
+    expect(await render(AppEventPage, empty)).toContain('Show the last 14 days');
+    expect(await render(AppEventPage, { ...empty, period: { ...page.period, value: '14D' } })).not.toContain('Show the last');
+});
+
+it('shows the order, the count and the pages of an event table', async () => {
+    const html = await render(AppTable, {
+        columns: [
+            { key: 'route', label: 'Route', sortable: true },
+            { key: 'total', label: 'Total', align: 'right', sortable: true },
+            { key: 'state', label: 'State' },
+        ],
+        rows: [{ id: 'a', route: '/orders', total: 2, state: 'x' }],
+        rowKey: 'id',
+        empty: 'None.',
+        query: { search: 'orders', sort: 'total', descending: true },
+        paging: { total: 1_026, page: 42, per_page: 25 },
+        noun: ['route', 'routes'],
+        searchLabel: 'Search routes',
+    });
+
+    expect(html.match(/aria-sort="\w+"/g)).toEqual(['aria-sort="descending"']);
+    expect(html).toContain('1,026 routes').toContain('1,026 to 1,026 of 1,026 routes').toContain('value="orders"');
+    // The first page is far away, and there is no next one.
+    expect(html.match(/<button[^>]* disabled(?!:)/g)).toHaveLength(1);
+});
+
+it('stays a plain table without a query', async () => {
+    const html = await render(AppTable, { columns: [{ key: 'name', label: 'Name' }], rows: [], rowKey: 'name', empty: 'None yet.' });
+
+    expect(html).toContain('None yet.');
+    expect(html).not.toMatch(/<(input|button)/);
+});

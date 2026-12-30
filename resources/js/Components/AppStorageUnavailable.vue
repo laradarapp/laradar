@@ -4,6 +4,11 @@ import { router } from '@inertiajs/vue3';
 import { TriangleAlert } from '@lucide/vue';
 import AppButton from '@/Components/AppButton.vue';
 
+defineProps({
+    // whose data it is, such as "Request"
+    noun: { type: String, required: true },
+});
+
 const isTrying = ref(false);
 const triedAt = ref(new Date());
 
@@ -11,6 +16,7 @@ const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digi
 
 function tryAgain() {
     router.reload({
+        only: ['period', 'summary', 'chart', 'table', 'query'],
         onStart: () => (isTrying.value = true),
         onFinish: () => {
             isTrying.value = false;
@@ -28,7 +34,7 @@ function tryAgain() {
         <span class="flex size-14 items-center justify-center rounded-full bg-warning-surface">
             <TriangleAlert class="size-7 text-warning" :stroke-width="1.8" aria-hidden="true" />
         </span>
-        <h2 class="text-lg font-semibold">Request data is unavailable</h2>
+        <h2 class="text-lg font-semibold">{{ noun }} data is unavailable</h2>
         <p class="w-130 text-[13px] text-ink-muted">
             Laradar cannot reach its event storage, so there are no figures to show for this page. Your apps are not affected:
             new events are still being accepted and are held on disk until storage is back.
