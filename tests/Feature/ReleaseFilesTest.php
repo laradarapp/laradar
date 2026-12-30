@@ -41,7 +41,7 @@ it('keeps addresses out of the logs of the web server', function (): void {
     $lines = array_map(trim(...), file(base_path('Caddyfile')));
 
     // One "log" with this in it. Any other would be an access log.
-    expect($lines)->toContain('exclude http.log.error')
+    expect($lines)->toContain('request>uri delete', 'request>headers delete')
         ->and(preg_grep('/^log\b/', $lines))->toHaveCount(1);
 });
 

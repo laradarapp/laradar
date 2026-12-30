@@ -1,10 +1,16 @@
 {
 	admin off
 	frankenphp
-	# The addresses of invitations and password resets are secrets. So there is no access log, and the log of errors
-	# inside the web server, which would hold the whole request, is left out. Laradar logs its own errors.
+	# The addresses of invitations and password resets are secrets. So there is no access log, and an error inside the web
+	# server is logged without the address of the request and without its headers, one of which names the page before.
 	log {
-		exclude http.log.error
+		format filter {
+			wrap json
+			fields {
+				request>uri delete
+				request>headers delete
+			}
+		}
 	}
 	# How long a request may take to arrive. Without this a client that falls silent keeps one of the few PHP threads for
 	# as long as it likes, and PHP cannot stop waiting for it. A batch of 9 MiB needs about 1.3 Mbit/s to arrive in time.
