@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Actions\Environments\CreateEnvironmentAction;
 use App\Models\Environment;
 use App\Models\Team;
 use App\Models\User;
@@ -37,4 +38,13 @@ it('requires both names', function (): void {
         ->assertSessionHasErrors(['name', 'classification']);
 
     expect(Environment::count())->toBe(0);
+});
+
+it('answers 404 when the team is deleted at the same moment', function (): void {
+    // After the route has found the team.
+    app()->resolving(CreateEnvironmentAction::class, fn () => $this->team->delete());
+
+    $this->actingAs($this->user)
+        ->post("/teams/{$this->team->id}/environments", ['name' => 'Storefront', 'classification' => 'Production'])
+        ->assertNotFound();
 });
