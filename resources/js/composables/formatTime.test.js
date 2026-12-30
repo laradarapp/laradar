@@ -1,0 +1,44 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { formatAgo, formatBucket, formatClock, formatExactTime } from './formatTime.js';
+
+const time = new Date('2026-12-29T20:45:11.482Z');
+
+afterEach(() => vi.unstubAllEnvs());
+
+describe.each([
+    ['UTC', '20:45', '29 Dec'],
+    // Half an hour off, and already the next day.
+    ['Asia/Kolkata', '02:15', '30 Dec'],
+    ['America/St_Johns', '17:15', '29 Dec'],
+])('in the time zone %s', (zone, clock, date) => {
+    it('shows local times and dates', () => {
+        vi.stubEnv('TZ', zone);
+
+        expect(formatClock(time)).toBe(clock);
+        expect(formatExactTime(time, time)).toBe(`${clock}:11.482`);
+        expect(formatExactTime(time, new Date('2027-01-05T12:00:00Z'))).toBe(`${date} ${clock}:11.482`);
+        expect(formatBucket(time, 60)).toBe(clock);
+        expect(formatBucket(time, 3_600)).toBe(clock);
+        expect(formatBucket(time, 21_600)).toBe(date);
+        expect(formatBucket(time, 86_400)).toBe(date);
+    });
+});
+
+it('writes midnight as 00:00', () => {
+    vi.stubEnv('TZ', 'UTC');
+
+    expect(formatClock(new Date('2026-12-29T00:00:00Z'))).toBe('00:00');
+});
+
+it.each([
+    [-5, 'Just now'], // The clocks of two hosts differ.
+    [59, 'Just now'],
+    [60, '1 min ago'],
+    [3_599, '59 min ago'],
+    [3_600, '1 hr ago'],
+    [86_399, '23 hr ago'],
+    [86_400, '1 day ago'],
+    [259_200, '3 days ago'],
+])('formats %i seconds ago as %s', (seconds, expected) => {
+    expect(formatAgo(new Date(time.getTime() - seconds * 1_000), time)).toBe(expected);
+});
