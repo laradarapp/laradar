@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Models\Environment;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -124,9 +125,12 @@ function browser(): object
         /** @var array<string, string> as received, so encrypted */
         private array $cookies = [];
 
-        public function get(string $uri): TestResponse
+        /**
+         * @param  array<string, string>  $headers
+         */
+        public function get(string $uri, array $headers = []): TestResponse
         {
-            return $this->send('GET', $uri);
+            return $this->send('GET', $uri, headers: $headers);
         }
 
         /**
@@ -139,8 +143,9 @@ function browser(): object
 
         /**
          * @param  array<string, mixed>  $data
+         * @param  array<string, string>  $headers
          */
-        public function send(string $method, string $uri, array $data = []): TestResponse
+        public function send(string $method, string $uri, array $data = [], array $headers = []): TestResponse
         {
             // Each of these keeps the user or the session of the request before, which may be another browser's.
             Auth::forgetGuards();
@@ -148,7 +153,13 @@ function browser(): object
             app()->forgetInstance('session.store');
             app()->forgetInstance('redirect');
 
-            $response = test()->call($method, $uri, $data, $this->cookies);
+            $server = [];
+
+            foreach ($headers as $name => $value) {
+                $server['HTTP_'.strtr(strtoupper($name), '-', '_')] = $value;
+            }
+
+            $response = test()->call($method, $uri, $data, $this->cookies, server: $server);
 
             foreach ($response->headers->getCookies() as $cookie) {
                 $this->cookies[$cookie->getName()] = $cookie->getValue();
@@ -165,4 +176,104 @@ function browser(): object
 function sessionPayloads(): array
 {
     return DB::table('sessions')->pluck('payload')->map(fn (string $payload): string => base64_decode($payload, true))->all();
+}
+
+/**
+ * Runs several attempts at the same moment, each in a process and on a connection of its own: all of them wait for the
+ * lock of one row, which is then let go. What a lock promises cannot be shown on one connection.
+ *
+ * Unlike everywhere else the rows are committed, or the other connections could not see them. All that is committed is
+ * deleted at the end. While the closures run, the default connection is one that sees these rows.
+ *
+ * @param  Closure(): array{Model, list<Closure(): mixed>}  $prepare  stores the rows, and gives the model whose row is the
+ *                                                                    lock and the attempts. An attempt must read its
+ *                                                                    models itself: those from here use this connection
+ * @param  Closure(list<string>): void  $assert  gets for each attempt "done", or the class of what it threw
+ */
+function atTheSameMoment(Closure $prepare, Closure $assert): void
+{
+    $default = config('database.default');
+    $settings = config("database.connections.{$default}");
+    config([
+        'database.connections.committed' => $settings,
+        'database.connections.attempt' => $settings,
+        'database.default' => 'committed',
+    ]);
+    $children = [];
+
+    try {
+        [$lock, $attempts] = $prepare();
+
+        DB::beginTransaction();
+        DB::table($lock->getTable())->where($lock->getKeyName(), $lock->getKey())->lockForUpdate()->sole();
+
+        foreach ($attempts as $attempt) {
+            $pipe = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+            $child = pcntl_fork();
+
+            if ($child === 0) {
+                attemptAndDie($attempt, $pipe[1]);
+            }
+
+            fclose($pipe[1]);
+            stream_set_timeout($pipe[0], 20);
+            $children[$child] = $pipe[0];
+        }
+
+        $waiting = function (): int {
+            // Within a transaction PostgreSQL would otherwise repeat its first answer.
+            DB::select('SELECT pg_stat_clear_snapshot()');
+
+            return DB::scalar(
+                "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
+            );
+        };
+        $giveUpAt = microtime(true) + 10;
+
+        while (($number = $waiting()) < count($attempts) && microtime(true) < $giveUpAt) {
+            usleep(10_000);
+        }
+
+        expect($number)->toBe(count($attempts), 'Not every attempt waited for the lock.');
+
+        DB::commit();
+
+        $assert(array_map(fn ($pipe): string => (string) stream_get_contents($pipe), array_values($children)));
+    } finally {
+        DB::rollBack(0);
+
+        foreach (array_keys($children) as $child) {
+            posix_kill($child, SIGKILL);
+            pcntl_waitpid($child, $status);
+        }
+
+        // In this order, because an environment keeps its team from being deleted.
+        foreach (['environments', 'teams', 'users', 'password_reset_tokens', 'sessions', 'cache'] as $table) {
+            DB::table($table)->delete();
+        }
+
+        config(['database.default' => $default]);
+        DB::purge('committed');
+    }
+}
+
+/**
+ * Ends by SIGKILL like the drainers of DrainRecoveryTest: a normal exit would close the connections it shares with the
+ * test.
+ *
+ * @param  resource  $pipe
+ */
+function attemptAndDie(Closure $attempt, $pipe): never
+{
+    try {
+        config(['database.default' => 'attempt']);
+        $attempt();
+        $result = 'done';
+    } catch (Throwable $exception) {
+        $result = $exception::class;
+    }
+
+    fwrite($pipe, $result);
+    posix_kill(posix_getpid(), SIGKILL);
+    exit(98);
 }

@@ -30,6 +30,7 @@ const MEMBER_ROUTES = [
     'POST teams/{team}/environments',
     'GET teams/{team}/environments/create',
     'GET teams/{team}/members',
+    'DELETE teams/{team}/membership',
     'GET environments/{environment}/overview',
     'GET environments/{environment}/requests',
     'GET environments/{environment}/queries',
