@@ -2,9 +2,8 @@
 
 For a Laravel developer with a Linux server. You need to know neither PostgreSQL nor ClickHouse.
 
-> **The commands with containers (`docker …`) have not been run yet.** The image has never been built, and nothing is
-> published. The steps for quarantine, stuck batches and the backup of PostgreSQL were rehearsed without containers. What is still to be shown stands
-> [at the end](#not-shown-yet).
+> **Nothing is published yet, and nobody has installed Laradar on a Linux server with this guide.** Its commands were run on 30 December 2026
+> with an image built locally, in Docker on a Mac with an Apple processor. What is still to be shown stands [at the end](#not-shown-yet).
 
 <!-- ADDRESS-TO-FILL-IN: RELEASE below, and the image in compose.yaml. -->
 
@@ -112,7 +111,7 @@ old values. A value that contains a `$` goes between single quotes.
 | `MAIL_USERNAME`, `MAIL_PASSWORD` | empty | The account on it |
 | `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME` | `laradar@example.com`, `Laradar` | The sender. Many mail servers refuse an address that is not of the account |
 
-While a required one is empty, Compose refuses every command and names it.
+While a required one is empty, Compose refuses `up`, `run` and `pull`, and names it. What runs already goes on.
 
 ## Address, certificates and a proxy
 
@@ -218,7 +217,8 @@ sudo usermod --append --groups www-data deploy
 sudo install --directory --group=www-data --mode=2775 storage/laradar
 ```
 
-- Restart PHP and the queue workers afterwards: a process learns its groups when it starts.
+- Restart PHP and the queue workers afterwards: a process learns its groups when it starts. **If you are logged in as `deploy` yourself, log out
+  and in again** before the next `php artisan`. Otherwise that command cannot write to the directory.
 - All of these users must also be able to enter every directory above it.
 - The service of the watcher runs with the group `www-data` already. For another group, change it there.
 - `laradar-watcher check` names what it may not do, such as `cannot create …: Permission denied`. What the *app* may not do stands in the app's
@@ -228,7 +228,8 @@ sudo install --directory --group=www-data --mode=2775 storage/laradar
 
 - The app, its queue workers and the watcher have to share **one persistent volume**, mounted at the app's `storage/laradar`.
 - **Without it, everything not yet sent is lost with the container,** so at every deploy.
-- Run the watcher as the user and group of the app. `docker compose exec app id`, typed where your *app* runs, shows them.
+- Run the watcher as the user and group of the app. Once the app has answered a request, `docker compose exec app stat -c %u:%g storage/laradar/ready`,
+  typed where your *app* runs, shows them. `id` does not: in many images it says `0`, although another user handles the requests.
 - The README of laradar-watcher has a Compose example.
 - Platforms without a lasting local disk, such as Vapor, are not supported.
 
@@ -288,8 +289,7 @@ An event is a request, but also each query, cache access, log line and so on: on
 - `CLICKHOUSE_MEMORY` is the one setting for memory. **Never set it below `4g`.** If the log of `drain` repeats an error with code `241`, ClickHouse has
   too little: raise it and run `docker compose up -d`.
 - What the containers print is limited to 50 MB for each of the four. ClickHouse also keeps text logs of its own inside its container, in
-  `/var/log/clickhouse-server`, ten files of 1,000 MB for each of two logs at most, so 20 GB. That is the
-  limit of its default configuration, not checked for this version. They go when the container is replaced.
+  `/var/log/clickhouse-server`, ten files of 1,000 MB for each of two logs at most, so 20 GB. They go when the container is replaced.
 
 ## A disk for the spool
 
@@ -549,6 +549,8 @@ A watcher is upgraded by itself: replace its program and restart it.
 
 - One server. Laradar cannot be spread over several.
 - A batch may have 9 MiB. The watcher keeps to it; a proxy in between has to allow it.
+- A batch has to arrive within 60 seconds, or it is refused with `408`. The watcher itself gives up after 30 and tries again, so on a line slower than
+  about 2.5 Mbit/s a large batch that compresses badly may never arrive.
 - The watcher uses no outgoing proxy, and accepts only certificates of public authorities.
 - What the package cannot record stands in the README of laradar-beacon, *Settings for what is recorded* and *What is never recorded*.
 - The pages are made for a desktop screen.
@@ -557,21 +559,13 @@ A watcher is upgraded by itself: replace its program and restart it.
 
 This section goes once each point was shown with the released image.
 
-- **All commands of this guide that begin with `docker`,** and `curl` for the two files.
-- **The databases are not reported healthy while they set themselves up.** Start from empty volumes several times: `migrate` has to work straight after
-  `up -d --wait`.
-- **PHP's settings in the web process,** read there with `ini_get_all()`: `enable_post_data_reading`, `post_max_size`, `memory_limit`, `display_errors`, `log_errors`, and
-  `max_execution_time`. In this image that last one counts time on the clock, waiting included. So also send a batch of nearly 9 MiB slowly, for longer than that
-  time (`curl --limit-rate`): it has to be accepted.
-- **No secret link in the logs.** Make the web server itself fail for an address with `/reset-password/` in it, for example by ending PHP during the request, and search
-  `docker compose logs app` for the address.
-  A filter that keeps these lines, without the address and the header `Referer`, may replace leaving them out, once it has been run.
-- **"Forgot password" takes equally long** for an address with an account and one without, while the mail server does not answer.
-- **The address that Laradar sees** behind a proxy, and without one.
-- **Counts stay exact** while events arrive and each part is restarted, stopped or killed, and through an upgrade.
-- **The memory limits are enough** for the largest drain batch: 256 MB for PHP, and 4 GB for ClickHouse.
-- **Neither database can be reached** from another machine.
-- **Both processors,** x86_64 and arm64.
+- **The whole guide on a Linux server that has never seen Laradar,** with ext4 or XFS below its volumes. The disk of the Docker used so far has neither.
+- **The published files and image:** `curl` for the two files, and `docker compose pull`. Both were run with addresses on the same machine only.
+- **A certificate from a public authority** for a real host name. So far Laradar has made one of its own, for a name of the same machine.
+- **The address that Laradar sees** on a Linux server, for visitors from another machine: with ports open to everybody, and behind a proxy outside of Docker. On the
+  Mac everybody outside of Docker came from the gateway.
+- **Neither database can be reached** from another machine. Neither has a port on the server.
+- **The image on x86_64.** It was built and run on arm64 only.
 - **All four containers come back** after the server restarts.
-- **The watcher on Linux:** its two programs, its service and its image, and a spool that two users share.
-- **[Restoring](#restoring) as it is written,** `pg_restore` in the container included.
+- **The watcher on a real Linux server:** its x86_64 program, which was only run emulated, and its service after a restart of the server. Its image,
+  its arm64 program and a spool that several users share were shown in containers.
