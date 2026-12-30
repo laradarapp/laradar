@@ -71,15 +71,32 @@ if (preg_match('/^laradar_(e2e|load)_[a-z0-9_]+$/D', $name) !== 1) {
     $fail("Refusing the database \"{$name}\": its name must start with laradar_e2e_ or laradar_load_.");
 }
 
+// Tries both, whatever happens to the first.
+$drop = function () use ($name, $postgres, $clickHouse, $fail): void {
+    $failures = [];
+
+    foreach ([
+        fn () => $clickHouse("DROP DATABASE IF EXISTS {$name} SYNC"),
+        fn () => $postgres("DROP DATABASE IF EXISTS {$name} WITH (FORCE)"),
+    ] as $statement) {
+        try {
+            $statement();
+        } catch (PDOException|RuntimeException $exception) {
+            $failures[] = $exception->getMessage();
+        }
+    }
+
+    if ($failures !== []) {
+        $fail(implode("\n", $failures));
+    }
+};
+
 try {
     match ($command) {
         // Fails when either exists, so a run never uses or drops what is not its own.
         'create' => [$postgres("CREATE DATABASE {$name}"), $clickHouse("CREATE DATABASE {$name}")],
         'query' => print $clickHouse($argv[3] ?? '', $name),
-        'drop' => [
-            $clickHouse("DROP DATABASE IF EXISTS {$name} SYNC"),
-            $postgres("DROP DATABASE IF EXISTS {$name} WITH (FORCE)"),
-        ],
+        'drop' => $drop(),
         default => $fail("Unknown command \"{$command}\"."),
     };
 } catch (PDOException|RuntimeException $exception) {
