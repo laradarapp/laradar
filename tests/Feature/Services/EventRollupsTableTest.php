@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\DTOs\Events\RequestEventDto;
 use App\Services\ClickHouse\ClickHouse;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 
 beforeEach(function (): void {
@@ -124,6 +125,45 @@ it('keeps the most recent message whatever the order of arrival', function (): v
     expect($latest())->toBe([['message' => 'a, the newest']]);
 });
 
+it('labels each group', function (string $table, array $row, string $source, string $outcome, array $labels): void {
+    app(ClickHouse::class)->insert($table, [[
+        'environment_uuid' => $this->environmentUuid, 'timestamp' => now()->format('Y-m-d H:i:s.u'), ...$row,
+    ]], Str::uuid7().":{$table}");
+
+    expect($this->clickHouseRows(<<<SQL
+        SELECT outcome, labels, toUInt32(events) AS events
+        FROM event_rollups WHERE environment_uuid = '{$this->environmentUuid}' AND source = '{$source}'
+        SQL))->toBe([['outcome' => $outcome, 'labels' => $labels, 'events' => 1]]);
+})->with([
+    'query' => ['query_events', ['sql' => 'select 1', 'connection' => 'pgsql'], 'query', '', ['select 1', 'pgsql']],
+    'outgoing request' => ['outgoing_request_events', ['host' => 'example.com', 'status' => 201], 'outgoing_request', '2xx', ['example.com']],
+    'outgoing request without a response' => ['outgoing_request_events', ['host' => 'example.com', 'status' => 0], 'outgoing_request', 'failed', ['example.com']],
+    'unhandled exception' => ['exception_events', ['class' => 'A\B', 'file' => 'app/C.php', 'line' => 7], 'exception', 'unhandled', ['A\B', 'app/C.php:7']],
+    'exception of a user' => ['exception_events', ['user' => '1207'], 'user', 'exception', ['1207']],
+    'cache event' => ['cache_events', ['event' => 'write_failed', 'key' => 'a:b'], 'cache_event', 'write_failed', ['a:b']],
+    'log line' => ['log_events', ['level' => 'CRITICAL'], 'log', 'error', []],
+]);
+
+it('summarises the users and the most recent message of an exception', function (): void {
+    foreach ([['1', 'newest', 1], ['1', 'older', 2], ['', 'zz oldest', 3]] as [$user, $message, $secondsAgo]) {
+        app(ClickHouse::class)->insert('exception_events', [[
+            'environment_uuid' => $this->environmentUuid,
+            'timestamp' => now()->subSeconds($secondsAgo)->format('Y-m-d H:i:s.u'),
+            'user' => $user,
+            'message' => $message,
+        ]], Str::uuid7().':exception_events');
+    }
+
+    expect($this->clickHouseRows(<<<SQL
+        SELECT source, toUInt32(sum(r.events)) AS events, toUInt32(uniqMerge(r.unique_users)) AS users,
+               tupleElement(max(r.latest_message), 2) AS message
+        FROM event_rollups AS r WHERE environment_uuid = '{$this->environmentUuid}' GROUP BY source ORDER BY source
+        SQL))->toBe([
+        ['source' => 'exception', 'events' => 3, 'users' => 1, 'message' => 'newest'],
+        ['source' => 'user', 'events' => 2, 'users' => 0, 'message' => ''],
+    ]);
+});
+
 /**
  * Each source adds its name in the summary; its raw events in SQL, with their group, outcome, time and duration; and
  * for each table it is fed from, the changes that make a random row of the common ones.
@@ -141,8 +181,52 @@ dataset('summarised events', [
     'user' => [
         'user',
         "SELECT environment_uuid, lower(hex(MD5(user))) AS group_hash, timestamp, duration, 'request' AS outcome
-         FROM request_events WHERE user != ''",
-        ['request_events' => fn (): array => ['duration' => random_int(0, 5_000_000), 'user' => (string) random_int(1, 9)]],
+         FROM request_events WHERE user != ''
+         UNION ALL
+         SELECT environment_uuid, lower(hex(MD5(user))) AS group_hash, timestamp, duration, 'exception' AS outcome
+         FROM exception_events WHERE user != ''",
+        [
+            'request_events' => fn (): array => ['duration' => random_int(0, 5_000_000), 'user' => (string) random_int(1, 9)],
+            'exception_events' => fn (): array => ['user' => (string) random_int(1, 9)],
+        ],
+    ],
+    'query' => [
+        'query',
+        "SELECT environment_uuid, group_hash, timestamp, duration, '' AS outcome FROM query_events",
+        ['query_events' => fn (): array => ['duration' => random_int(0, 5_000_000)]],
+    ],
+    'outgoing_request' => [
+        'outgoing_request',
+        "SELECT environment_uuid, group_hash, timestamp, duration,
+                multiIf(status = 0, 'failed', intDiv(status, 100) BETWEEN 1 AND 5,
+                        concat(toString(intDiv(status, 100)), 'xx'), 'other') AS outcome
+         FROM outgoing_request_events",
+        ['outgoing_request_events' => fn (): array => [
+            'duration' => random_int(0, 5_000_000), 'status' => random_int(0, 3) === 0 ? 0 : random_int(90, 610),
+        ]],
+    ],
+    'exception' => [
+        'exception',
+        "SELECT environment_uuid, group_hash, timestamp, duration, if(handled, 'handled', 'unhandled') AS outcome
+         FROM exception_events",
+        ['exception_events' => fn (): array => ['handled' => random_int(0, 1)]],
+    ],
+    'cache_event' => [
+        'cache_event',
+        'SELECT environment_uuid, group_hash, timestamp, duration, event AS outcome FROM cache_events',
+        ['cache_events' => fn (): array => [
+            'event' => Arr::random(['hit', 'miss', 'write', 'delete', 'write_failed', 'delete_failed']),
+        ]],
+    ],
+    'log' => [
+        'log',
+        "SELECT environment_uuid, repeat('0', 32) AS group_hash, timestamp, duration,
+                transform(level, ['emergency', 'alert', 'critical', 'error', 'warning'],
+                          ['error', 'error', 'error', 'error', 'warning'], 'info') AS outcome
+         FROM log_events",
+        ['log_events' => fn (): array => [
+            'level' => Arr::random(['emergency', 'alert', 'critical', 'error', 'warning', 'notice', 'info', 'debug', 'other']),
+        ]],
     ],
 ]);
 
@@ -152,7 +236,10 @@ it('agrees with the raw events', function (string $source, string $raw, array $t
         foreach ($tables as $table => $changes) {
             app(ClickHouse::class)->insert(
                 $table,
-                array_map(fn (): array => ($this->randomRow)($changes()), range(1, 500)),
+                array_map(fn (): array => Arr::except(
+                    ($this->randomRow)($changes()),
+                    $table === 'log_events' ? ['group_hash'] : [],
+                ), range(1, 500)),
                 Str::uuid7().":{$table}",
             );
         }
