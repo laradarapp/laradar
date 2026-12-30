@@ -3,7 +3,12 @@ import { createRenderer, h } from 'vue';
 const node = (type, text = '') => ({ type, text, props: {}, children: [], parent: null });
 
 const renderer = createRenderer({
-    createElement: (type) => node(type),
+    createElement(type) {
+        const element = node(type);
+        element.focus = () => (element.isFocused = true);
+
+        return element;
+    },
     createText: (text) => node('#text', text),
     createComment: () => node('#comment'),
     setText: (target, text) => (target.text = text),

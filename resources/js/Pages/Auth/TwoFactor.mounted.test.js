@@ -49,6 +49,14 @@ it('draws what is typed, pasted and deleted in its boxes', async () => {
     expect(await type('12345')).toEqual(['1', '2', '3', '4', '5', '']);
 });
 
+it('puts the cursor into the code only where a page asks for that', () => {
+    const [onItsPage] = mount(TwoFactor).all('input');
+    const [elsewhere] = mount(AppCodeInput, { modelValue: '' }).all('input');
+
+    expect(onItsPage.isFocused).toBe(true);
+    expect(elsewhere.isFocused).toBeUndefined();
+});
+
 it('swaps the code for a recovery code, and forgets what was typed', async () => {
     const page = mount(TwoFactor);
     const swap = () => (page.all('button').at(-1).props.onClick(), nextTick());

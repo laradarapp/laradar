@@ -1,5 +1,5 @@
 <script setup>
-import { ref, useId } from 'vue';
+import { onMounted, ref, useAttrs, useId, useTemplateRef } from 'vue';
 
 defineOptions({ inheritAttrs: false });
 
@@ -12,6 +12,15 @@ const LENGTH = 6;
 const model = defineModel({ type: String });
 const id = useId();
 const hasFocus = ref(false);
+const attrs = useAttrs();
+const input = useTemplateRef('input');
+
+onMounted(() => {
+    // Browsers heed the attribute only while they load a page, not when this follows another one, such as the login.
+    if ('autofocus' in attrs) {
+        input.value.focus();
+    }
+});
 
 function type(event) {
     const digits = event.target.value.replace(/\D/g, '').slice(0, LENGTH);
@@ -40,6 +49,7 @@ function type(event) {
             >
             <input
                 :id="id"
+                ref="input"
                 :value="model"
                 v-bind="$attrs"
                 type="text"
