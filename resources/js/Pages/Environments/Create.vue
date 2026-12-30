@@ -42,7 +42,7 @@ const form = useForm({ name: '', classification: '' });
             </div>
             <div class="flex gap-3">
                 <AppButton type="submit" :disabled="form.processing">Create environment</AppButton>
-                <AppButton variant="secondary" :href="`/teams/${team.id}/environments`">Cancel</AppButton>
+                <AppButton variant="secondary" href="/">Cancel</AppButton>
             </div>
         </form>
     </AppCard>

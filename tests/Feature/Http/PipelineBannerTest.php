@@ -17,7 +17,7 @@ beforeEach(function (): void {
     $team = Team::factory()->withMember($user)->create();
     Environment::factory()->for($team)->create();
 
-    $this->expectPipeline = fn (?array $expected) => $this->actingAs($user)->get("/teams/{$team->id}/environments")
+    $this->expectPipeline = fn (?array $expected) => $this->actingAs($user)->get('/')
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page->where('pipeline', $expected));
 

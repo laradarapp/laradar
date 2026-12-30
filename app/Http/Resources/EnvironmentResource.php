@@ -24,6 +24,8 @@ final class EnvironmentResource extends JsonResource
             'uuid' => $this->uuid,
             'name' => $this->name,
             'classification' => $this->classification,
+            // Only where a list spans several teams.
+            'team' => $this->whenHas('team_name'),
         ];
     }
 }
