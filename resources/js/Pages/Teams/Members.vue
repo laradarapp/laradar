@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { router, usePage } from '@inertiajs/vue3';
+import AppButton from '@/Components/AppButton.vue';
 import AppConfirm from '@/Components/AppConfirm.vue';
 import AppPageHeader from '@/Components/AppPageHeader.vue';
 import AppTable from '@/Components/AppTable.vue';
@@ -65,7 +66,9 @@ function remove() {
 </script>
 
 <template>
-    <AppPageHeader title="Members" :subtitle="team.name" />
+    <AppPageHeader title="Members" :subtitle="team.name">
+        <AppButton v-if="can_manage" variant="danger-outline" :href="`/teams/${team.id}/delete`">Delete team</AppButton>
+    </AppPageHeader>
 
     <AppTable :columns="columns" :rows="members" row-key="id" row-class="h-[57px]" empty="No members.">
         <template #heading>

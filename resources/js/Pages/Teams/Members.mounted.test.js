@@ -52,6 +52,13 @@ it('lets a member only leave', () => {
     expect(page.all('button').flatMap(({ props }) => props['aria-label'] ?? [])).toEqual(['Leave the team']);
 });
 
+it('leads only owners to the deletion of the team', () => {
+    const links = (canManage) => open(canManage).page.all('a').map(({ props }) => props.href);
+
+    expect(links(false)).toEqual([]);
+    expect(links(true)).toEqual(['/teams/1/delete']);
+});
+
 it('changes a role as soon as it is chosen, and shows the stored one again after a refusal', async () => {
     const { page } = open(true);
     const [, select] = page.all('select');

@@ -56,3 +56,14 @@ it('marks Settings on the page that deletes the environment', async () => {
 
     expect(html.match(/<a[^>]*aria-current="page"[^>]*>/g)).toEqual([expect.stringContaining('/environments/abc/settings')]);
 });
+
+it('marks Members on the page that deletes the team', async () => {
+    Object.assign(current, {
+        url: '/teams/1/delete',
+        component: 'Teams/Delete',
+        props: { team: { id: 1, name: 'Acme' }, switcher: { teams: [{ id: 1, name: 'Acme' }], environments: null }, user: { name: 'Zoë' } },
+    });
+    const html = await renderToString(createSSRApp({ render: () => h(AppLayout) }));
+
+    expect(html.match(/<a[^>]*aria-current="page"[^>]*>/g)).toEqual([expect.stringContaining('/teams/1/members')]);
+});

@@ -132,7 +132,7 @@ const groups = [
                 </template>
                 <template v-else-if="team">
                     <AppNavItem href="/" :icon="Server" :active="page.component === 'Environments/Index'">Environments</AppNavItem>
-                    <AppNavItem :href="`/teams/${team.id}/members`" :icon="Users" :active="page.component === 'Teams/Members'">
+                    <AppNavItem :href="`/teams/${team.id}/members`" :icon="Users" :active="['Teams/Members', 'Teams/Delete'].includes(page.component)">
                         Members
                     </AppNavItem>
                 </template>
