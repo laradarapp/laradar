@@ -18,10 +18,11 @@ interface EventDto
      * The environment comes from the ingest token through the file name. Nothing in the record can change it.
      *
      * @param  array<mixed>  $record
+     * @param  string  $line  the JSON object that the record was decoded from
      *
      * @throws UnreadableRecordException
      */
-    public static function fromRecord(string $environmentUuid, array $record): self;
+    public static function fromRecord(string $environmentUuid, array $record, string $line): self;
 
     /**
      * @return array<string, int|string> the values by column of the table. Columns that this type has no value for

@@ -31,7 +31,7 @@ final readonly class OutgoingRequestEventDto implements EventDto
         return 'outgoing_request_events';
     }
 
-    public static function fromRecord(string $environmentUuid, array $record): self
+    public static function fromRecord(string $environmentUuid, array $record, string $line): self
     {
         $fields = RecordFields::of($record, 'outgoing_request');
 

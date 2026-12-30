@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\DTOs\Events;
 
+use App\Services\Spool\JsonObject;
 use App\Services\Spool\RecordFields;
 use JsonException;
 
@@ -32,7 +33,7 @@ final readonly class LogEventDto implements EventDto
         return 'log_events';
     }
 
-    public static function fromRecord(string $environmentUuid, array $record): self
+    public static function fromRecord(string $environmentUuid, array $record, string $line): self
     {
         $fields = RecordFields::of($record, 'log');
 
@@ -43,7 +44,7 @@ final readonly class LogEventDto implements EventDto
             executionId: $fields->string('execution_id'),
             level: $fields->string('level'),
             message: $fields->string('message'),
-            context: self::encode($fields->object('context')),
+            context: self::text($fields->object('context'), $line),
             executionType: $fields->string('execution_type'),
             executionName: $fields->string('execution_name'),
         );
@@ -65,6 +66,20 @@ final readonly class LogEventDto implements EventDto
     }
 
     /**
+     * The context as it was written, because decoding it loses what PHP cannot hold: {} becomes a list, and a number
+     * beyond 64 bits is rounded.
+     *
+     * @param  array<mixed>  $context
+     */
+    private static function text(array $context, string $line): string
+    {
+        $text = JsonObject::member($line, 'context');
+
+        // A list, which is how PHP writes an empty array. The column holds objects only.
+        return $text[0] === '{' ? $text : self::encode($context);
+    }
+
+    /**
      * @param  array<mixed>  $context
      *
      * @throws UnreadableRecordException for a number like 1e999, which PHP reads as infinity and cannot write
@@ -73,8 +88,7 @@ final readonly class LogEventDto implements EventDto
     {
         try {
             return json_encode(
-                // Once decoded, an empty object looks like an empty list, and one with the keys 0 and 1 like a list of two.
-                array_is_list($context) ? (object) $context : $context,
+                (object) $context,
                 JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION,
             );
         } catch (JsonException) {

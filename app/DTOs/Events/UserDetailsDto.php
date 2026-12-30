@@ -24,7 +24,7 @@ final readonly class UserDetailsDto implements EventDto
         return 'user_details';
     }
 
-    public static function fromRecord(string $environmentUuid, array $record): self
+    public static function fromRecord(string $environmentUuid, array $record, string $line): self
     {
         $fields = RecordFields::of($record, 'user');
         $userId = $fields->string('id');

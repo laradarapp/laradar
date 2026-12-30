@@ -27,7 +27,7 @@ final readonly class CacheEventDto implements EventDto
         return 'cache_events';
     }
 
-    public static function fromRecord(string $environmentUuid, array $record): self
+    public static function fromRecord(string $environmentUuid, array $record, string $line): self
     {
         $fields = RecordFields::of($record, 'cache_event');
         $event = $fields->string('event');

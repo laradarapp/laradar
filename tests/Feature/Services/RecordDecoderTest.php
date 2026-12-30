@@ -21,7 +21,7 @@ beforeEach(function (): void {
 it('decodes every record of the golden batch', function (): void {
     foreach (explode("\n", trim(formatFixture('batch.ndjson'))) as $line) {
         expect(($this->decodeLine)($line)->toRow())
-            ->toBe(RequestEventDto::fromRecord($this->environmentUuid, json_decode($line, true))->toRow());
+            ->toBe(RequestEventDto::fromRecord($this->environmentUuid, json_decode($line, true), $line)->toRow());
     }
 });
 

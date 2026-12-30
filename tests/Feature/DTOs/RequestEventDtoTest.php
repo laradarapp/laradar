@@ -21,7 +21,7 @@ beforeEach(function (): void {
         'status' => 200,
     ];
 
-    $this->row = fn (array $changes = []): array => RequestEventDto::fromRecord(ENVIRONMENT_UUID, [...$this->record, ...$changes])->toRow();
+    $this->row = fn (array $changes = []): array => RequestEventDto::fromRecord(ENVIRONMENT_UUID, [...$this->record, ...$changes], '')->toRow();
 });
 
 it('turns a record into a row', function (): void {

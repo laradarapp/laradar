@@ -34,7 +34,7 @@ final readonly class ExceptionEventDto implements EventDto
         return 'exception_events';
     }
 
-    public static function fromRecord(string $environmentUuid, array $record): self
+    public static function fromRecord(string $environmentUuid, array $record, string $line): self
     {
         $fields = RecordFields::of($record, 'exception');
 

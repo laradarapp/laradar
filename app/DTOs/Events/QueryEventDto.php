@@ -32,7 +32,7 @@ final readonly class QueryEventDto implements EventDto
         return 'query_events';
     }
 
-    public static function fromRecord(string $environmentUuid, array $record): self
+    public static function fromRecord(string $environmentUuid, array $record, string $line): self
     {
         $fields = RecordFields::of($record, 'query');
 

@@ -74,7 +74,7 @@ final readonly class RecordDecoder
         }
 
         // First, because a timestamp only has this meaning in a version we know.
-        $event = $class::fromRecord($environmentUuid, $record);
+        $event = $class::fromRecord($environmentUuid, $record, $line);
 
         // The time as it was sent. The event holds it limited to its column.
         $timestamp = RecordFields::number($record, 'timestamp');

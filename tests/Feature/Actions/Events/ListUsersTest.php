@@ -117,7 +117,7 @@ it('keeps the latest name and username that are not empty', function (): void {
             'id' => (string) $user,
             'name' => $name,
             'username' => $username,
-        ])->toRow()], Str::uuid7().':user_details');
+        ], '')->toRow()], Str::uuid7().':user_details');
     }
 
     $names = fn (): array => array_map(

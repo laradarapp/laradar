@@ -11,6 +11,9 @@ use App\DTOs\Events\QueryEventDto;
 use App\DTOs\Events\RequestEventDto;
 use App\DTOs\Events\UnreadableRecordException;
 use App\DTOs\Events\UserDetailsDto;
+use App\Services\Spool\JsonObject;
+use App\Services\Spool\RecordDecoder;
+use Illuminate\Support\Str;
 
 /**
  * The first record of a type in the golden chunk, with some changes, as a row.
@@ -26,7 +29,10 @@ function eventRow(string $class, string $type, array $changes = [], ?string $wit
             $record = [...$record, ...$changes];
             unset($record[$without ?? '']);
 
-            return $class::fromRecord('0b8f7a52-6f0e-4c39-9d52-2f1f0a8f4c11', $record)->toRow();
+            // Infinity, for which the tests use it, has no JSON. Only a log line reads its text.
+            $line = (string) json_encode($record, JSON_PARTIAL_OUTPUT_ON_ERROR);
+
+            return $class::fromRecord('0b8f7a52-6f0e-4c39-9d52-2f1f0a8f4c11', $record, $line)->toRow();
         }
     }
 }
@@ -170,15 +176,37 @@ it('keeps letters whole whatever the locale', function (): void {
 });
 
 it('keeps the context of a log line as a JSON object', function (string $context, string $expected): void {
-    expect(eventRow(LogEventDto::class, 'log', ['context' => json_decode($context, true)])['context'])->toBe($expected);
+    // Its text can hold what json_encode() cannot write.
+    $line = str_replace('"CONTEXT"', $context, eventRecord('log', ['context' => 'CONTEXT']));
+    $event = app(RecordDecoder::class)->decode($line, (string) Str::uuid(), (int) now()->getPreciseTimestamp(6));
+
+    expect($event->toRow()['context'])->toBe($expected);
 })->with([
     'empty' => ['{}', '{}'],
     'numbered keys' => ['{"0":"a","1":"b"}', '{"0":"a","1":"b"}'],
     'nested' => ['{"user":{"name":"Zoë","tags":["a/b",1.0,null,true]}}', '{"user":{"name":"Zoë","tags":["a/b",1.0,null,true]}}'],
+    'what PHP cannot hold' => [
+        '{"a":{},"b":{"0":1},"n":12345678901234567890,"c":[],"d":1e999}',
+        '{"a":{},"b":{"0":1},"n":12345678901234567890,"c":[],"d":1e999}',
+    ],
+    'the name of a private property' => ['{"\u0000App\\\\User\u0000name":"x"}', '{"\u0000App\\\\User\u0000name":"x"}'],
+    'brackets and quotes in text' => ['{"a":"}],\\"context\\":{","b":"\\\\"}', '{"a":"}],\\"context\\":{","b":"\\\\"}'],
+    'a list' => ['[]', '{}'],
+    'a list with values' => ['["a",{}]', '{"0":"a","1":[]}'],
 ]);
 
-it('refuses a context that cannot be written again', function (): void {
-    eventRow(LogEventDto::class, 'log', ['context' => json_decode('{"marker":[1e999]}', true)]);
+it('finds the context wherever it is, and however its name is written', function (string $line, string $expected): void {
+    expect(JsonObject::member($line, 'context'))->toBe($expected);
+})->with([
+    'last' => ['{"a":{"context":1},"b":["context",{"context":2}],"context": {"c":3} }', '{"c":3}'],
+    'first' => ["{\n\"context\" :\t{\"c\":3}\n, \"a\":\"context\"}", '{"c":3}'],
+    'escaped' => ['{"conte\u0078t":{"c":3}}', '{"c":3}'],
+    // As json_decode() does.
+    'twice' => ['{"context":{"c":1},"context":{"c":3}}', '{"c":3}'],
+]);
+
+it('refuses a list as context that cannot be written again', function (): void {
+    eventRow(LogEventDto::class, 'log', ['context' => json_decode('[1e999]', true)]);
 })->throws(UnreadableRecordException::class, "The record's context cannot be written as JSON.");
 
 it('reads whether an exception was handled', function (mixed $handled, int $expected): void {
