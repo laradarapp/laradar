@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 #
 # Proves that the server, laradar-beacon and laradar-watcher work together: from empty databases to a
-# request on the Requests page, then while each part is stopped in turn, for a request that goes wrong, and with a full spool. It covers
-# only what no other test does, and is run by hand:
+# request on the Requests page, then while each part is stopped in turn, for a request that goes wrong, for work of
+# every kind (a queue worker, the scheduler, mail and a signed-in user), and with a full spool. It covers only what no
+# other test does, and is run by hand:
 #
 #   bash tests/EndToEnd/run.sh
 #
@@ -282,21 +283,111 @@ Route::get('/trouble', function () {
 
     throw new RuntimeException('Order 7 failed');
 });
+// Signs in a user, and leaves three jobs for a worker.
+Route::get('/checkout', function () {
+    $secrets = config('trouble.secrets');
+
+    Illuminate\Support\Facades\Auth::login(App\Models\User::forceCreate([
+        'name' => 'Zoë', 'email' => 'zoe@example.com', 'password' => 'unused',
+    ]));
+    Illuminate\Support\Facades\Cache::get('catalogue');
+    Illuminate\Support\Facades\Log::info('Order placed');
+    App\Jobs\ShipOrder::dispatch($secrets['job']);
+    Illuminate\Support\Facades\Mail::to("{$secrets['address']}@example.com")->queue(new App\Mail\OrderPlaced($secrets['subject']));
+    Illuminate\Support\Facades\Notification::route('mail', "{$secrets['address']}@example.com")
+        ->notify(new App\Notifications\OrderShipped($secrets['subject']));
+    report(new DomainException('Stock is low'));
+
+    return 'placed';
+});
+PHP
+mkdir -p "$APP/app/Jobs" "$APP/app/Mail" "$APP/app/Notifications"
+cat >"$APP/app/Jobs/ShipOrder.php" <<'PHP'
+<?php
+
+namespace App\Jobs;
+
+class ShipOrder implements \Illuminate\Contracts\Queue\ShouldQueue
+{
+    use \Illuminate\Foundation\Queue\Queueable;
+
+    public function __construct(private string $card) {}
+
+    public function handle(): void
+    {
+        \Illuminate\Support\Facades\Log::info('Order shipped');
+    }
+}
+PHP
+cat >"$APP/app/Mail/OrderPlaced.php" <<'PHP'
+<?php
+
+namespace App\Mail;
+
+class OrderPlaced extends \Illuminate\Mail\Mailable
+{
+    public function __construct(private string $about) {}
+
+    public function build(): static
+    {
+        return $this->subject($this->about)->html($this->about);
+    }
+}
+PHP
+cat >"$APP/app/Notifications/OrderShipped.php" <<'PHP'
+<?php
+
+namespace App\Notifications;
+
+class OrderShipped extends \Illuminate\Notifications\Notification implements \Illuminate\Contracts\Queue\ShouldQueue
+{
+    use \Illuminate\Bus\Queueable;
+
+    public function __construct(private string $about) {}
+
+    public function via(): array
+    {
+        return ['mail'];
+    }
+
+    public function toMail(): \Illuminate\Notifications\Messages\MailMessage
+    {
+        return (new \Illuminate\Notifications\Messages\MailMessage)->subject($this->about)->line($this->about);
+    }
+}
+PHP
+cat >>"$APP/routes/console.php" <<'PHP'
+
+Artisan::command('orders:export', fn (): int => 0);
+Artisan::command('orders:refund {customer} {--token=}', fn (): int => 3);
+Artisan::command('orders:prune', fn (): int => 0);
+Artisan::command('orders:archive', fn (): int => 0);
+
+Illuminate\Support\Facades\Schedule::command('orders:export')->everyMinute();
+Illuminate\Support\Facades\Schedule::command('orders:refund', [
+    config('trouble.secrets.argument'), '--token='.config('trouble.secrets.option'),
+])->everyMinute();
+Illuminate\Support\Facades\Schedule::command('orders:prune')->everyMinute()->when(false);
+Illuminate\Support\Facades\Schedule::command('orders:archive')->everyMinute()->runInBackground();
 PHP
 SECRETS=$WORK/secrets
-for _ in 1 2 3 4 5; do php8.4 -r 'echo "secret", bin2hex(random_bytes(12)), "\n";'; done >"$SECRETS"
+SECRET_NAMES=(bound refused path query password job address subject argument option)
+for _ in "${SECRET_NAMES[@]}"; do php8.4 -r 'echo "secret", bin2hex(random_bytes(12)), "\n";'; done >"$SECRETS"
 databases laravel "$DATABASE" >"$APP/config/shop.php"
 php8.4 -r '
-    $secrets = array_combine(["bound", "refused", "path", "query", "password"], file($argv[1], FILE_IGNORE_NEW_LINES));
+    $secrets = array_combine(array_slice($argv, 3), file($argv[1], FILE_IGNORE_NEW_LINES));
     echo "<?php return ", var_export(["shop" => require $argv[2], "secrets" => $secrets], true), ";\n";
-' "$SECRETS" "$APP/config/shop.php" >"$APP/config/trouble.php"
+' "$SECRETS" "$APP/config/shop.php" "${SECRET_NAMES[@]}" >"$APP/config/trouble.php"
 rm "$APP/config/shop.php"
+# With its default, the log, the application itself would write every address and subject into a log line.
+php8.4 -r 'file_put_contents($argv[1], preg_replace("/^MAIL_MAILER=.*$/m", "MAIL_MAILER=array", file_get_contents($argv[1])));' "$APP/.env"
 printf '\nLARADAR_ENABLED=true\n' >>"$APP/.env"
-(cd "$APP" && php8.4 artisan optimize) >>"$WORK/app-install.log" 2>&1 || fail 'optimize'
+# The beacon keeps its log markers in the temporary directory. From here on it records these commands too.
+app_artisan() { (cd "$APP" && TMPDIR=$WORK php8.4 artisan "$@"); }
+app_artisan optimize >>"$WORK/app-install.log" 2>&1 || fail 'optimize'
 [[ -f $APP/bootstrap/cache/config.php ]] || fail 'the configuration is not cached'
 ok 'installed'
 
-# The beacon keeps its log markers in the temporary directory.
 TMPDIR=$WORK php8.4 "$APP/artisan" serve --no-reload --port=$APP_PORT >"$WORK/app.log" 2>&1 &
 PIDS+=($!)
 wait_for 15 'the app is serving' listening $APP_PORT
@@ -313,7 +404,7 @@ visit /items/7 'item 7'
 ok 'every page answers normally'
 READY=$APP/storage/laradar/ready
 BATCHES=$APP/storage/laradar/batches
-three_chunks() { [[ $(files "$READY" '*.ndjson') == 3 ]]; }
+three_chunks() { [[ $(grep -l '"type":"request"' "$READY"/*.ndjson | wc -l) -eq 3 ]]; }
 wait_for 5 'one chunk for each visit is in ready/' three_chunks
 
 stage 'Confirmed while ClickHouse is down'
@@ -445,19 +536,33 @@ status_exits() {
 }
 waits_for_clickhouse() { grep -q 'Could not drain the spool.*"drain_batch":null' "$WORK/drain-$DRAINERS.log"; }
 batches_are_accepted() { [[ $(files "$SPOOL/incoming" '*.gz') -ge 1 ]]; }
-EVENT_TABLES=(request_events query_events outgoing_request_events exception_events cache_events log_events)
-# The rows of every type and their hourly summary, type by type, and all of them and the receipts of their batches. Nobody
-# signs in to the app, so there are no rows without a summary.
+EVENT_TABLES=(request_events query_events outgoing_request_events exception_events cache_events log_events
+    queued_job_events job_attempt_events command_events scheduled_task_events mail_events notification_events)
+# source_of <table>: what the summary calls its events
+source_of() {
+    case $1 in
+        cache_events) echo cache_event ;;
+        queued_job_events | job_attempt_events) echo job ;;
+        *) echo "${1%_events}" ;;
+    esac
+}
+# The rows of every type and their hourly summary, source by source, and all of them and the receipts of their batches.
+# The source "user" holds the requests and exceptions of signed-in users a second time, so the receipts do not count
+# it. They do count the details of a user, which have no summary. Only one execution has a user, because ClickHouse
+# keeps one row for each.
 everything_agrees() {
-    local rows='' table source
+    local rows='' table
+    for table in request_events exception_events; do
+        rows+="SELECT 'user' AS source, countIf(user != '') AS stored, 0 AS summarised FROM $table WHERE environment_uuid = '$ENVIRONMENT' UNION ALL "
+    done
     for table in "${EVENT_TABLES[@]}"; do
-        source=${table%_events}
-        [[ $source != cache ]] || source=cache_event
-        rows+="SELECT '$source' AS source, count() AS stored, 0 AS summarised FROM $table WHERE environment_uuid = '$ENVIRONMENT' UNION ALL "
+        rows+="SELECT '$(source_of "$table")' AS source, count() AS stored, 0 AS summarised FROM $table WHERE environment_uuid = '$ENVIRONMENT' UNION ALL "
     done
     rows+="SELECT source, 0, sum(events) FROM event_rollups WHERE environment_uuid = '$ENVIRONMENT' GROUP BY source"
     stored_requests "$1" && [[ $(databases query "$DATABASE" "
-        SELECT countIf(a != b), sum(a) = (SELECT sum(event_count) FROM ingest_receipts WHERE environment_uuid = '$ENVIRONMENT')
+        SELECT countIf(a != b),
+            sumIf(a, source != 'user') + (SELECT count() FROM user_details WHERE environment_uuid = '$ENVIRONMENT')
+                = (SELECT sum(event_count) FROM ingest_receipts WHERE environment_uuid = '$ENVIRONMENT')
         FROM (SELECT source, sum(stored) AS a, sum(summarised) AS b FROM ($rows) GROUP BY source)
     ") == $'0\t1' ]]
 }
@@ -522,13 +627,13 @@ contents() {
         if [[ $file == *.gz ]]; then gzip -dc "$file"; else cat "$file"; fi
     done
 }
-# without_secrets <description> <command that prints what is stored...>
+# without_secrets <text that must be there> <description> <command that prints what is stored...>
 without_secrets() {
-    local description=$1 found
-    shift
+    local probe=$1 description=$2 found
+    shift 2
     "$@" >"$WORK/searched"
     # Proves that the search looks at the right thing.
-    grep -q 'Order 7 failed' "$WORK/searched" || fail "$description does not hold the request"
+    grep -qF "$probe" "$WORK/searched" || fail "$description does not hold \"$probe\""
     found=$(grep -cF -f "$SECRETS" "$WORK/searched") || true
     [[ $found == 0 ]] || fail "$description holds a secret"
     ok "no secret is in $description"
@@ -540,25 +645,32 @@ every_table() {
     done
 }
 
+# follow_through <text that must be there>: takes what waits in ready/ through each spool into ClickHouse, and
+# searches every stop for secrets. The watcher is stopped, and nothing may be served meanwhile.
+follow_through() {
+    local expected
+    without_secrets "$1" "the app's spool" contents "$APP/storage/laradar"
+    kill_drainer
+    stop_web
+    start_watcher
+    wait_for 30 'the batch waits on the app host' batch_waits
+    without_secrets "$1" "the watcher's spool" contents "$APP/storage/laradar"
+    start_web
+    wait_for 60 "the batch is in Laradar's spool" delivered
+    without_secrets "$1" "Laradar's spool" contents "$SPOOL"
+    start_drainer
+    expected=$(served)
+    wait_for 60 "rows, summary and receipts of every type agree on $expected requests" everything_agrees "$expected"
+    without_secrets "$1" 'any table of ClickHouse' every_table
+}
+
 stop_watcher
 [[ $(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 30 "http://127.0.0.1:$APP_PORT/trouble") == 500 ]] ||
     fail '/trouble did not answer 500'
 echo /trouble >>"$WORK/served"
 trouble_written() { grep -rqs 'Order 7 failed' "$READY"; }
 wait_for 5 'the chunk is in ready/' trouble_written
-without_secrets "the app's spool" contents "$APP/storage/laradar"
-kill_drainer
-stop_web
-start_watcher
-wait_for 30 'the batch waits on the app host' batch_waits
-without_secrets "the watcher's spool" contents "$APP/storage/laradar"
-start_web
-wait_for 60 "the batch is in Laradar's spool" delivered
-without_secrets "Laradar's spool" contents "$SPOOL"
-start_drainer
-expected=$(served)
-wait_for 60 "rows, summary and receipts of every type agree on $expected requests" everything_agrees "$expected"
-without_secrets 'any table of ClickHouse' every_table
+follow_through 'Order 7 failed'
 
 # on_page <description> <page> <component> <jq condition on the rows of its table>
 on_page() {
@@ -580,19 +692,89 @@ on_page 'the log line' logs Logs \
     'any(.message == "Payment is late" and .level == "warning" and .execution_name == "GET /trouble" and .context == [{"key":"order","value":"7"},{"key":"password","value":"[redacted]"}])'
 [[ $(stored 'count()' user_details) == 0 ]] || fail 'somebody signed in to the app'
 
-stage 'A full spool'
+stage 'Every kind of work'
 stop_watcher
-spool_empty || fail 'the spool is not empty'
-before=$(served)
+visit /checkout placed
+app_artisan queue:work --stop-when-empty >"$WORK/worker.log" 2>&1 || fail 'queue:work'
+# The scheduler exits normally although one of its tasks fails.
+app_artisan schedule:run >"$WORK/schedule.log" 2>&1 || fail 'schedule:run'
+ok 'the app served a signed-in user, a worker emptied its queue, and the scheduler ran once'
+# in_ready <records> <text in each of them...>
+in_ready() {
+    local records=$1 found text
+    shift
+    found=$(cat "$READY"/*.ndjson)
+    for text in "$@"; do found=$(grep -F "$text" <<<"$found"); done
+    [[ $(grep -c . <<<"$found") == "$records" ]]
+}
+# The task in the background is over last.
+wait_for 15 'four scheduled tasks are recorded' in_ready 4 '"type":"scheduled_task"'
+wait_for 15 'and the commands of three of them' in_ready 3 '"type":"command"' '"name":"orders:'
+follow_through 'orders:refund'
+
+on_page 'the signed-in user' users Users \
+    'length == 1 and (.[0] | .name == "Zoë" and .username == "zoe@example.com" and .total == 1 and .exceptions == 1)'
+on_page 'the request' requests Requests 'any(.route == "/checkout" and .success == 1 and .total == 1)'
+on_page 'the cache key' cache Cache 'any(.key == "catalogue" and .misses == 1)'
+on_page 'the log line of a job' logs Logs \
+    'any(.message == "Order shipped" and .execution_type == "job" and .execution_name == "App\\Jobs\\ShipOrder")'
+on_page 'each job, as queued and as processed,' jobs Jobs 'length == 3 and
+    (map(.job) | sort == ["App\\Jobs\\ShipOrder", "App\\Mail\\OrderPlaced", "App\\Notifications\\OrderShipped"])
+    and all(.queue == "default" and .queued == 1 and .processed == 1 and .total == 1 and .average > 0)'
+on_page 'each message' mail Mail \
+    '(map(.mailable) | sort == ["App\\Mail\\OrderPlaced", "App\\Notifications\\OrderShipped"]) and all(.sent == 1)'
+on_page 'the notification' notifications Notifications \
+    'length == 1 and (.[0] | .notification == "App\\Notifications\\OrderShipped" and .channel == "mail" and .sent == 1)'
+on_page 'each command, and neither the worker nor the scheduler,' commands Commands \
+    'map(select(.command != "optimize") | [.command, .successful, .failed]) | sort
+        == [["orders:archive", 1, 0], ["orders:export", 1, 0], ["orders:refund", 0, 1]]'
+on_page 'each scheduled task, two of them without a duration,' scheduled-tasks ScheduledTasks \
+    'map([.task, .processed, .skipped, .failed, .average != null]) | sort == [
+        ["orders:archive", 1, 0, 0, false], ["orders:export", 1, 0, 0, true],
+        ["orders:prune", 0, 1, 0, false], ["orders:refund", 0, 0, 1, true]]'
+
+overview_agrees() {
+    jq --exit-status --null-input \
+        --argjson overview "$(figures overview Overview)" --argjson requests "$(figures requests Requests)" \
+        --argjson exceptions "$(figures exceptions Exceptions)" --argjson jobs "$(figures jobs Jobs)" '
+        ($overview.summary | [.requests, .exceptions, .jobs]) == [$requests.summary, $exceptions.summary, $jobs.summary]
+        and $overview.summary.events == ([$requests, $exceptions, $jobs] | map(.summary.events) | add)
+        and ([$requests, $exceptions, $jobs] | all(.summary.events > 0))
+        and ($overview.table | (.jobs | length) == 3 and (.exceptions | length) > 0)
+        and $overview.table.jobs - $jobs.table.rows == []
+        and $overview.table.exceptions - $exceptions.table.rows == []'
+}
+# A second time only if an hour ends between two of these pages.
+wait_for 15 'the overview has the same figures and rows as the pages' overview_agrees
+
+trace=$(databases query "$DATABASE" "SELECT trace_id FROM request_events WHERE environment_uuid = '$ENVIRONMENT' AND path = '/checkout'")
+[[ $trace =~ ^[0-9a-f-]{36}$ ]] || fail 'the request has no trace id'
+for table in queued_job_events job_attempt_events; do
+    [[ $(stored "concat(count(), ' ', countIf(trace_id = '$trace'))" $table) == '3 3' ]] ||
+        fail "$table does not hold three rows with the trace id of the request"
+done
+ok 'the request, its three jobs and their attempts have one trace id'
+grep -q 'Order placed' "$APP/storage/logs/laravel.log" && grep -q 'Order shipped' "$APP/storage/logs/laravel.log" ||
+    fail "the app's log does not hold the lines of the request and its job"
+! grep -qF "$trace" "$APP/storage/logs/laravel.log" || fail "the trace id is in the app's log"
+ok "that id is not in the app's log"
+
+stage 'A full spool'
 printf 'LARADAR_SPOOL_MAX_FILES=5\nLARADAR_SPOOL_MAX_BYTES=1000000\n' >>"$APP/.env"
-(cd "$APP" && php8.4 artisan optimize) >>"$WORK/app-install.log" 2>&1 || fail 'optimize'
-settings=$(cd "$APP" && php8.4 artisan config:show laradar-beacon)
+app_artisan optimize >>"$WORK/app-install.log" 2>&1 || fail 'optimize'
+settings=$(app_artisan config:show laradar-beacon)
 grep -Eq 'max_files .* 5 *$' <<<"$settings" && grep -Eq 'max_bytes .* 1000000 *$' <<<"$settings" ||
     fail 'the cached configuration does not have the new limits'
 ok 'the limits from .env are in the cached configuration'
+# These two commands were recorded as well.
+wait_for 30 'the watcher emptied the spool' spool_empty
+stop_watcher
+spool_empty || fail 'the spool is not empty'
+before=$(served)
 
 # Lets the next request measure the spool again without waiting a minute.
 age_usage() { touch -t 202001010000 "$APP/storage/laradar/usage"; }
+age_usage
 for _ in 1 2 3 4 5; do visit /hello hello; done
 age_usage
 for _ in 1 2 3; do visit /hello hello; done
