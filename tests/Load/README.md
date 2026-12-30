@@ -35,7 +35,7 @@ ClickHouse version was measured.
 
 | | Run 1: failed | Run 2: passed |
 | --- | --- | --- |
-| Load average, seen a few times around or during the run | 28 to 37 | 11 to 38 |
+| Load average, seen a few times around or during the run | 28 to 37 | 11 to 41 |
 | (a) events a second, over 300 seconds | 6,179 | 6,200 |
 | (b) most waiting and oldest, first 30 seconds measured | 3 batches, 1 s | 3 batches, 1 s |
 | (b) the same, last 30 seconds | **65 batches, 31 s** | 3 batches, 1 s |
