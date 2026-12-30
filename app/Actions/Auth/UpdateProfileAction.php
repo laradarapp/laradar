@@ -7,7 +7,9 @@ namespace App\Actions\Auth;
 use App\DTOs\Auth\UpdateProfileDto;
 use App\Models\User;
 use Illuminate\Auth\Passwords\PasswordBroker;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 final readonly class UpdateProfileAction
 {
@@ -16,19 +18,28 @@ final readonly class UpdateProfileAction
     /**
      * A change of address makes earlier reset links useless. They are found by address, so one that somebody else asked
      * for while they had the new address would otherwise open this account.
+     *
+     * @throws ValidationException if another account got the address since the form was checked
      */
     public function __invoke(User $user, UpdateProfileDto $dto): void
     {
-        DB::transaction(function () use ($user, $dto): void {
-            if ($dto->email !== $user->email) {
-                $this->passwords->deleteToken($user);
-            }
+        try {
+            DB::transaction(function () use ($user, $dto): void {
+                // The user before the token, as a reset does, or the two could wait for each other.
+                User::query()->whereKey($user->id)->lockForUpdate()->value('id');
 
-            $user->update(['name' => $dto->name, 'email' => $dto->email]);
+                if ($dto->email !== $user->email) {
+                    $this->passwords->deleteToken($user);
+                }
 
-            if ($user->wasChanged('email')) {
-                $this->passwords->deleteToken($user);
-            }
-        });
+                $user->update(['name' => $dto->name, 'email' => $dto->email]);
+
+                if ($user->wasChanged('email')) {
+                    $this->passwords->deleteToken($user);
+                }
+            });
+        } catch (UniqueConstraintViolationException) {
+            throw ValidationException::withMessages(['email' => __('validation.unique', ['attribute' => 'email'])]);
+        }
     }
 }
