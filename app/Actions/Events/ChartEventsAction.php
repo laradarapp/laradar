@@ -17,13 +17,14 @@ final readonly class ChartEventsAction
     public function __construct(private ClickHouse $clickHouse) {}
 
     /**
+     * @param  array<string, string>|null  $series  of the definition, in place of its own
      * @return array{starts: list<int>, series: array<string, list<int>>} the start of each bucket, in seconds since
      *                                                                    the epoch, and one number for each in every
      *                                                                    series
      */
-    public function __invoke(EventScope $scope, EventDefinition $definition, WindowDto $window): array
+    public function __invoke(EventScope $scope, EventDefinition $definition, WindowDto $window, ?array $series = null): array
     {
-        $series = $definition->series();
+        $series ??= $definition->series();
 
         $rows = $this->clickHouse->select(
             $scope,

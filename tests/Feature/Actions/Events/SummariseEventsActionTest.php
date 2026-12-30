@@ -73,6 +73,11 @@ it('measures the attempts of jobs, and not the jobs that were queued', function 
     expect(($this->summarise)(new JobDefinition, $period))->toMatchArray([
         'events' => 5, 'queued' => 3, 'attempts' => 2, 'average' => 2_000_000, 'p95' => 3_000_000,
     ]);
+
+    // Enough to pull a percentile down, if they had a part in it.
+    storeJobs($this->environment->uuid, 2, 60, []);
+
+    expect(($this->summarise)(new JobDefinition, $period))->toMatchArray(['queued' => 63, 'average' => 2_000_000, 'p95' => 3_000_000]);
 })->with([Period::Hour, Period::Day]);
 
 it('measures only the runs of a task that have a duration, and counts all', function (Period $period): void {

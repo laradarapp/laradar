@@ -91,4 +91,12 @@ final readonly class RequestDefinition extends EventDefinition
     {
         return $this->eventsByStatus();
     }
+
+    /**
+     * @return array<string, string> the series, and the p95 duration of each bar. It is 0 without requests
+     */
+    public function seriesWithP95(): array
+    {
+        return [...$this->series(), 'p95' => $this->p95Duration()];
+    }
 }

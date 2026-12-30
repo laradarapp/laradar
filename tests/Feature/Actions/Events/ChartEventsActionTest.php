@@ -3,9 +3,12 @@
 declare(strict_types=1);
 
 use App\Actions\Events\ChartEventsAction;
+use App\Actions\Events\SummariseEventsAction;
+use App\DTOs\Events\WindowDto;
 use App\Enums\Period;
 use App\Models\Environment;
 use App\Services\ClickHouse\Definitions\EventDefinition;
+use App\Services\ClickHouse\Definitions\RequestDefinition;
 use App\Services\ClickHouse\EventScope;
 
 beforeEach(function (): void {
@@ -68,3 +71,24 @@ it('stacks what each type counts', function (string $type, array $series): void 
     ['mail', ['sent' => 32]],
     ['notifications', ['sent' => 32]],
 ]);
+
+it('adds the p95 of each bar only when it is asked for', function (Period $period): void {
+    $scope = EventScope::forEnvironment($this->environment);
+    $window = $period->window(30);
+    $firstBar = $window->end() - 3 * $window->width;
+    // A quick and a slow bar with an empty one between them, in several groups each.
+    storeEventGroups($this->environment->uuid, ['request_events' => fn (int $group, int $number): array => [
+        'method' => 'GET', 'path' => "/{$group}", 'status' => 200, 'duration' => $number % 2 === 0 ? 1_000 + $number : 900_000 + $number * $group,
+    ]], [1 => 40, 2 => 30], fn (int $number): DateTimeInterface => now()->toImmutable()
+        ->setTimestamp($firstBar + $number % 2 * 2 * $window->width));
+
+    $definition = new RequestDefinition;
+    $chart = app(ChartEventsAction::class)($scope, $definition, $window, $definition->seriesWithP95());
+    $p95OfBar = fn (int $start): int => app(SummariseEventsAction::class)(
+        $scope, $definition, new WindowDto(start: $start, width: $window->width, count: 1, previousStart: null),
+    )['p95'];
+
+    expect(array_slice($chart['series']['p95'], -3))->toBe([$p95OfBar($firstBar), 0, $p95OfBar($firstBar + 2 * $window->width)])
+        ->and($chart['series']['p95'][$window->count - 3])->toBeBetween(1_030, 1_040)
+        ->and(array_diff_key($chart['series'], ['p95' => 0]))->toBe(($this->chart)($definition, $period)['series']);
+})->with(Period::offered(30));
