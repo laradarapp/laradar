@@ -41,6 +41,7 @@ DRAINER_PID=
 TRAFFIC_PID=
 CLICKHOUSE_PID=
 POSTGRES_PID=
+FORWARDER_PID=
 PORTS=()
 
 # Never exported: the monitored app would inherit it. No free-space floor, so that a full disk of this machine
@@ -87,7 +88,7 @@ cleanup() {
     fi
     # It may be paused, and would not end then.
     [[ -z $DRAINER_PID ]] || kill -CONT "$DRAINER_PID" 2>/dev/null
-    local pids=(${PIDS[@]+"${PIDS[@]}"} $WATCHER_PID $WEB_PID $DRAINER_PID $CLICKHOUSE_PID $POSTGRES_PID)
+    local pids=(${PIDS[@]+"${PIDS[@]}"} $WATCHER_PID $WEB_PID $DRAINER_PID $CLICKHOUSE_PID $POSTGRES_PID $FORWARDER_PID)
     for pid in ${pids[@]+"${pids[@]}"}; do kill "$pid" 2>/dev/null; done
     for pid in ${pids[@]+"${pids[@]}"}; do wait "$pid" 2>/dev/null; done
 
@@ -167,11 +168,14 @@ WATCHER_BINARY=$(cd "$WATCHER" && cargo metadata --format-version 1 --no-deps | 
 ok 'the watcher is built'
 
 stage 'From empty databases to an environment'
-# forward <port> <host:port, or "hold" to accept connections and never answer> <description>
+# forward <variable for its process id> <port> <host:port, or "hold" to accept connections and never answer> <description>
 forward() {
-    php8.4 "$SERVER/tests/EndToEnd/forward.php" "$1" "$2" >>"$WORK/forward.log" 2>&1 &
+    php8.4 "$SERVER/tests/EndToEnd/forward.php" "$2" "$3" >>"$WORK/forward.log" 2>&1 &
+    # For the clean-up, until the caller's variable has it.
     FORWARDER_PID=$!
-    wait_for 15 "$3" listening "$1"
+    printf -v "$1" '%s' "$FORWARDER_PID"
+    FORWARDER_PID=
+    wait_for 15 "$4" listening "$2"
 }
 # Killing a forwarder drops its open connections too.
 stop_forwarder() {
@@ -182,21 +186,18 @@ stop_forwarder() {
 CLICKHOUSE_ADDRESS=$(databases address clickhouse)
 POSTGRES_ADDRESS=$(databases address postgres)
 start_clickhouse() {
-    forward $CLICKHOUSE_PORT "$CLICKHOUSE_ADDRESS" 'ClickHouse can be reached'
-    CLICKHOUSE_PID=$FORWARDER_PID
+    forward CLICKHOUSE_PID $CLICKHOUSE_PORT "$CLICKHOUSE_ADDRESS" 'ClickHouse can be reached'
 }
 hang_clickhouse() {
     stop_clickhouse
-    forward $CLICKHOUSE_PORT hold 'ClickHouse accepts connections, but never answers'
-    CLICKHOUSE_PID=$FORWARDER_PID
+    forward CLICKHOUSE_PID $CLICKHOUSE_PORT hold 'ClickHouse accepts connections, but never answers'
 }
 stop_clickhouse() {
     stop_forwarder "$CLICKHOUSE_PID" $CLICKHOUSE_PORT
     CLICKHOUSE_PID=
 }
 start_postgres() {
-    forward $POSTGRES_PORT "$POSTGRES_ADDRESS" 'PostgreSQL can be reached'
-    POSTGRES_PID=$FORWARDER_PID
+    forward POSTGRES_PID $POSTGRES_PORT "$POSTGRES_ADDRESS" 'PostgreSQL can be reached'
 }
 stop_postgres() {
     stop_forwarder "$POSTGRES_PID" $POSTGRES_PORT
