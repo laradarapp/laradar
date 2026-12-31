@@ -12,13 +12,15 @@
 			}
 		}
 	}
-	# How long a request may take to arrive. Without this a client that falls silent keeps one of the few PHP threads for
-	# as long as it likes, and PHP cannot stop waiting for it. A batch of 9 MiB needs about 1.3 Mbit/s to arrive in time.
+	# How long a request may take to arrive as a whole. One that arrives slowly keeps one of the few PHP threads for as
+	# long, and PHP cannot stop waiting for it. A line of 16 KiB a second (131 kbit/s) has to be able to deliver any batch:
+	# 9 MiB take 576 seconds then, for which the watcher allows 606, and this is a minute more. A client that sends nothing
+	# at all is cut off sooner, after a minute without progress, which is a default of the web server.
 	servers {
 		# Not h3: it needs port 443 over UDP, which compose.yaml does not publish, so browsers would be sent there in vain.
 		protocols h1 h2
 		timeouts {
-			read_body 60s
+			read_body 670s
 		}
 	}
 }

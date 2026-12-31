@@ -538,7 +538,8 @@ An accepted event survives the failure of any one part, but not of the disk it l
 1. **The app's server reaches a limit** while nothing is sent: 250,000 files, 5 GB, or less than 1 GB free. New events are discarded, and the app's log says so.
 2. **The app cannot write its file,** because of permissions or a full disk. The app's log says so.
 3. **The PHP process is killed** before it has written: by `kill -9`, for want of memory, or by `SIGTERM` where nothing handles it. That loses what it recorded last, usually under five seconds.
-4. **The app's server loses power or its disk,** or a container goes that has no persistent volume.
+4. **The app's server loses power or its disk,** or a container goes that has no persistent volume. If Laradar accepts a large
+   batch but never answers, the watcher waits for up to about ten minutes, and a power cut in that time can also lose what the app recorded meanwhile.
 5. **An event is older than 90 days** when it is stored at last.
 
 ## Upgrading
@@ -586,8 +587,8 @@ A watcher that runs as a service of its own is upgraded by itself: replace its p
 
 - One server. Laradar cannot be spread over several.
 - A batch may have 9 MiB. The watcher keeps to it; a proxy in between has to allow it.
-- A batch has to arrive within 60 seconds, or it is refused with `408`. The watcher itself gives up after 30 and tries again, so on a line slower than
-  about 2.5 Mbit/s a large batch that compresses badly may never arrive.
+- On a line slower than about 131 kbit/s a large batch that compresses badly may never arrive. The price of allowing such slow lines: a client that keeps
+  sending slowly can hold a web thread for up to 670 seconds, and a page that hangs is stopped only after 700.
 - The watcher uses no outgoing proxy, and accepts only certificates of public authorities.
 - What the package cannot record stands in the README of laradar-beacon, *Settings for what is recorded* and *What is never recorded*.
 - The pages are made for a desktop screen.
