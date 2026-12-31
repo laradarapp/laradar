@@ -7,7 +7,7 @@ namespace App\Services\ClickHouse\Definitions;
 /**
  * Jobs by class and queue: how many were queued, and the attempts to run them. Only an attempt has a duration.
  */
-final readonly class JobDefinition extends EventDefinition
+final readonly class JobDefinition extends EventDefinition implements HasGroupPage
 {
     private const string QUEUED = "r.outcome = 'queued'";
 
@@ -114,5 +114,31 @@ final readonly class JobDefinition extends EventDefinition
             'released' => $this->events(self::RELEASED),
             'failed' => $this->events(self::FAILED),
         ];
+    }
+
+    public function groupName(): array
+    {
+        return ['job', 'queue'];
+    }
+
+    /**
+     * A job that was queued and each attempt to run it are events of their own.
+     */
+    public function eventTable(): string
+    {
+        return <<<'SQL'
+            (
+                SELECT environment_uuid, group_hash, timestamp, execution_id, 'queued' AS outcome, queue, NULL AS duration
+                FROM queued_job_events
+                UNION ALL
+                SELECT environment_uuid, group_hash, timestamp, execution_id, outcome, queue, duration
+                FROM job_attempt_events
+            ) AS r
+            SQL;
+    }
+
+    public function eventColumns(): array
+    {
+        return ['time' => 'r.timestamp', 'outcome' => 'r.outcome', 'queue' => 'r.queue', 'duration' => 'r.duration'];
     }
 }

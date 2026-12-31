@@ -123,7 +123,7 @@ final readonly class ClickHouse
      *
      * @param  string  $table  a table, or a query in brackets that keeps the column environment_uuid
      * @param  list<string>  $columns
-     * @param  array<string, string|int>  $values
+     * @param  array<string, string|int|list<string>>  $values
      * @return list<array<string, mixed>> without any environment always empty, also where a sum would have a row
      */
     public function select(

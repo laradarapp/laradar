@@ -93,11 +93,14 @@ abstract readonly class EventDefinition
     /**
      * Without the source, requests and exceptions of signed-in users would count twice.
      *
-     * @return string the condition that every read adds. It needs the values `from` and `until`
+     * @param  string|null  $group  the hash of the only group to read, or null for all
+     * @return string the condition that every read adds. It needs the values `from` and `until`, and `group` if there is
+     *                one
      */
-    final public function condition(): string
+    final public function condition(?string $group = null): string
     {
         return "AND r.source = '{$this->source()}' "
+            .($group === null ? '' : 'AND r.group_hash = {group:String} ')
             ."AND r.bucket >= {from:DateTime('UTC')} AND r.bucket < {until:DateTime('UTC')}";
     }
 

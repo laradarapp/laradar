@@ -1,0 +1,177 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Actions\Events\ListGroupEventsAction;
+use App\DTOs\Events\TableQueryDto;
+use App\Enums\Period;
+use App\Models\Environment;
+use App\Services\ClickHouse\ClickHouse;
+use App\Services\ClickHouse\ClickHouseException;
+use App\Services\ClickHouse\Definitions\EventDefinition;
+use App\Services\ClickHouse\Definitions\HasGroupPage;
+use App\Services\ClickHouse\Definitions\JobDefinition;
+use App\Services\ClickHouse\Definitions\OutgoingRequestDefinition;
+use App\Services\ClickHouse\Definitions\QueryDefinition;
+use App\Services\ClickHouse\Definitions\RequestDefinition;
+use App\Services\ClickHouse\EventScope;
+use Illuminate\Support\Str;
+
+beforeEach(function (): void {
+    $this->travelTo(now()->setTime(12, 30, 30));
+    $this->environment = Environment::factory()->create();
+
+    $this->list = fn (EventDefinition&HasGroupPage $definition, array $query = [], Period $period = Period::Day, int $perPage = 50): array => app(ListGroupEventsAction::class)(
+        EventScope::forEnvironment($this->environment),
+        $definition,
+        md5('1'),
+        new TableQueryDto(...[
+            'window' => $period->window(30), 'search' => '', 'sort' => 'time', 'descending' => true, 'page' => 1, ...$query,
+        ]),
+        $perPage,
+    );
+    $this->insert = fn (string $table, array $rows) => app(ClickHouse::class)->insert($table, array_map(fn (array $row): array => [
+        'environment_uuid' => $this->environment->uuid,
+        'group_hash' => md5('1'),
+        'timestamp' => now()->format('Y-m-d H:i:s.u'),
+        ...$row,
+    ], $rows), Str::uuid7().":{$table}");
+    $this->ago = fn (int $seconds): string => now()->subSeconds($seconds)->format('Y-m-d H:i:s.u');
+});
+
+it('lists the events of one group as they were stored, by time and by duration', function (
+    EventDefinition&HasGroupPage $definition,
+    array $events,
+    array $columns,
+): void {
+    $rows = [];
+
+    foreach ($events as $second => [$table, $event, $shown]) {
+        $time = ($this->ago)($second);
+        ($this->insert)($table, [['timestamp' => $time, ...$event]]);
+        // Another group, which must not appear.
+        ($this->insert)($table, [['timestamp' => $time, ...$event, 'group_hash' => md5('2')]]);
+        $rows[] = array_combine($columns, [$time, ...$shown]);
+    }
+
+    // The newest is the first above, and the durations are in no order there.
+    $byDuration = fn (int $sign): array => collect($rows)->sort(fn (array $a, array $b): int => [$a['duration'] === null, $sign * $a['duration'], $sign * strcmp($a['time'], $b['time'])]
+        <=> [$b['duration'] === null, $sign * $b['duration'], 0])->values()->all();
+    $rowsBy = fn (string $sort, bool $descending): array => ($this->list)($definition, ['sort' => $sort, 'descending' => $descending])['rows'];
+
+    expect(($this->list)($definition))->toBe(['rows' => $rows, 'total' => count($rows), 'page' => 1, 'last_page' => 1])
+        ->and($rowsBy('time', false))->toBe(array_reverse($rows))
+        ->and($rowsBy('duration', true))->toBe($byDuration(-1))
+        ->and($rowsBy('duration', false))->toBe($byDuration(1));
+})->with([
+    'requests' => fn (): array => [new RequestDefinition, [
+        ['request_events', ['status' => 200, 'user' => '', 'duration' => 300], [200, null, 300]],
+        ['request_events', ['status' => 500, 'user' => '7', 'duration' => 100], [500, '7', 100]],
+        ['request_events', ['status' => 404, 'user' => '8', 'duration' => 200], [404, '8', 200]],
+    ], ['time', 'status', 'user', 'duration']],
+    'queries' => fn (): array => [new QueryDefinition, [
+        ['query_events', ['connection' => 'pgsql', 'duration' => 300], ['pgsql', 300]],
+        ['query_events', ['connection' => 'pgsql', 'duration' => 100], ['pgsql', 100]],
+        ['query_events', ['connection' => 'pgsql', 'duration' => 200], ['pgsql', 200]],
+    ], ['time', 'connection', 'duration']],
+    'outgoing requests' => fn (): array => [new OutgoingRequestDefinition, [
+        ['outgoing_request_events', ['status' => 200, 'duration' => 300], [200, 300]],
+        ['outgoing_request_events', ['status' => 0, 'duration' => 100], [0, 100]],
+        ['outgoing_request_events', ['status' => 503, 'duration' => 200], [503, 200]],
+    ], ['time', 'status', 'duration']],
+    'jobs, from both tables' => fn (): array => [new JobDefinition, [
+        ['job_attempt_events', ['outcome' => 'processed', 'queue' => 'a', 'duration' => 300], ['processed', 'a', 300]],
+        ['queued_job_events', ['queue' => 'a'], ['queued', 'a', null]],
+        ['job_attempt_events', ['outcome' => 'failed', 'queue' => 'a', 'duration' => 0], ['failed', 'a', 0]],
+        ['queued_job_events', ['queue' => 'a'], ['queued', 'a', null]],
+        ['job_attempt_events', ['outcome' => 'released', 'queue' => 'a', 'duration' => 200], ['released', 'a', 200]],
+    ], ['time', 'outcome', 'queue', 'duration']],
+]);
+
+it('shows each of many equal events once over the pages', function (EventDefinition&HasGroupPage $definition, array $tables): void {
+    // Only three moments. The durations of the shared rows tell them apart.
+    storeEventGroups($this->environment->uuid, $tables, [1 => 51], fn (int $number): DateTimeInterface => now()->subSeconds($number % 3));
+    $total = 51 * count($tables);
+
+    foreach (['time', 'duration'] as $sort) {
+        foreach ([true, false] as $descending) {
+            $pages = array_map(
+                fn (int $page): array => ($this->list)($definition, ['page' => $page, 'sort' => $sort, 'descending' => $descending]),
+                range(1, (int) ceil($total / 50)),
+            );
+            $rows = array_merge(...array_column($pages, 'rows'));
+            $all = ($this->list)($definition, ['sort' => $sort, 'descending' => $descending], perPage: 200)['rows'];
+
+            expect(array_unique(array_column($pages, 'total')))->toBe([$total])
+                ->and(array_column($pages, 'last_page'))->toBe(array_fill(0, count($pages), count($pages)))
+                ->and($pages[0]['rows'])->toHaveCount(50)
+                ->and($rows)->toBe($all)->toHaveCount($total);
+        }
+    }
+
+    expect(($this->list)($definition, ['page' => 9]))->toBe(($this->list)($definition));
+})->with('definitions with a group page');
+
+it('counts exactly the events of the period', function (EventDefinition&HasGroupPage $definition, array $tables, Period $period): void {
+    $window = $period->window(30);
+    $times = [$window->start, $window->end() - 1, $window->start - 1, $window->end()];
+    storeEventGroups($this->environment->uuid, $tables, [1 => 12, 2 => 4], fn (int $number): DateTimeInterface => now()
+        ->toImmutable()->setTimestamp($times[$number % 4]));
+
+    $list = ($this->list)($definition, [], $period);
+
+    expect($list['total'])->toBe(6 * count($tables))->and($list['rows'])->toHaveCount($list['total']);
+})->with('definitions with a group page')->with([Period::Hour, Period::Day]);
+
+it('says how many events there are beyond the last page that it reaches', function (): void {
+    ($this->insert)('request_events', [['status' => 200]]);
+    app(ClickHouse::class)->insert('event_rollups', [[
+        'environment_uuid' => $this->environment->uuid, 'source' => 'request', 'group_hash' => md5('1'), 'outcome' => '2xx',
+        'bucket' => now()->startOfHour()->format('Y-m-d H:i:s'), 'labels' => ['GET', '', '/'], 'events' => 1_204_330,
+    ]], Str::uuid7().':event_rollups');
+
+    $past = ($this->list)(new RequestDefinition, ['page' => ListGroupEventsAction::LAST_PAGE + 1]);
+
+    expect($past)->toMatchArray(['total' => 1_204_331, 'page' => 1, 'last_page' => ListGroupEventsAction::LAST_PAGE])
+        ->and($past['rows'])->toHaveCount(1)
+        ->and(($this->list)(new RequestDefinition, ['page' => ListGroupEventsAction::LAST_PAGE])['page'])->toBe(ListGroupEventsAction::LAST_PAGE);
+});
+
+it('lists the latest few', function (): void {
+    ($this->insert)('query_events', array_map(fn (int $second): array => ['timestamp' => ($this->ago)($second)], range(0, 9)));
+
+    $latest = ($this->list)(new QueryDefinition, perPage: ListGroupEventsAction::LATEST);
+
+    expect($latest['total'])->toBe(10)
+        ->and(array_column($latest['rows'], 'time'))->toBe(array_map($this->ago, range(0, 5)));
+});
+
+it('calls a user by username, name or id, and a guest nothing', function (): void {
+    ($this->insert)('request_events', array_map(
+        fn (string $user, int $second): array => ['user' => $user, 'timestamp' => ($this->ago)($second)],
+        ['1', '2', '3', '', '1'], range(0, 4),
+    ));
+    app(ClickHouse::class)->insert('user_details', array_map(fn (array $details): array => [
+        'environment_uuid' => $this->environment->uuid, 'timestamp' => ($this->ago)(0), ...$details,
+    ], [
+        ['user_id' => '1', 'name' => 'Zoë', 'username' => 'zoe@acme.test'],
+        ['user_id' => '2', 'name' => 'Tom', 'username' => ''],
+    ]), Str::uuid7().':user_details');
+
+    expect(array_column(($this->list)(new RequestDefinition)['rows'], 'user'))->toBe(['zoe@acme.test', 'Tom', '3', null, 'zoe@acme.test']);
+});
+
+it('has nothing for a group without events', function (): void {
+    expect(($this->list)(new JobDefinition, ['page' => 3]))->toBe(['rows' => [], 'total' => 0, 'page' => 1, 'last_page' => 1]);
+});
+
+it('refuses to sort by anything else', function (): void {
+    ($this->list)(new RequestDefinition, ['sort' => 'status']);
+})->throws(InvalidArgumentException::class);
+
+it('fails instead of returning nothing when ClickHouse is unreachable', function (): void {
+    config(['laradar.clickhouse.port' => 1]);
+    app()->forgetInstance(ClickHouse::class);
+
+    ($this->list)(new RequestDefinition);
+})->throws(ClickHouseException::class);

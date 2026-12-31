@@ -21,10 +21,11 @@ final readonly class SummariseEventsAction
     public function __construct(private ClickHouse $clickHouse) {}
 
     /**
+     * @param  string|null  $group  the hash of the only group to summarise, or null for all
      * @return array<string, int|null> the definition's figures by name. `previous` is the headline of the window
      *                                 before, or null if there is no comparison
      */
-    public function __invoke(EventScope $scope, EventDefinition $definition, WindowDto $window): array
+    public function __invoke(EventScope $scope, EventDefinition $definition, WindowDto $window, ?string $group = null): array
     {
         $figures = [
             ...$definition->figures(self::CURRENT),
@@ -35,11 +36,12 @@ final readonly class SummariseEventsAction
             $scope,
             $definition->table($window),
             array_map(fn (string $sql, string $name): string => "{$sql} AS {$name}", $figures, array_keys($figures)),
-            $definition->condition(),
+            $definition->condition($group),
             [
                 'from' => $window->previousStart ?? $window->start,
                 'start' => $window->start,
                 'until' => $window->end(),
+                ...($group === null ? [] : ['group' => $group]),
             ],
         );
 

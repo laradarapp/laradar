@@ -3,7 +3,9 @@
 declare(strict_types=1);
 
 use App\Actions\Events\ChartEventsAction;
+use App\Actions\Events\FindGroupAction;
 use App\Actions\Events\ListEventGroupsAction;
+use App\Actions\Events\ListGroupEventsAction;
 use App\Actions\Events\ListLogsAction;
 use App\Actions\Events\SummariseEventsAction;
 use App\DTOs\Events\TableQueryDto;
@@ -13,6 +15,7 @@ use App\Models\Team;
 use App\Models\User;
 use App\Services\ClickHouse\ClickHouse;
 use App\Services\ClickHouse\Definitions\EventDefinition;
+use App\Services\ClickHouse\Definitions\HasGroupPage;
 use App\Services\ClickHouse\Definitions\LogDefinition;
 use App\Services\ClickHouse\EventScope;
 use App\Services\ClickHouse\TeamEnvironmentsScope;
@@ -49,6 +52,13 @@ it('reads the events of one environment only', function (EventDefinition $defini
             'found' => $list($search),
             'chart' => app(ChartEventsAction::class)($scope, $definition, $window),
             'summary' => app(SummariseEventsAction::class)($scope, $definition, $window),
+            ...($definition instanceof HasGroupPage ? [
+                'events of a group' => app(ListGroupEventsAction::class)(
+                    $scope, $definition, md5('1'), new TableQueryDto($window, search: '', sort: 'time', descending: true, page: 1),
+                ),
+                'chart of a group' => app(ChartEventsAction::class)($scope, $definition, $window, group: md5('1')),
+                'summary of a group' => app(SummariseEventsAction::class)($scope, $definition, $window, md5('1')),
+            ] : []),
         ];
     };
 
@@ -74,8 +84,16 @@ it('proves this for every definition', function (): void {
     );
 
     expect(array_map(fn (array $case): string => $case[0]::class, array_values(eventDefinitions())))
-        ->toEqualCanonicalizing(array_values(array_diff($defined, [EventDefinition::class])));
+        ->toEqualCanonicalizing(array_values(array_diff($defined, [EventDefinition::class, HasGroupPage::class])));
 });
+
+it('names a group only from the events of its own environment', function (EventDefinition&HasGroupPage $definition, array $tables): void {
+    [$own, $other] = Environment::factory()->count(2)->create();
+    storeEventGroups($other->uuid, $tables, [1 => 1], fn (): DateTimeInterface => now());
+    $find = fn (Environment $environment): ?array => app(FindGroupAction::class)(EventScope::forEnvironment($environment), $definition, md5('1'));
+
+    expect($find($other))->not->toBeNull()->and($find($own))->toBeNull();
+})->with('definitions with a group page');
 
 it('reads the events of the teams that a user is in now', function (): void {
     $user = User::factory()->create();

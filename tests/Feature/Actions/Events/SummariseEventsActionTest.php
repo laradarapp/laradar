@@ -7,6 +7,7 @@ use App\Enums\Period;
 use App\Models\Environment;
 use App\Services\ClickHouse\Definitions\CacheDefinition;
 use App\Services\ClickHouse\Definitions\EventDefinition;
+use App\Services\ClickHouse\Definitions\HasGroupPage;
 use App\Services\ClickHouse\Definitions\JobDefinition;
 use App\Services\ClickHouse\Definitions\RequestDefinition;
 use App\Services\ClickHouse\Definitions\ScheduledTaskDefinition;
@@ -136,3 +137,18 @@ it('counts events that the headline leaves out', function (): void {
 it('has no comparison when the window before is no longer kept', function (): void {
     expect(($this->summarise)(new RequestDefinition, Period::ThirtyDays)['previous'])->toBeNull();
 });
+
+it('summarises one group alone, also in the comparison', function (EventDefinition&HasGroupPage $definition, array $tables, Period $period): void {
+    $other = Environment::factory()->create();
+    $window = $period->window(30);
+    // Every other event is in the window before.
+    $time = fn (int $number): DateTimeInterface => now()->toImmutable()->setTimestamp($number % 2 === 0 ? $window->start : $window->start - 1);
+    storeEventGroups($this->environment->uuid, $tables, [1 => 16, 2 => 24], $time);
+    storeEventGroups($other->uuid, $tables, [1 => 16], $time);
+    $summarise = fn (Environment $environment, ?string $group): array => app(SummariseEventsAction::class)(
+        EventScope::forEnvironment($environment), $definition, $window, $group,
+    );
+
+    expect($summarise($this->environment, md5('1')))->toBe($summarise($other, null))->toMatchArray(['previous' => 8])
+        ->and(array_unique($summarise($this->environment, md5('3'))))->toBe(['events' => 0]);
+})->with('definitions with a group page')->with([Period::Hour, Period::Day]);

@@ -7,7 +7,7 @@ namespace App\Services\ClickHouse\Definitions;
 /**
  * Database queries by statement and connection.
  */
-final readonly class QueryDefinition extends EventDefinition
+final readonly class QueryDefinition extends EventDefinition implements HasGroupPage
 {
     public function source(): string
     {
@@ -82,5 +82,20 @@ final readonly class QueryDefinition extends EventDefinition
     public function series(): array
     {
         return ['total' => $this->events()];
+    }
+
+    public function groupName(): array
+    {
+        return ['query', 'connection'];
+    }
+
+    public function eventTable(): string
+    {
+        return 'query_events AS r';
+    }
+
+    public function eventColumns(): array
+    {
+        return ['time' => 'r.timestamp', 'connection' => 'r.connection', 'duration' => 'r.duration'];
     }
 }

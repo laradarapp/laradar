@@ -7,7 +7,7 @@ namespace App\Services\ClickHouse\Definitions;
 /**
  * Requests by method, domain and path.
  */
-final readonly class RequestDefinition extends EventDefinition
+final readonly class RequestDefinition extends EventDefinition implements HasGroupPage
 {
     public function source(): string
     {
@@ -98,5 +98,20 @@ final readonly class RequestDefinition extends EventDefinition
     public function seriesWithP95(): array
     {
         return [...$this->series(), 'p95' => $this->p95Duration()];
+    }
+
+    public function groupName(): array
+    {
+        return ['method', 'route'];
+    }
+
+    public function eventTable(): string
+    {
+        return 'request_events AS r';
+    }
+
+    public function eventColumns(): array
+    {
+        return ['time' => 'r.timestamp', 'status' => 'r.status', 'user' => 'r.user', 'duration' => 'r.duration'];
     }
 }

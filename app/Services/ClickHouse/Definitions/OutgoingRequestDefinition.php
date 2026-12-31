@@ -7,7 +7,7 @@ namespace App\Services\ClickHouse\Definitions;
 /**
  * Requests made with Laravel's HTTP client, by host.
  */
-final readonly class OutgoingRequestDefinition extends EventDefinition
+final readonly class OutgoingRequestDefinition extends EventDefinition implements HasGroupPage
 {
     public function source(): string
     {
@@ -89,5 +89,20 @@ final readonly class OutgoingRequestDefinition extends EventDefinition
     public function series(): array
     {
         return $this->eventsByStatus();
+    }
+
+    public function groupName(): array
+    {
+        return ['host'];
+    }
+
+    public function eventTable(): string
+    {
+        return 'outgoing_request_events AS r';
+    }
+
+    public function eventColumns(): array
+    {
+        return ['time' => 'r.timestamp', 'status' => 'r.status', 'duration' => 'r.duration'];
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Enums\Period;
 use App\Services\ClickHouse\Definitions\EventDefinition;
+use App\Services\ClickHouse\Definitions\HasGroupPage;
 use Illuminate\Support\Str;
 
 beforeEach(function (): void {
@@ -70,3 +71,21 @@ it('searches and sorts only what it lists', function (EventDefinition $definitio
         ->and($definition->sorts())->toContain($definition->defaultSort())
         ->and($definition->figures('1'))->toHaveKeys(['events', $definition->headline()]);
 })->with('event definitions');
+
+it('reads the events of a group through the whole primary key', function (EventDefinition&HasGroupPage $definition, array $tables): void {
+    storeEventGroups($this->environmentUuid, $tables, [1 => 2], fn (): DateTimeInterface => now());
+
+    $explained = implode("\n", array_column($this->clickHouseRows(
+        'EXPLAIN indexes = 1 SELECT '.implode(', ', $definition->eventColumns())." FROM {$definition->eventTable()} "
+        ."WHERE environment_uuid = '{$this->environmentUuid}' AND r.group_hash = '".md5('1')."' "
+        .'AND r.timestamp >= toDateTime('.now()->subHour()->getTimestamp().') AND r.timestamp < toDateTime('.now()->addMinute()->getTimestamp().')',
+    ), 'explain'));
+
+    expect(preg_match_all('/PrimaryKey[\s│]+Keys:[\s│]+environment_uuid[\s│]+group_hash[\s│]+timestamp/u', $explained))
+        ->toBe(count($tables), $explained);
+})->with('definitions with a group page');
+
+it('names a group and sorts its events by what it lists', function (EventDefinition&HasGroupPage $definition): void {
+    expect(array_diff($definition->groupName(), array_keys($definition->columns())))->toBe([])
+        ->and(array_diff(HasGroupPage::EVENT_SORTS, array_keys($definition->eventColumns())))->toBe([]);
+})->with('definitions with a group page');

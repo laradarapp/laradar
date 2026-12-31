@@ -8,6 +8,7 @@ use App\DTOs\Events\WindowDto;
 use App\Enums\Period;
 use App\Models\Environment;
 use App\Services\ClickHouse\Definitions\EventDefinition;
+use App\Services\ClickHouse\Definitions\HasGroupPage;
 use App\Services\ClickHouse\Definitions\RequestDefinition;
 use App\Services\ClickHouse\EventScope;
 
@@ -92,3 +93,18 @@ it('adds the p95 of each bar only when it is asked for', function (Period $perio
         ->and($chart['series']['p95'][$window->count - 3])->toBeBetween(1_030, 1_040)
         ->and(array_diff_key($chart['series'], ['p95' => 0]))->toBe(($this->chart)($definition, $period)['series']);
 })->with(Period::offered(30));
+
+it('counts one group alone', function (EventDefinition&HasGroupPage $definition, array $tables): void {
+    $other = Environment::factory()->create();
+    storeEventGroups($this->environment->uuid, $tables, [1 => 16, 2 => 24], fn (): DateTimeInterface => now());
+    storeEventGroups($other->uuid, $tables, [1 => 16], fn (): DateTimeInterface => now());
+
+    foreach ([Period::Hour, Period::Day] as $period) {
+        $chart = fn (Environment $environment, ?string $group): array => app(ChartEventsAction::class)(
+            EventScope::forEnvironment($environment), $definition, $period->window(30), group: $group,
+        );
+
+        expect($chart($this->environment, md5('1')))->toBe($chart($other, null))
+            ->and($chart($this->environment, md5('3')))->toBe($chart($other, md5('3')));
+    }
+})->with('definitions with a group page');
