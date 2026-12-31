@@ -45,6 +45,9 @@ jobs:
         run: |
           docker buildx create --use
           docker buildx build --provenance=false \
+            --build-arg "LARADAR_VERSION=${GITHUB_REF_NAME#v}" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.created=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             --output "type=image,name=$IMAGE,push-by-digest=true,name-canonical=true,push=true" \
             --metadata-file "$RUNNER_TEMP/image.json" .
           digest=$(jq --exit-status --raw-output '."containerimage.digest"' "$RUNNER_TEMP/image.json")

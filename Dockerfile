@@ -49,5 +49,18 @@ USER 1000:1000
 # compose.yaml has one for the web process.
 HEALTHCHECK NONE
 
+# The base image has every one of these labels, and would otherwise describe itself. The release workflow gives the version,
+# the commit and the time.
+ARG LARADAR_VERSION=local
+LABEL org.opencontainers.image.title="Laradar" \
+    org.opencontainers.image.description="Self-hosted monitoring for Laravel applications." \
+    org.opencontainers.image.licenses="AGPL-3.0-only" \
+    org.opencontainers.image.source="https://github.com/laradarapp/laradar" \
+    org.opencontainers.image.url="https://github.com/laradarapp/laradar" \
+    org.opencontainers.image.vendor="Laradar" \
+    org.opencontainers.image.version="${LARADAR_VERSION}" \
+    org.opencontainers.image.revision="" \
+    org.opencontainers.image.created=""
+
 ENTRYPOINT ["docker-entrypoint.sh"]
 CMD ["frankenphp", "run", "--config", "/etc/frankenphp/Caddyfile"]

@@ -30,6 +30,23 @@ it('names the published image and files of one version', function (): void {
         ]);
 });
 
+it('describes the image as Laradar and not as its base image', function (): void {
+    preg_match_all('/org\.opencontainers\.image\.([a-z]+)="([^"]*)"/', file_get_contents(base_path('Dockerfile')), $matches);
+    $labels = array_combine($matches[1], $matches[2]);
+    $package = json_decode(file_get_contents(base_path('composer.json')), true);
+
+    // All that the base image sets. One that is missing here would keep its value from there.
+    expect(array_keys($labels))->toEqualCanonicalizing(
+        ['title', 'description', 'licenses', 'source', 'url', 'vendor', 'version', 'revision', 'created'],
+    )
+        ->and($labels['description'])->toBe($package['description'])
+        ->and($labels['licenses'])->toBe($package['license'])
+        ->and($labels['source'])->toBe('https://github.com/laradarapp/laradar')
+        ->and($labels['version'])->toBe('${LARADAR_VERSION}')
+        ->and(file_get_contents(base_path('.github/workflows/release.yml')))
+        ->toContain('--build-arg "LARADAR_VERSION=${GITHUB_REF_NAME#v}"');
+});
+
 it('lets the web server pass on the largest batch', function (): void {
     preg_match('/^\s*max_size (\d+)([A-Za-z]*)$/m', file_get_contents(base_path('Caddyfile')), $size);
 
