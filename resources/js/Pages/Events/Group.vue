@@ -1,11 +1,12 @@
 <script setup>
 import { computed } from 'vue';
-import { usePage } from '@inertiajs/vue3';
+import { Link, usePage } from '@inertiajs/vue3';
 import AppEventPage from '@/Components/AppEventPage.vue';
 import AppFigureCard from '@/Components/AppFigureCard.vue';
 import AppTable from '@/Components/AppTable.vue';
 import { changeQuery } from '@/composables/changeQuery.js';
 import { drillDown } from '@/composables/drillDown.js';
+import { executionHref } from '@/composables/execution.js';
 import { formatCount, formatNumberOf } from '@/composables/formatCount.js';
 
 defineOptions({ inheritAttrs: false });
@@ -34,6 +35,8 @@ const back = computed(() => ({
 
 // Two events can be equal in every column, so each is known by its place on the page.
 const rows = computed(() => props.table.rows.map((row, id) => ({ id, ...row })));
+
+const linked = computed(() => definition.value.columns.filter(({ leadsTo }) => leadsTo));
 
 const count = computed(() => {
     const { total, last_page: lastPage, per_page: perPage } = props.table;
@@ -89,6 +92,16 @@ const count = computed(() => {
                     <h2 class="text-sm font-semibold">All {{ definition.lines[1] }}</h2>
                     <p class="text-xs text-ink-muted" aria-live="polite">{{ count }}</p>
                 </div>
+            </template>
+            <template v-for="{ key, format, leadsTo } in linked" :key="key" #[key]="{ row }">
+                <Link
+                    v-if="row.execution"
+                    :href="executionHref(page.props.environment.uuid, row.execution.id, period.value)"
+                    class="block truncate text-accent-ink hover:underline"
+                    :title="leadsTo(row)"
+                    >{{ format(row[key]) }}</Link
+                >
+                <template v-else>{{ format(row[key]) }}</template>
             </template>
         </AppTable>
 

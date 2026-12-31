@@ -6,6 +6,7 @@ import AppButton from '@/Components/AppButton.vue';
 import AppEventChart from '@/Components/AppEventChart.vue';
 import { changeQuery } from '@/composables/changeQuery.js';
 import { drillDown } from '@/composables/drillDown.js';
+import { executionHref } from '@/composables/execution.js';
 import { formatCount } from '@/composables/formatCount.js';
 import { periods as names } from '@/composables/periods.js';
 
@@ -69,6 +70,13 @@ const href = computed(() =>
                                 <AppBadge v-if="column.tone" :tone="column.tone(event[column.key])">
                                     {{ textOf(column, event) }}
                                 </AppBadge>
+                                <Link
+                                    v-else-if="column.leadsTo && event.execution"
+                                    :href="executionHref(page.props.environment.uuid, event.execution.id, period.value)"
+                                    class="text-accent-ink hover:underline"
+                                    :title="column.leadsTo(event)"
+                                    >{{ textOf(column, event) }}</Link
+                                >
                                 <template v-else>{{ textOf(column, event) }}</template>
                             </td>
                         </tr>

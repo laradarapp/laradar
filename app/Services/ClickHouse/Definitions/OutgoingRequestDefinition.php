@@ -103,6 +103,11 @@ final readonly class OutgoingRequestDefinition extends EventDefinition implement
 
     public function eventColumns(): array
     {
-        return ['time' => 'r.timestamp', 'status' => 'r.status', 'duration' => 'r.duration'];
+        return ['time' => 'r.timestamp', 'status' => 'r.status', 'duration' => 'r.duration', 'execution' => 'r.execution_id'];
+    }
+
+    public function isRunByOther(): bool
+    {
+        return true;
     }
 }

@@ -87,5 +87,5 @@ it('reads the events of a group through the whole primary key', function (EventD
 
 it('names a group and sorts its events by what it lists', function (EventDefinition&HasGroupPage $definition): void {
     expect(array_diff($definition->groupName(), array_keys($definition->columns())))->toBe([])
-        ->and(array_diff(HasGroupPage::EVENT_SORTS, array_keys($definition->eventColumns())))->toBe([]);
+        ->and(array_diff([...HasGroupPage::EVENT_SORTS, 'execution'], array_keys($definition->eventColumns())))->toBe([]);
 })->with('definitions with a group page');

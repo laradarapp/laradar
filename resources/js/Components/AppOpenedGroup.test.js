@@ -23,8 +23,8 @@ const opened = {
     id: 'a1',
     chart,
     rows: [
-        { time: '2026-12-29T14:02:11.482000Z', status: 500, user: 'maria@acme.test', duration: 1_310_000 },
-        { time: '2026-12-29T14:02:09.482000Z', status: 200, user: null, duration: 388_000 },
+        { time: '2026-12-29T14:02:11.482000Z', status: 500, user: 'maria@acme.test', duration: 1_310_000, execution: { id: 'e1', type: null, name: null } },
+        { time: '2026-12-29T14:02:09.482000Z', status: 200, user: null, duration: 388_000, execution: null },
     ],
     total: 40_110,
 };
@@ -63,4 +63,30 @@ it.each([
 
     expect(states.filter((state) => html.includes(state))).toEqual([expected]);
     expect(html.includes('Try again')).toBe(expected !== 'Loading');
+});
+
+const executionLinks = (html) =>
+    [...html.matchAll(/<a href="\/environments\/abc\/executions\/([^"]*)"[^>]*title="([^"]*)"[^>]*>([^<]*)</g)].map(([, ...parts]) => parts);
+
+it('leads to each request, unless its id leads nowhere', async () => {
+    expect(executionLinks(await render({ opened }))).toEqual([['e1?period=7D', 'What happened during this request', expect.any(String)]]);
+});
+
+it('names what ran each query, and leads to it', async () => {
+    const rows = [
+        { id: 'e1', type: 'request', name: 'GET /orders' },
+        { id: 'e2', type: null, name: null },
+        null,
+    ].map((execution) => ({ time: '2026-12-29T14:02:11.482000Z', connection: 'pgsql', duration: 3_100, execution }));
+    const html = await render({
+        type: 'queries',
+        row: { id: 'a1', query: 'select 1', connection: 'pgsql' },
+        opened: { id: 'a1', chart: { starts: [], series: {} }, rows, total: 3 },
+    });
+
+    expect(html).toContain('>Ran by<');
+    expect(executionLinks(html)).toEqual([
+        ['e1?period=7D', 'GET /orders', 'GET /orders'],
+        ['e2?period=7D', 'What is known of it', 'Not recorded yet'],
+    ]);
 });

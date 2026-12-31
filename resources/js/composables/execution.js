@@ -1,3 +1,4 @@
+import { changeQuery } from './changeQuery.js';
 import { formatDuration } from './formatDuration.js';
 import { formatDate, formatExactTime } from './formatTime.js';
 import { shortClassName } from './shortClassName.js';
@@ -25,6 +26,9 @@ export function executionName(type, name) {
 export function shortExecutionName(type, name) {
     return executionName(type, type === 'job' ? shortClassName(name) : name);
 }
+
+/** The address of its page, over the same period as this one. */
+export const executionHref = (environment, id, period) => changeQuery(`/environments/${environment}/executions/${id}`, { period });
 
 /**
  * What the recorded moment of an execution is. A task without a duration ran in the background, and is stamped with its end,

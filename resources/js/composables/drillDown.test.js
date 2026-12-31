@@ -18,8 +18,8 @@ it('lists what is known of each event', () => {
 
     expect(columns).toEqual({
         requests: ['time', 'status', 'user', 'duration'],
-        queries: ['time', 'connection', 'duration'],
-        'outgoing-requests': ['time', 'status', 'duration'],
+        queries: ['time', 'connection', 'execution', 'duration'],
+        'outgoing-requests': ['time', 'status', 'execution', 'duration'],
         jobs: ['time', 'outcome', 'queue', 'duration'],
     });
 
@@ -52,4 +52,32 @@ it('calls a user without a name a guest, and leaves out a duration that nobody m
     expect(format('requests', 'user', 'zoe@acme.test')).toBe('zoe@acme.test');
     expect(format('jobs', 'duration', null)).toBe('–');
     expect(format('jobs', 'duration', 0)).toBe('0 µs');
+});
+
+const execution = (type, name) => ({ id: '01a2c14b-f42b-7c31-9e0b-5d2f7a4486c1', type, name });
+
+it.each([
+    [execution('request', 'GET /orders'), 'GET /orders', 'GET /orders'],
+    [execution('job', 'App\\Jobs\\Charge'), 'Job Charge', 'Job App\\Jobs\\Charge'],
+    [execution(null, null), 'Not recorded yet', 'What is known of it'],
+])('says what ran a query or an outgoing request: %j', (ranBy, text, title) => {
+    for (const type of ['queries', 'outgoing-requests']) {
+        const linked = drillDown[type].columns.filter(({ leadsTo }) => leadsTo);
+
+        expect(linked.map(({ label }) => label)).toEqual(['Ran by']);
+        expect(linked[0].format(ranBy)).toBe(text);
+        expect(linked[0].leadsTo({ execution: ranBy })).toBe(title);
+        expect(linked[0].format(null)).toBe('–');
+    }
+});
+
+it.each([
+    ['requests', {}, 'What happened during this request'],
+    ['jobs', { outcome: 'queued' }, 'What queued this job'],
+    ['jobs', { outcome: 'failed' }, 'What happened during this attempt'],
+])('leads from the time of %s %j to an execution', (type, event, title) => {
+    const linked = drillDown[type].columns.filter(({ leadsTo }) => leadsTo);
+
+    expect(linked.map(({ key }) => key)).toEqual(['time']);
+    expect(linked[0].leadsTo(event)).toBe(title);
 });

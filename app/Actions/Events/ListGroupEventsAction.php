@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions\Events;
 
+use App\DTOs\Events\ExecutionIdDto;
 use App\DTOs\Events\TableQueryDto;
 use App\DTOs\Events\WindowDto;
 use App\Services\ClickHouse\ClickHouse;
@@ -30,14 +31,20 @@ final readonly class ListGroupEventsAction
      */
     public const int LAST_PAGE = 20_000;
 
-    public function __construct(private ClickHouse $clickHouse, private FindUserNamesAction $findUserNames) {}
+    public function __construct(
+        private ClickHouse $clickHouse,
+        private FindUserNamesAction $findUserNames,
+        private FindExecutionsAction $findExecutions,
+    ) {}
 
     /**
      * @param  string  $group  its hash
      * @return array{rows: list<array<string, mixed>>, total: int, page: int, last_page: int} the page is 1 if the one
      *                                                                                        asked for is past the last
      *                                                                                        that can be reached. A user
-     *                                                                                        is null for a guest
+     *                                                                                        is null for a guest, and
+     *                                                                                        an `execution` where its id
+     *                                                                                        leads nowhere
      */
     public function __invoke(
         EventScope $scope,
@@ -56,7 +63,11 @@ final readonly class ListGroupEventsAction
         $page = $query->page > $lastPage ? 1 : $query->page;
 
         return [
-            'rows' => $total === 0 ? [] : $this->withUserNames($scope, $this->rows($scope, $definition, $group, $query, $page, $perPage)),
+            'rows' => $total === 0 ? [] : $this->withExecutions(
+                $scope,
+                $definition,
+                $this->withUserNames($scope, $this->rows($scope, $definition, $group, $query, $page, $perPage)),
+            ),
             'total' => $total,
             'page' => $page,
             'last_page' => $lastPage,
@@ -93,7 +104,6 @@ final readonly class ListGroupEventsAction
         $order = [
             "{$query->sort} {$direction} NULLS LAST",
             "r.timestamp {$direction}",
-            'r.execution_id',
             ...array_diff(array_keys($columns), HasGroupPage::EVENT_SORTS),
             'duration',
         ];
@@ -132,6 +142,29 @@ final readonly class ListGroupEventsAction
 
         return array_map(fn (array $row): array => [
             ...$row, 'user' => $row['user'] === '' ? null : $names[$row['user']] ?? $row['user'],
+        ], $rows);
+    }
+
+    /**
+     * Turns the id of each execution into what the page needs to lead to it. Only what was run by another execution names
+     * that one, which is looked up for the listed events only. Its type and name are null if it has no record of its own.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array<string, mixed>>
+     */
+    private function withExecutions(EventScope $scope, HasGroupPage $definition, array $rows): array
+    {
+        $found = $definition->isRunByOther()
+            ? ($this->findExecutions)($scope, array_values(array_unique(array_column($rows, 'execution'))))
+            : [];
+
+        return array_map(fn (array $row): array => [
+            ...$row,
+            'execution' => ExecutionIdDto::from($row['execution']) === null ? null : [
+                'id' => $row['execution'],
+                'type' => $found[$row['execution']]['type'] ?? null,
+                'name' => $found[$row['execution']]['name'] ?? null,
+            ],
         ], $rows);
     }
 }

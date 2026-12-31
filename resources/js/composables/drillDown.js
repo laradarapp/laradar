@@ -1,5 +1,6 @@
 import { comparePeriods } from './comparePeriods.js';
 import { durationColumn } from './eventColumns.js';
+import { executionName, shortExecutionName } from './execution.js';
 import { formatHeadline, formatNumberOf } from './formatCount.js';
 import { formatDuration } from './formatDuration.js';
 import { formatShare } from './formatPercent.js';
@@ -58,17 +59,32 @@ const outcomeTones = { processed: 'ok', released: 'warning', failed: 'error' };
 const capitalise = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /*
- * The columns of one event. A width includes the space between columns.
+ * The columns of one event. A width includes the space between columns. One with `leadsTo` links to the execution of the event,
+ * where that has a page, and this gives the tooltip.
  */
 const time = {
     key: 'time',
     label: 'Time',
-    class: 'w-[190px]',
+    class: 'w-[168px]',
     cell: 'font-mono text-xs whitespace-nowrap text-ink-muted',
     format: (moment) => formatExactTime(new Date(moment)),
     sortable: true,
 };
 const status = { key: 'status', label: 'Status', class: 'w-[100px]', format: formatStatus, tone: toneOfStatus };
+const ranBy = {
+    key: 'execution',
+    label: 'Ran by',
+    cell: 'font-mono text-xs',
+    format: (execution) => {
+        if (execution === null) {
+            return '–';
+        }
+
+        // It may still run, and its record comes last.
+        return execution.type === null ? 'Not recorded yet' : shortExecutionName(execution.type, execution.name);
+    },
+    leadsTo: ({ execution }) => (execution.type === null ? 'What is known of it' : executionName(execution.type, execution.name)),
+};
 const duration = durationColumn('duration', 'Duration', 'w-[116px]');
 
 export const drillDown = {
@@ -89,7 +105,12 @@ export const drillDown = {
         figures: (summary, period) => responseFigures('Requests', summary, period),
         series: responseSeries,
         chartTitle: (period) => `Requests by response per ${names[period].unit}`,
-        columns: [time, status, { key: 'user', label: 'User', format: (user) => user ?? 'Guest' }, duration],
+        columns: [
+            { ...time, leadsTo: () => 'What happened during this request' },
+            status,
+            { key: 'user', label: 'User', format: (user) => user ?? 'Guest' },
+            duration,
+        ],
     },
     queries: {
         title: 'Queries',
@@ -102,7 +123,7 @@ export const drillDown = {
         figures: queryFigures,
         series: [{ key: 'total', label: 'Queries', colour: '--chart-bar' }],
         chartTitle: (period) => `Queries per ${names[period].unit}`,
-        columns: [time, { key: 'connection', label: 'Connection', cell: 'text-xs text-ink-muted' }, duration],
+        columns: [time, { key: 'connection', label: 'Connection', class: 'w-[88px]', cell: 'text-xs text-ink-muted' }, ranBy, duration],
     },
     'outgoing-requests': {
         title: 'Outgoing requests',
@@ -115,7 +136,7 @@ export const drillDown = {
         figures: (summary, period) => responseFigures('Outgoing requests', summary, period),
         series: responseSeries,
         chartTitle: (period) => `Outgoing requests by response per ${names[period].unit}`,
-        columns: [time, { ...status, class: undefined }, duration],
+        columns: [time, status, ranBy, duration],
     },
     jobs: {
         title: 'Jobs',
@@ -134,7 +155,10 @@ export const drillDown = {
         ],
         chartTitle: (period) => `Job attempts per ${names[period].unit}`,
         columns: [
-            time,
+            {
+                ...time,
+                leadsTo: ({ outcome }) => (outcome === 'queued' ? 'What queued this job' : 'What happened during this attempt'),
+            },
             { key: 'outcome', label: 'Outcome', class: 'w-[130px]', format: capitalise, tone: (outcome) => outcomeTones[outcome] ?? null },
             { key: 'queue', label: 'Queue', cell: 'text-xs text-ink-muted' },
             duration,

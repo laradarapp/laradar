@@ -48,10 +48,11 @@ it('lists the events of one group as they were stored, by time and by duration',
 
     foreach ($events as $second => [$table, $event, $shown]) {
         $time = ($this->ago)($second);
-        ($this->insert)($table, [['timestamp' => $time, ...$event]]);
+        $id = (string) Str::uuid7(now()->subSeconds($second));
+        ($this->insert)($table, [['timestamp' => $time, 'execution_id' => $id, ...$event]]);
         // Another group, which must not appear.
         ($this->insert)($table, [['timestamp' => $time, ...$event, 'group_hash' => md5('2')]]);
-        $rows[] = array_combine($columns, [$time, ...$shown]);
+        $rows[] = array_combine([...$columns, 'execution'], [$time, ...$shown, ['id' => $id, 'type' => null, 'name' => null]]);
     }
 
     // The newest is the first above, and the durations are in no order there.
@@ -159,6 +160,42 @@ it('calls a user by username, name or id, and a guest nothing', function (): voi
     ]), Str::uuid7().':user_details');
 
     expect(array_column(($this->list)(new RequestDefinition)['rows'], 'user'))->toBe(['zoe@acme.test', 'Tom', '3', null, 'zoe@acme.test']);
+});
+
+it('names what ran a query or an outgoing request, and asks for all of them at once', function (
+    EventDefinition&HasGroupPage $definition,
+    string $table,
+): void {
+    [$request, $job, $missing] = array_map(fn (int $second): string => (string) Str::uuid7(now()->subSeconds($second)), [0, 1, 2]);
+    $old = (string) Str::uuid7(now()->subDays(93));
+    ($this->insert)('request_events', [['execution_id' => $request, 'method' => 'GET', 'path' => '/orders']]);
+    ($this->insert)('job_attempt_events', [['execution_id' => $job, 'class' => 'App\Jobs\Charge']]);
+    ($this->insert)($table, array_map(
+        fn (string $id, int $second): array => ['execution_id' => $id, 'timestamp' => ($this->ago)($second)],
+        [$request, $job, $missing, 'execution', $old, $request], range(0, 5),
+    ));
+
+    expect(array_column(($this->list)($definition)['rows'], 'execution'))->toBe([
+        $first = ['id' => $request, 'type' => 'request', 'name' => 'GET /orders'],
+        ['id' => $job, 'type' => 'job', 'name' => 'App\Jobs\Charge'],
+        ['id' => $missing, 'type' => null, 'name' => null],
+        // Neither leads anywhere.
+        null, null,
+        $first,
+    ]);
+})->with([
+    'queries' => fn (): array => [new QueryDefinition, 'query_events'],
+    'outgoing requests' => fn (): array => [new OutgoingRequestDefinition, 'outgoing_request_events'],
+]);
+
+it('leads from a request or a job to its execution without looking it up', function (): void {
+    $id = (string) Str::uuid7(now());
+    ($this->insert)('request_events', [['execution_id' => $id, 'method' => 'GET', 'path' => '/orders']]);
+    ($this->insert)('queued_job_events', [['execution_id' => $id]]);
+
+    foreach ([new RequestDefinition, new JobDefinition] as $definition) {
+        expect(($this->list)($definition)['rows'][0]['execution'])->toBe(['id' => $id, 'type' => null, 'name' => null]);
+    }
 });
 
 it('has nothing for a group without events', function (): void {

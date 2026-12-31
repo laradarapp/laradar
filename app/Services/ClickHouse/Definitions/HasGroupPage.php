@@ -26,7 +26,12 @@ interface HasGroupPage
     public function eventTable(): string;
 
     /**
-     * @return array<string, string> the columns of one event by name
+     * @return array<string, string> the columns of one event by name. `execution` is the id of what it belongs to
      */
     public function eventColumns(): array;
+
+    /**
+     * Whether an event is not an execution itself but was run by one, which the list then names.
+     */
+    public function isRunByOther(): bool;
 }

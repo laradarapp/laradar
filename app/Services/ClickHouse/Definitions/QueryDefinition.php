@@ -96,6 +96,11 @@ final readonly class QueryDefinition extends EventDefinition implements HasGroup
 
     public function eventColumns(): array
     {
-        return ['time' => 'r.timestamp', 'connection' => 'r.connection', 'duration' => 'r.duration'];
+        return ['time' => 'r.timestamp', 'connection' => 'r.connection', 'duration' => 'r.duration', 'execution' => 'r.execution_id'];
+    }
+
+    public function isRunByOther(): bool
+    {
+        return true;
     }
 }

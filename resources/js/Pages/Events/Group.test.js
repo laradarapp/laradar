@@ -18,17 +18,17 @@ const responses = { events: 60, previous: 0, success: 50, client_errors: 6, serv
 const time = '2026-12-29T14:02:11.482000Z';
 
 const types = {
-    requests: { group: { method: 'POST', route: '/checkout' }, summary: responses, row: { time, status: 500, user: null, duration: 1_310_000 } },
+    requests: { group: { method: 'POST', route: '/checkout' }, summary: responses, row: { time, status: 500, user: null, duration: 1_310_000, execution: { id: 'e1', type: null, name: null } } },
     queries: {
         group: { query: 'select *\nfrom "orders"', connection: 'pgsql' },
         summary: { events: 60, previous: 0, total_time: 89_000_000, groups: 1, ...durations },
-        row: { time, connection: 'pgsql', duration: 3_100 },
+        row: { time, connection: 'pgsql', duration: 3_100, execution: { id: 'e1', type: 'job', name: 'App\\Jobs\\Charge' } },
     },
-    'outgoing-requests': { group: { host: 'api.example.com' }, summary: responses, row: { time, status: 0, duration: 3_100 } },
+    'outgoing-requests': { group: { host: 'api.example.com' }, summary: responses, row: { time, status: 0, duration: 3_100, execution: { id: 'e1', type: null, name: null } } },
     jobs: {
         group: { job: 'App\\Jobs\\Charge', queue: 'payments' },
         summary: { events: 60, queued: 30, previous: 0, attempts: 30, processed: 28, released: 1, failed: 1, average: 1, p95: 1 },
-        row: { time, outcome: 'queued', queue: 'payments', duration: null },
+        row: { time, outcome: 'queued', queue: 'payments', duration: null, execution: { id: 'e1', type: null, name: null } },
     },
 };
 
@@ -122,4 +122,18 @@ it('says how far the pages reach, and ends there', async () => {
     expect(smaller).toContain('60 requests').not.toContain('Showing the first');
     expect(disabled(smaller)).toEqual(['Next']);
     expect(disabled(await render('requests'))).toEqual(['Previous']);
+});
+
+it.each([
+    ['requests', 'What happened during this request', /^\d+ \w+ \d\d:02:11\.482$/],
+    ['queries', 'Job App\\Jobs\\Charge', /^Job Charge$/],
+    ['outgoing-requests', 'What is known of it', /^Not recorded yet$/],
+    ['jobs', 'What queued this job', /^\d+ \w+ \d\d:02:11\.482$/],
+])('leads from an event of %s to its execution, unless the id leads nowhere', async (type, tooltip, text) => {
+    const links = (html) => [...html.matchAll(/<a href="([^"]*\/executions\/[^"]*)"[^>]*title="([^"]*)"[^>]*>([^<]*)</g)].map(([, ...parts]) => parts);
+
+    expect(links(await render(type))).toEqual([['/environments/abc/executions/e1?period=7D', tooltip, expect.stringMatching(text)]]);
+
+    const table = { rows: [{ ...types[type].row, execution: null }], total: 1, page: 1, last_page: 1, per_page: 50 };
+    expect(links(await render(type, { table }))).toEqual([]);
 });

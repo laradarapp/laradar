@@ -112,6 +112,11 @@ final readonly class RequestDefinition extends EventDefinition implements HasGro
 
     public function eventColumns(): array
     {
-        return ['time' => 'r.timestamp', 'status' => 'r.status', 'user' => 'r.user', 'duration' => 'r.duration'];
+        return ['time' => 'r.timestamp', 'status' => 'r.status', 'user' => 'r.user', 'duration' => 'r.duration', 'execution' => 'r.execution_id'];
+    }
+
+    public function isRunByOther(): bool
+    {
+        return false;
     }
 }

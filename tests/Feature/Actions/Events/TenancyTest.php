@@ -20,6 +20,7 @@ use App\Services\ClickHouse\ClickHouse;
 use App\Services\ClickHouse\Definitions\EventDefinition;
 use App\Services\ClickHouse\Definitions\HasGroupPage;
 use App\Services\ClickHouse\Definitions\LogDefinition;
+use App\Services\ClickHouse\Definitions\QueryDefinition;
 use App\Services\ClickHouse\EventScope;
 use App\Services\ClickHouse\TeamEnvironmentsScope;
 use Illuminate\Support\Str;
@@ -106,6 +107,25 @@ it('reads an execution and its events of one environment only, also when another
 
     $store($own, 'own', 500);
     expect($read($own))->toBe(['own', ['own'], 501]);
+});
+
+it('never names what ran an event from another environment', function (): void {
+    $this->travelTo(now()->setTime(12, 30, 30));
+    [$own, $other] = Environment::factory()->count(2)->create();
+    $id = (string) Str::uuid7(now());
+    $insert = fn (Environment $environment, string $table, array $row) => app(ClickHouse::class)->insert($table, [[
+        'environment_uuid' => $environment->uuid, 'group_hash' => md5('1'), 'execution_id' => $id,
+        'timestamp' => now()->format('Y-m-d H:i:s.u'), ...$row,
+    ]], Str::uuid7().":{$table}");
+    $insert($own, 'query_events', ['sql' => 'select 1']);
+    $insert($other, 'command_events', ['name' => 'secret']);
+
+    $events = app(ListGroupEventsAction::class)(
+        EventScope::forEnvironment($own), new QueryDefinition, md5('1'),
+        new TableQueryDto(Period::Day->window(30), search: '', sort: 'time', descending: true, page: 1),
+    );
+
+    expect($events['rows'][0]['execution'])->toBe(['id' => $id, 'type' => null, 'name' => null]);
 });
 
 it('proves this for every definition', function (): void {

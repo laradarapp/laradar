@@ -139,6 +139,11 @@ final readonly class JobDefinition extends EventDefinition implements HasGroupPa
 
     public function eventColumns(): array
     {
-        return ['time' => 'r.timestamp', 'outcome' => 'r.outcome', 'queue' => 'r.queue', 'duration' => 'r.duration'];
+        return ['time' => 'r.timestamp', 'outcome' => 'r.outcome', 'queue' => 'r.queue', 'duration' => 'r.duration', 'execution' => 'r.execution_id'];
+    }
+
+    public function isRunByOther(): bool
+    {
+        return false;
     }
 }
