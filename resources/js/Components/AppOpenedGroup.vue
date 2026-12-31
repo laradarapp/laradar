@@ -27,6 +27,7 @@ defineEmits(['retry']);
 
 const page = usePage();
 const definition = computed(() => drillDown[props.type]);
+const chartClass = computed(() => definition.value.chartClass ?? 'w-[46%]');
 const isLoaded = computed(() => props.opened?.id === props.row.id);
 const title = computed(() => `${definition.value.nameOf(props.row)} over the last ${names[props.period.value].name}`);
 const textOf = ({ key, format }, event) => (format ? format(event[key]) : event[key]);
@@ -38,7 +39,7 @@ const href = computed(() =>
 <template>
     <div class="h-[266px] border-t border-line bg-page text-xs">
         <div v-if="isLoaded" class="flex h-full">
-            <section class="w-[46%] shrink-0 border-r border-line p-4">
+            <section class="shrink-0 border-r border-line p-4" :class="chartClass">
                 <h3 class="mb-2.5 truncate font-semibold" :title="title">{{ title }}</h3>
                 <AppEventChart :title="title" :chart="opened.chart" :width="period.width" :series="definition.series" />
             </section>
@@ -96,7 +97,7 @@ const href = computed(() =>
         </div>
         <div v-else class="flex h-full motion-safe:animate-pulse" role="status">
             <span class="sr-only">Loading</span>
-            <div class="w-[46%] shrink-0 border-r border-line p-4"><span class="block h-full rounded bg-skeleton" /></div>
+            <div class="shrink-0 border-r border-line p-4" :class="chartClass"><span class="block h-full rounded bg-skeleton" /></div>
             <div class="flex flex-1 flex-col justify-between p-4">
                 <span v-for="line in 7" :key="line" class="h-3 rounded bg-skeleton" />
             </div>

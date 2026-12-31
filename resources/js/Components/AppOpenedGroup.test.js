@@ -90,3 +90,67 @@ it('names what ran each query, and leads to it', async () => {
         ['e2?period=7D', 'What is known of it', 'Not recorded yet'],
     ]);
 });
+
+const time = '2026-12-29T14:02:11.482000Z';
+const request = { id: 'e1', type: 'request', name: 'GET /orders' };
+
+it.each([
+    [
+        'exceptions',
+        { exception: 'RuntimeException', location: 'app/Cart.php:88' },
+        { time, message: 'No stock', handled: 0, user: null, execution: request },
+        'RuntimeException over the last 7 days', 'Latest exceptions', ['No stock', 'Unhandled', '–', 'GET /orders'], 'GET /orders',
+    ],
+    [
+        'commands',
+        { command: 'orders:export' },
+        { time, outcome: 'failed', duration: 3_100, execution: { id: 'e1', type: null, name: null } },
+        'orders:export over the last 7 days', 'Latest runs', ['Failed', '3.1 ms'], 'What happened during this run',
+    ],
+    [
+        'scheduled-tasks',
+        { task: 'orders:export', schedule: '0 3 * * *' },
+        { time, outcome: 'skipped', duration: null, execution: { id: 'e1', type: null, name: null } },
+        'orders:export over the last 7 days', 'Latest runs', ['Skipped', '–'], 'What happened during this run',
+    ],
+    [
+        'mail',
+        { mailable: '' },
+        { time, duration: 3_100, execution: request },
+        'Mail without a mailable over the last 7 days', 'Latest messages', ['GET /orders', '3.1 ms'], 'GET /orders',
+    ],
+    [
+        'notifications',
+        { notification: 'App\\Notifications\\Paid', channel: 'slack' },
+        { time, duration: 3_100, execution: request },
+        'App\\Notifications\\Paid over the last 7 days', 'Latest notifications', ['GET /orders', '3.1 ms'], 'GET /orders',
+    ],
+    [
+        'cache',
+        { key: 'cart:1' },
+        { time, event: 'write_failed', execution: request },
+        'cart:1 over the last 7 days', 'Latest events', ['Write failed', 'GET /orders'], 'GET /orders',
+    ],
+])('shows an event of %s, and leads to its execution', async (type, names, event, title, heading, cells, tooltip) => {
+    const html = await render({
+        type,
+        row: { id: 'a1', ...names },
+        opened: { id: 'a1', chart: { starts: [], series: {} }, rows: [event], total: 7 },
+    });
+    const shown = html.match(/<tbody>.*<\/tbody>/s)[0].replace(/<[^>]*>/g, '\n').split('\n').map((text) => text.trim()).filter(Boolean);
+
+    expect(html).toContain(title).toContain(heading).toContain(`href="/environments/abc/${type}/a1?period=7D"`);
+    expect(shown.slice(1)).toEqual(cells);
+    expect(executionLinks(html)).toEqual([['e1?period=7D', tooltip, expect.any(String)]]);
+});
+
+it.each([
+    ['requests', 'w-[46%]'],
+    ['exceptions', 'w-[30%]'],
+])('gives the chart of %s its width, also while it loads', async (type, width) => {
+    const names = { exception: 'RuntimeException', location: 'a.php:1' };
+
+    for (const loaded of [undefined, { ...opened, rows: [] }]) {
+        expect(await render({ type, row: { ...row, ...names }, opened: loaded })).toMatch(new RegExp(`class="${RegExp.escape(width)} `));
+    }
+});

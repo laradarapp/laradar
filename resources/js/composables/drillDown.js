@@ -278,6 +278,8 @@ export const drillDown = {
             { key: 'unhandled', label: 'Unhandled', colour: '--error' },
         ],
         chartTitle: (period) => `Exceptions per ${names[period].unit}`,
+        // the width of the chart in an open row, where the columns below need more room than usual (optional)
+        chartClass: 'w-[30%]',
         columns: [
             time,
             { key: 'message', label: 'Message' },

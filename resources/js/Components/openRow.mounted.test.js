@@ -3,7 +3,16 @@ import { nextTick, reactive } from 'vue';
 import { router } from '@inertiajs/vue3';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { mount } from '../testing/mount.js';
+import Cache from '../Pages/Events/Cache.vue';
+import Commands from '../Pages/Events/Commands.vue';
+import Exceptions from '../Pages/Events/Exceptions.vue';
+import Jobs from '../Pages/Events/Jobs.vue';
+import Mail from '../Pages/Events/Mail.vue';
+import Notifications from '../Pages/Events/Notifications.vue';
+import OutgoingRequests from '../Pages/Events/OutgoingRequests.vue';
+import Queries from '../Pages/Events/Queries.vue';
 import Requests from '../Pages/Events/Requests.vue';
+import ScheduledTasks from '../Pages/Events/ScheduledTasks.vue';
 
 const listeners = vi.hoisted(() => ({}));
 const page = vi.hoisted(() => ({}));
@@ -29,7 +38,7 @@ const openedOf = (id, total) => ({ id, chart: { starts: [], series: {} }, rows: 
 
 let props, mounted;
 
-async function open(query = {}, rest = {}) {
+async function open(query = {}, rest = {}, component = Requests) {
     Object.assign(page, { url: '/environments/abc/requests?period=7D&page=2', props: { environment: { uuid: 'abc' } } });
     props = reactive({
         period: { value: '7D', width: 21_600, now: 1_798_600_000 },
@@ -40,7 +49,7 @@ async function open(query = {}, rest = {}) {
         table: { rows: [rowOf('a1', '/a'), rowOf('b2', '/b')], total: 27, page: 2, per_page: 25 },
         ...rest,
     });
-    mounted = mount(Requests, props);
+    mounted = mount(component, props);
     await nextTick();
 }
 
@@ -191,4 +200,32 @@ it('opens nothing for a hash that matches no row', async () => {
 
     expect(openRows()).toEqual([]);
     expect(mounted.text()).not.toContain('over the last').not.toContain('Loading');
+});
+
+const lastSeen = '2026-12-29T14:02:11.482000Z';
+
+it.each([
+    ['Queries', Queries, { query: '/a', connection: 'pgsql', total_time: 1 }],
+    ['Outgoing requests', OutgoingRequests, { host: '/a' }],
+    ['Jobs', Jobs, { job: '/a', queue: 'default', queued: 1, processed: 1, released: 0, failed: 0 }],
+    ['Exceptions', Exceptions, { exception: '/a', message: 'm', location: 'a.php:1', is_unhandled: true, users: 1, last_seen: lastSeen }],
+    ['Commands', Commands, { command: '/a', successful: 1, failed: 0 }],
+    ['Scheduled tasks', ScheduledTasks, { task: '/a', schedule: '* * * * *', processed: 1, skipped: 0, failed: 0, last_run: lastSeen }],
+    ['Mail', Mail, { mailable: '/a', sent: 1, last_sent: lastSeen }],
+    ['Notifications', Notifications, { notification: '/a', channel: 'mail', sent: 1, last_sent: lastSeen }],
+    ['Cache', Cache, { key: '/a', hits: 1, misses: 0, hit_rate: 1, writes: 0, deletes: 0, failures: 0 }],
+])('opens a row on the page %s too, and asks for it again with the whole page', async (_, component, names) => {
+    const table = { rows: [{ ...rowOf('a1', '/a'), ...names }], total: 1, page: 1, per_page: 25 };
+    await open({}, { table }, component);
+    await click(line('/a').children[1]);
+
+    expect(chevron('/a').props['aria-expanded']).toBe(true);
+    expect(visits()).toEqual([['/environments/abc/requests?period=7D&page=2&open=a1', ['opened', 'query']]]);
+
+    await answer({ query: { open: 'a1' }, opened: openedOf('a1', 7) });
+    expect(mounted.text()).toContain('/a over the last 7 days').not.toContain('Loading');
+
+    await open({ open: 'a1' }, { summary: null, chart: null, table: null, opened: null }, component);
+    await tryAgain();
+    expect(router.visit.mock.calls[0][1].only).toContain('opened');
 });
