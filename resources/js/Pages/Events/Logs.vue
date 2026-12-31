@@ -5,6 +5,7 @@ import { ChevronDown, ChevronRight } from '@lucide/vue';
 import AppEventPage from '@/Components/AppEventPage.vue';
 import AppFigureCard from '@/Components/AppFigureCard.vue';
 import AppTable from '@/Components/AppTable.vue';
+import AppSelect from '@/Components/Form/AppSelect.vue';
 import { executionHref, executionName, shortExecutionName } from '@/composables/execution.js';
 import { formatExactTime } from '@/composables/formatTime.js';
 import { classOfLevel } from '@/composables/logLevels.js';
@@ -16,6 +17,8 @@ const props = defineProps({
     period: { type: Object, required: true },
     periods: { type: Array, required: true },
     query: { type: Object, required: true },
+    // those that the lines can be narrowed to
+    levels: { type: Array, required: true },
     summary: { type: [Object, null], default: undefined },
     chart: { type: [Object, null], default: undefined },
     table: { type: [Object, null], default: undefined },
@@ -54,9 +57,32 @@ function toggle(id) {
     }
 }
 
+// The choice shows at once, before the lines arrive.
+const level = ref(props.query.level ?? '');
+
+watch(
+    () => props.query,
+    (query) => (level.value = query.level ?? ''),
+);
+
+function choose(value, filter) {
+    level.value = value;
+    filter({ level: value || null });
+}
+
+const empty = computed(() => {
+    if (!props.query.level) {
+        return 'No line matches this search.';
+    }
+
+    return props.query.search === '' ? 'No line of this level in this period.' : 'No line of this level matches this search.';
+});
+
 const dotOf = (level) => (level.toLowerCase() === 'debug' ? 'bg-ink-faint' : dots[classOfLevel(level)]);
 
 const capitalise = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+
+const choices = computed(() => [{ value: '', label: 'All levels' }, ...props.levels.map((value) => ({ value, label: capitalise(value) }))]);
 </script>
 
 <template>
@@ -81,7 +107,7 @@ const capitalise = (text) => text.charAt(0).toUpperCase() + text.slice(1);
             :columns="columns"
             :rows="rows"
             row-key="id"
-            empty="No line matches this search."
+            :empty="empty"
             row-class="h-[41px]"
             :is-open="(id) => open.has(id)"
             :query="query"
@@ -89,6 +115,17 @@ const capitalise = (text) => text.charAt(0).toUpperCase() + text.slice(1);
             :noun="['line', 'lines']"
             search-label="Search messages"
         >
+            <template #filter="{ filter }">
+                <div class="w-36">
+                    <AppSelect
+                        :model-value="level"
+                        label="Level"
+                        hide-label
+                        :options="choices"
+                        @update:model-value="(value) => choose(value, filter)"
+                    />
+                </div>
+            </template>
             <template #toggle="{ row }">
                 <button
                     type="button"

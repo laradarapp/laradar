@@ -112,3 +112,32 @@ it('searches messages, in both orders and across pages', function (): void {
         ->and($messages('?search=ORDER&page=2'))->toBe(['Order 26 placed', 'Order 27 placed'])
         ->and(($this->show)('?search=ORDER')['table']['total'])->toBe(27);
 });
+
+it('lists the lines of one level, and leaves the figures and the chart as they are', function (): void {
+    storeRecords($this->environment, [
+        ...array_map(fn (int $number): string => ($this->line)($number, 'info', "Order {$number} placed"), range(1, 26)),
+        ($this->line)(30, 'ERROR', 'Order 30 refused'),
+        ($this->line)(31, 'error', 'Payment lost'),
+        ($this->line)(32, 'critical', 'Order 32 refused'),
+    ]);
+    $all = ($this->show)();
+    $errors = ($this->show)('?level=error');
+
+    expect($all['levels'])->toBe(['emergency', 'alert', 'critical', 'error', 'warning', 'notice', 'info', 'debug'])
+        ->and($errors['query']['level'])->toBe('error')
+        ->and(array_column($errors['table']['rows'], 'message'))->toBe(['Order 30 refused', 'Payment lost'])
+        ->and($errors['table']['total'])->toBe(2)
+        ->and($errors['summary'])->toBe($all['summary'])
+        ->and($errors['chart'])->toBe($all['chart'])
+        ->and(($this->show)('?level=info&page=2')['table'])->toMatchArray(['total' => 26, 'page' => 2])
+        ->and(($this->show)('?level=error&search=order')['table']['total'])->toBe(1)
+        ->and(($this->show)('?level=debug')['table'])->toMatchArray(['rows' => [], 'total' => 0]);
+});
+
+it('shows every line for a level that it does not know', function (string $query): void {
+    storeRecords($this->environment, [($this->line)(1, 'info', 'One'), ($this->line)(2, 'verbose', 'Two')]);
+
+    $props = ($this->show)($query);
+
+    expect($props['query']['level'])->toBeNull()->and($props['table']['total'])->toBe(2);
+})->with(['', '?level=', '?level=verbose', '?level=ERROR', '?level[]=error', '?level=%FF']);

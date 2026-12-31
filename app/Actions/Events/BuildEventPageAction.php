@@ -44,7 +44,10 @@ final readonly class BuildEventPageAction
 
         return [
             ...$query->periodProps(),
-            'query' => ['search' => $table->search, 'sort' => $table->sort, 'descending' => $table->descending, 'open' => $query->group],
+            'query' => [
+                'search' => $table->search, 'sort' => $table->sort, 'descending' => $table->descending, 'open' => $query->group,
+                ...($definition instanceof LogDefinition ? ['level' => $table->level] : []),
+            ],
             ...($this->deferFigures)([
                 'summary' => fn (): array => [
                     ...($this->summarise)($scope, $definition, $table->window),

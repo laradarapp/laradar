@@ -14,7 +14,7 @@ export const typed = ref({});
 export const firstPages = { page: null, exceptions_page: null };
 
 /**
- * Searches, sorts and pages the table of an event page, and opens a row of it. Each writes to the query string, so that the
+ * Searches, filters, sorts and pages the table of an event page, and opens a row of it. Each writes to the query string, so that the
  * view can be shared, and loads only what it changes.
  *
  * @param {{prop?: string, page?: string}} list the prop that holds the table, and the parameter of its page, where a page has
@@ -54,6 +54,10 @@ export function useEventQuery({ prop = 'table', page: pageParameter = 'page' } =
         },
         sort(key, descending) {
             visit({ sort: key, direction: descending ? 'desc' : 'asc' });
+        },
+        /** @param {Object<string, string|null>} changes of the query string that narrow the table in a way of its own */
+        filter(changes) {
+            visit(changes);
         },
         goTo(number) {
             visit({ [pageParameter]: number === 1 ? null : number });

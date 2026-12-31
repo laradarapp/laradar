@@ -31,6 +31,8 @@ final class ShowLogsController extends Controller
         return Inertia::render('Events/Logs', [
             'team' => new TeamResource($environment->team),
             'environment' => new EnvironmentResource($environment),
+            // The choices of the page.
+            'levels' => LogDefinition::LEVELS,
             ...$buildEventPage(
                 EventScope::forEnvironment($environment),
                 $definition,

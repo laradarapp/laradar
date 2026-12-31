@@ -28,7 +28,8 @@ const render = (context, execution = ['job', 'App\\Jobs\\ChargeCustomer'], id = 
     const props = {
         period: { value: period, width: 3_600, now: 1_798_600_000 },
         periods: ['1H', '24H'],
-        query: { search: '', sort: 'time', descending: true },
+        query: { search: '', sort: 'time', descending: true, open: null, level: null },
+        levels: ['error', 'info'],
         summary: { events: 1 },
         chart: { starts: [], series: {} },
         table: { rows: [row], total: 1, page: 1, per_page: 25 },

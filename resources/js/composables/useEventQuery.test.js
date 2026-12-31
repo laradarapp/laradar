@@ -154,3 +154,16 @@ it('turns the pages of one of two lists, and leaves the other', () => {
         ['/users/a1?period=7D&page=4&exceptions_page=2', ['table', 'query']],
     ]);
 });
+
+it('filters from the first page, with a search that still waits', () => {
+    query.filter({ level: 'error' });
+    query.search('new');
+    query.filter({ level: null });
+    vi.runAllTimers();
+
+    expect(visited()).toEqual([
+        '/requests?period=7D&search=old&sort=p95&direction=asc&level=error',
+        '/requests?period=7D&search=new&sort=p95&direction=asc',
+    ]);
+    expect(router.get.mock.calls[0][2].only).toEqual(['table', 'query']);
+});

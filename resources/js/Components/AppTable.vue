@@ -93,21 +93,25 @@ function rangeText() {
     <div data-card class="isolate overflow-hidden rounded-lg border border-line bg-surface">
         <slot name="heading" />
         <div v-if="searchLabel" class="flex h-13 items-center justify-between border-b border-line px-4">
-            <div class="relative">
-                <Search
-                    class="pointer-events-none absolute top-[9px] left-3 size-3.5 text-ink-faint"
-                    :stroke-width="1.8"
-                    aria-hidden="true"
-                />
-                <input
-                    type="search"
-                    :value="search"
-                    :placeholder="searchLabel"
-                    :aria-label="searchLabel"
-                    maxlength="200"
-                    class="h-8 w-75 rounded-md border border-line bg-page pr-3 pl-[34px] text-[13px] text-ink placeholder:text-ink-faint"
-                    @input="type"
-                />
+            <div class="flex items-center gap-3">
+                <div class="relative">
+                    <Search
+                        class="pointer-events-none absolute top-[9px] left-3 size-3.5 text-ink-faint"
+                        :stroke-width="1.8"
+                        aria-hidden="true"
+                    />
+                    <input
+                        type="search"
+                        :value="search"
+                        :placeholder="searchLabel"
+                        :aria-label="searchLabel"
+                        maxlength="200"
+                        class="h-8 w-75 rounded-md border border-line bg-page pr-3 pl-[34px] text-[13px] text-ink placeholder:text-ink-faint"
+                        @input="type"
+                    />
+                </div>
+                <!-- Its function `filter` changes the query string, along with a search that still waits. -->
+                <slot name="filter" :filter="eventQuery.filter" />
             </div>
             <p class="text-xs text-ink-muted" aria-live="polite">{{ formatNumberOf(paging.total, noun) }}</p>
         </div>

@@ -51,6 +51,7 @@ final class ShowEventsRequest extends FormRequest
             $definition->defaultSort(),
             search: mb_substr($this->text('search'), 0, self::LONGEST_SEARCH),
             group: $definition instanceof LogDefinition ? null : $this->openRow(),
+            level: $definition instanceof LogDefinition ? $this->level() : null,
         );
     }
 
@@ -97,8 +98,13 @@ final class ShowEventsRequest extends FormRequest
     /**
      * @param  list<string>  $sorts
      */
-    private function pageQuery(array $sorts, string $defaultSort, string $search = '', ?string $group = null): EventPageQueryDto
-    {
+    private function pageQuery(
+        array $sorts,
+        string $defaultSort,
+        string $search = '',
+        ?string $group = null,
+        ?string $level = null,
+    ): EventPageQueryDto {
         $retentionDays = $this->retentionDays();
         $period = $this->period();
         $sort = $this->text('sort');
@@ -113,6 +119,7 @@ final class ShowEventsRequest extends FormRequest
                 sort: $isKnown ? $sort : $defaultSort,
                 descending: ! $isKnown || $this->text('direction') !== 'asc',
                 page: $this->pageNumber('page'),
+                level: $level,
             ),
             group: $group,
         );
@@ -133,6 +140,16 @@ final class ShowEventsRequest extends FormRequest
         $group = $this->text('open');
 
         return preg_match('/^[0-9a-f]{32}$/D', $group) === 1 ? $group : null;
+    }
+
+    /**
+     * @return string|null the only level to list, or null for all of them
+     */
+    private function level(): ?string
+    {
+        $level = $this->text('level');
+
+        return in_array($level, LogDefinition::LEVELS, true) ? $level : null;
     }
 
     private function retentionDays(): int

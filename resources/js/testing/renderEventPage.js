@@ -9,6 +9,8 @@ export function renderEventPageHtml(page, summary, rows = [], period = '24H') {
         period: { value: period, width: 3_600, now: 1_798_600_000 },
         periods: ['1H', '24H'],
         query: { search: '', sort: '', descending: true },
+        // of the log lines
+        levels: [],
         summary,
         chart: { starts: [], series: {} },
         table: { rows, total: rows.length, page: 1, per_page: 25 },

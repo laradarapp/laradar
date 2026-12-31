@@ -52,7 +52,7 @@ it('opens at once, and loads its figures afterwards', function (string $page, st
             ->where('environment.uuid', $this->environment->uuid)
             ->where('period', ['value' => '24H', 'width' => 3_600, 'now' => now()->getTimestamp()])
             ->where('periods', ['1H', '24H', '7D', '14D', '30D'])
-            ->where('query', ['search' => '', 'sort' => $sort, 'descending' => true, 'open' => null])
+            ->where('query', ['search' => '', 'sort' => $sort, 'descending' => true, 'open' => null, ...($page === 'logs' ? ['level' => null] : [])])
             ->missing('summary')->missing('chart')->missing('table')->missing('opened'),
     );
 
@@ -64,11 +64,13 @@ it('opens at once, and loads its figures afterwards', function (string $page, st
 })->with('event pages');
 
 it('opens the same view from a shared address', function (string $page, string $component, string $sort): void {
-    $props = eventPage($this->user, ($this->url)($page, "?period=7D&search=%20Zo%C3%AB&sort={$sort}&direction=asc&page=2"));
+    $props = eventPage($this->user, ($this->url)($page, "?period=7D&search=%20Zo%C3%AB&sort={$sort}&direction=asc&page=2&level=error"));
 
     expect($props['period']['value'])->toBe('7D')
         ->and($props['chart']['starts'])->toHaveCount(28)
-        ->and($props['query'])->toBe(['search' => 'Zoë', 'sort' => $sort, 'descending' => false, 'open' => null]);
+        ->and($props['query'])->toBe([
+            'search' => 'Zoë', 'sort' => $sort, 'descending' => false, 'open' => null, ...($page === 'logs' ? ['level' => 'error'] : []),
+        ]);
 })->with('event pages');
 
 it('shows the default for whatever it cannot use', function (string $query): void {
