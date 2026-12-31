@@ -8,6 +8,7 @@ use App\Enums\Period;
 use App\Models\Environment;
 use App\Services\ClickHouse\ClickHouse;
 use App\Services\ClickHouse\ClickHouseException;
+use App\Services\ClickHouse\Definitions\LogDefinition;
 use App\Services\ClickHouse\EventScope;
 use Illuminate\Support\Str;
 
@@ -106,6 +107,22 @@ it('lists and counts the lines of one level, however it is written', function (P
         ->and(($this->list)(['level' => 'debug'], $period))->toBe(['rows' => [], 'total' => 0, 'page' => 1])
         ->and(($this->list)([], $period)['total'])->toBe(33);
 })->with([Period::Hour, Period::Day]);
+
+it('tells every level from the others, in both orders', function (): void {
+    ($this->store)(array_merge(...array_map(fn (string $level): array => [
+        ['level' => $level, 'message' => 'new'],
+        ['level' => strtoupper($level), 'message' => 'old', 'timestamp' => now()->subMinute()->format('Y-m-d H:i:s.u')],
+    ], LogDefinition::LEVELS)));
+
+    foreach (LogDefinition::LEVELS as $level) {
+        $rows = fn (bool $descending): array => array_column(
+            ($this->list)(['level' => $level, 'descending' => $descending])['rows'], 'message', 'level',
+        );
+
+        expect($rows(true))->toBe([$level => 'new', strtoupper($level) => 'old'])
+            ->and($rows(false))->toBe([strtoupper($level) => 'old', $level => 'new']);
+    }
+});
 
 it('fails instead of returning nothing when ClickHouse is unreachable', function (): void {
     config(['laradar.clickhouse.port' => 1]);

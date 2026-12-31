@@ -79,7 +79,7 @@ it('shows what an execution was, and what was recorded during it', function (str
     'request of a guest' => ['request', ['method' => 'GET', 'domain' => '', 'path' => '/', 'user' => '', 'server' => null], ['name' => 'GET /', 'user' => null, 'user_group' => null, 'attempt' => null, 'server' => null]],
     'job' => [
         'job_attempt', ['class' => 'App\Jobs\Charge', 'queue' => 'payments', 'job_id' => 'abc', 'outcome' => 'failed', 'attempt' => 2, 'server' => 'worker-1'],
-        ['type' => 'job', 'name' => 'App\Jobs\Charge', 'result' => 'failed', 'queue' => 'payments', 'job_id' => 'abc', 'user' => null, 'attempt' => 2, 'server' => 'worker-1'],
+        ['type' => 'job', 'name' => 'App\Jobs\Charge', 'result' => 'failed', 'queue' => 'payments', 'job_id' => 'abc', 'user' => null, 'user_group' => null, 'attempt' => 2, 'server' => 'worker-1'],
     ],
     'command' => ['command', ['name' => 'orders:export'], ['type' => 'command', 'name' => 'orders:export']],
     'scheduled task' => [

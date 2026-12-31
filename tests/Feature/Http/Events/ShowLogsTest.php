@@ -140,4 +140,4 @@ it('shows every line for a level that it does not know', function (string $query
     $props = ($this->show)($query);
 
     expect($props['query']['level'])->toBeNull()->and($props['table']['total'])->toBe(2);
-})->with(['', '?level=', '?level=verbose', '?level=ERROR', '?level[]=error', '?level=%FF']);
+})->with(['', '?level=', '?level=verbose', '?level=fatal', '?level=ERROR', '?level[]=error', '?level=%FF']);
