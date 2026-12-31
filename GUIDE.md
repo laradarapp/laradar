@@ -2,14 +2,14 @@
 
 For a Laravel developer with a Linux server. You need to know neither PostgreSQL nor ClickHouse.
 
-> **Nothing is published yet.** The commands of this guide were run on 30 December 2026 with images built locally: on a server with Debian 13, x86_64 and
+> The commands of this guide were run on 30 December 2026 with images built locally: on a server with Debian 13, x86_64 and
 > ext4, and in Docker on a Mac with an Apple processor. What is still to be shown stands [at the end](#not-shown-yet).
 
-<!-- ADDRESS-TO-FILL-IN: RELEASE below, and the image in compose.yaml. -->
+The version that this guide installs, and the address of its `compose.yaml` and `compose.env.example`. The first commands below use both:
 
 ```bash
 VERSION=0.1.0
-RELEASE=ADDRESS-TO-FILL-IN     # holds compose.yaml and compose.env.example of this version
+RELEASE="https://raw.githubusercontent.com/laradarapp/laradar/v$VERSION"
 ```
 
 **Install:** [Before you begin](#before-you-begin) · [First steps](#first-steps) · [Settings](#settings) ·
@@ -185,9 +185,8 @@ docker compose exec app php artisan laradar:user --disable-two-factor   # for a 
 
 ## Connecting an app
 
-The settings page of an environment has these steps too, with its address and token filled in. The README of **laradar-beacon** explains each.
-
-<!-- ADDRESS-TO-FILL-IN: link the READMEs of laradar-beacon and laradar-watcher here. -->
+The settings page of an environment has these steps too, with its address and token filled in. The README of
+[laradar-beacon](https://github.com/laradarapp/laradar-beacon#readme) explains each.
 
 1. In the app:
 
@@ -195,6 +194,7 @@ The settings page of an environment has these steps too, with its address and to
    composer require laradarapp/laradar-beacon
    ```
 
+   If Composer does not find the package, that README says what to type.
 2. In the app's `.env`, with the token of the environment:
 
    ```ini
@@ -217,7 +217,8 @@ guide, which sends them. It downloads that program the first time.
 
 - **One watcher for each server of the app.** If several servers run the same app, each has its own, with the same token.
 - **Restart `laradar:watch` after a deploy and after a changed `.env`,** and cache the configuration again before that. It reads its settings only when it starts.
-- **As a service of its own:** the watcher also runs without PHP, under a user of its own. The README of laradar-watcher explains it. The app then needs
+- **As a service of its own:** the watcher also runs without PHP, under a user of its own. The README of
+  [laradar-watcher](https://github.com/laradarapp/laradar-watcher#readme) explains it. The app then needs
   `LARADAR_ENABLED=true` instead of the address and the token, and the [shared directory](#shared-file-permissions).
 
 ## Shared file permissions
@@ -251,8 +252,8 @@ sudo install --directory --group=www-data --mode=2775 storage/laradar
 
 ## Measured overhead
 
-What recording costs an app. **These are measurements, not a promise.** They were made on 30 December 2026 on an Apple M4 with macOS that also
-did other work. Linux figures do not exist yet.
+What recording costs an app. **These are measurements, not a promise.** Those in the tables were made on 30 December 2026 on an Apple M4 with macOS
+that also did other work.
 
 | In one process, median | PHP 8.3 | PHP 8.4 | Our budget |
 | --- | --- | --- | --- |
@@ -270,8 +271,12 @@ did other work. Linux figures do not exist yet.
 | All workers busy, 100 events a request | 24% | **33%** | 30% |
 
 **The figures in bold are over the budget** that we set ourselves. The runs with PHP 8.4 in the second table were badly disturbed by other
-programs. A real app spends far more time on a request, so its share is smaller. `tests/benchmark.md` and `tests/load.md` of laradar-beacon have
-every run.
+programs. A real app spends far more time on a request, so its share is smaller.
+
+On a Linux server with x86_64, newer code added 0.20 to 0.27 ms to a request with 100 events and 0.65 to 0.95 ms to one with 500, and 16 to 18% fewer requests
+came through with all workers busy, while two clients gave no usable figure. Every run is in
+[tests/benchmark.md](https://github.com/laradarapp/laradar-beacon/blob/dev/tests/benchmark.md) and
+[tests/load.md](https://github.com/laradarapp/laradar-beacon/blob/dev/tests/load.md) of laradar-beacon.
 
 ## A slow or network disk
 

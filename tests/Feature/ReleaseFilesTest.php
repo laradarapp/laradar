@@ -18,6 +18,18 @@ beforeEach(function (): void {
     $this->offered = $matches;
 });
 
+it('names the published image and files of one version', function (): void {
+    preg_match_all('/^  image: (.+)$/m', $this->compose, $images);
+    preg_match_all('/^(?:VERSION|RELEASE)=.*$/m', file_get_contents(base_path('GUIDE.md')), $guide);
+
+    expect($images[1])->toHaveCount(1)
+        ->and($images[1][0])->toMatch('~^ghcr\.io/laradarapp/laradar:\d+\.\d+\.\d+$~')
+        ->and($guide[0])->toBe([
+            'VERSION='.explode(':', $images[1][0])[1],
+            'RELEASE="https://raw.githubusercontent.com/laradarapp/laradar/v$VERSION"',
+        ]);
+});
+
 it('lets the web server pass on the largest batch', function (): void {
     preg_match('/^\s*max_size (\d+)([A-Za-z]*)$/m', file_get_contents(base_path('Caddyfile')), $size);
 
