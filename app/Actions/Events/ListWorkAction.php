@@ -9,6 +9,7 @@ use App\Services\ClickHouse\ClickHouse;
 use App\Services\ClickHouse\Definitions\EventDefinition;
 use App\Services\ClickHouse\Definitions\RunsWork;
 use App\Services\ClickHouse\EventScope;
+use App\Services\Spool\RecordFields;
 use InvalidArgumentException;
 
 /**
@@ -76,6 +77,9 @@ final readonly class ListWorkAction
         ];
     }
 
+    /**
+     * The name as events hold it, which can be shorter than the one that the execution has itself.
+     */
     private function name(EventScope $scope, EventDefinition&RunsWork $definition, string $group): ?string
     {
         $rows = $this->clickHouse->select(
@@ -86,7 +90,7 @@ final readonly class ListWorkAction
             ['group' => $group],
         );
 
-        return $rows[0]['name'] ?? null;
+        return isset($rows[0]) ? RecordFields::executionName($rows[0]['name']) : null;
     }
 
     /**

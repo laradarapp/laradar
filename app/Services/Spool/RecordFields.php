@@ -84,6 +84,14 @@ final readonly class RecordFields
     }
 
     /**
+     * @return string the name of an execution as it is stored with the events that it made
+     */
+    public static function executionName(string|int|float $name): string
+    {
+        return self::cut($name, self::MAX_NAME_BYTES);
+    }
+
+    /**
      * @throws UnreadableRecordException
      */
     public function timestamp(): int
@@ -214,7 +222,7 @@ final readonly class RecordFields
             return ['', ''];
         }
 
-        return [$type, self::cut($name, self::MAX_NAME_BYTES)];
+        return [$type, self::executionName($name)];
     }
 
     /**

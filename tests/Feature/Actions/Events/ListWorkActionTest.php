@@ -89,6 +89,17 @@ it('lists the first 20, says how many there are and cuts long statements', funct
         ->and($work['rows'][19]['total_time'])->toBe(2);
 });
 
+it('finds the work of an execution whose name is longer than events hold', function (int $bytes): void {
+    // The last character that fits begins within the limit and ends after it.
+    $name = str_repeat('a', 2_099).str_repeat('é', intdiv($bytes - 2_099, 2));
+    ($this->insert)('command_events', ['name' => $name, 'group_hash' => md5('1')]);
+    ($this->insert)('query_events', [
+        'execution_type' => 'command', 'execution_name' => str_repeat('a', 2_099), 'sql' => 'select 1', 'duration' => 5,
+    ]);
+
+    expect(array_column(($this->list)(new CommandDefinition)['rows'], 'label'))->toBe(['select 1']);
+})->with(['a little longer' => 2_101, 'longer than ClickHouse takes as a parameter' => 200_001]);
+
 it('refuses another table', function (): void {
     ($this->list)(new CommandDefinition, 'cache_events');
 })->throws(InvalidArgumentException::class);
