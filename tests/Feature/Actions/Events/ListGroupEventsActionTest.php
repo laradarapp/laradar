@@ -60,7 +60,11 @@ it('lists the events of one group as they were stored, by time and by any durati
         ($this->insert)($table, [['timestamp' => $time, 'execution_id' => $id, ...$event]]);
         // Another group, which must not appear.
         ($this->insert)($table, [['timestamp' => $time, ...$event, 'group_hash' => md5('2')]]);
-        $rows[] = array_combine([...$columns, 'execution'], [$time, ...$shown, ['id' => $id, 'type' => null, 'name' => null]]);
+        $rows[] = [
+            ...array_combine([...$columns, 'execution'], [$time, ...$shown, ['id' => $id, 'type' => null, 'name' => null]]),
+            // What leads to the page of the user.
+            ...(isset($event['user']) ? ['user_group' => $event['user'] === '' ? null : md5($event['user'])] : []),
+        ];
     }
 
     // The newest is the first above, and the durations are in no order there.
@@ -201,7 +205,10 @@ it('calls a user by username, name or id, and a guest nothing', function (): voi
         ['user_id' => '2', 'name' => 'Tom', 'username' => ''],
     ]), Str::uuid7().':user_details');
 
-    expect(array_column(($this->list)(new RequestDefinition)['rows'], 'user'))->toBe(['zoe@acme.test', 'Tom', '3', null, 'zoe@acme.test']);
+    $rows = ($this->list)(new RequestDefinition)['rows'];
+
+    expect(array_column($rows, 'user'))->toBe(['zoe@acme.test', 'Tom', '3', null, 'zoe@acme.test'])
+        ->and(array_column($rows, 'user_group'))->toBe([md5('1'), md5('2'), md5('3'), null, md5('1')]);
 });
 
 it('shows both of two exceptions that differ only in their message', function (): void {

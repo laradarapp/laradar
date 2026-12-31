@@ -10,6 +10,7 @@ use App\DTOs\Events\WindowDto;
 use App\Services\ClickHouse\ClickHouse;
 use App\Services\ClickHouse\Definitions\EventDefinition;
 use App\Services\ClickHouse\Definitions\HasGroupPage;
+use App\Services\ClickHouse\Definitions\UserDefinition;
 use App\Services\ClickHouse\EventScope;
 use InvalidArgumentException;
 
@@ -47,10 +48,12 @@ final readonly class ListGroupEventsAction
      * @param  string  $group  its hash
      * @return array{rows: list<array<string, mixed>>, total: int, page: int, last_page: int} the page is 1 if the one
      *                                                                                        asked for is past the last
-     *                                                                                        that can be reached. A user
-     *                                                                                        is null for a guest, and
-     *                                                                                        an `execution` where its id
-     *                                                                                        leads nowhere
+     *                                                                                        that can be reached. A row
+     *                                                                                        with a `user` has the hash
+     *                                                                                        of the id as `user_group`,
+     *                                                                                        both null for a guest. An
+     *                                                                                        `execution` is null where
+     *                                                                                        its id leads nowhere
      */
     public function __invoke(
         EventScope $scope,
@@ -147,7 +150,9 @@ final readonly class ListGroupEventsAction
         $names = ($this->findUserNames)($scope, $ids);
 
         return array_map(fn (array $row): array => [
-            ...$row, 'user' => $row['user'] === '' ? null : $names[$row['user']] ?? $row['user'],
+            ...$row,
+            'user' => $row['user'] === '' ? null : $names[$row['user']] ?? $row['user'],
+            'user_group' => $row['user'] === '' ? null : UserDefinition::hashOf($row['user']),
         ], $rows);
     }
 

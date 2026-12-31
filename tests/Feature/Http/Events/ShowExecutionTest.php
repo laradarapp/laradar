@@ -25,7 +25,7 @@ beforeEach(function (): void {
     $this->nothing = fn (string $id): array => [
         'execution' => [
             'id' => $id, 'type' => null, 'name' => null, 'group' => null, 'result' => null, 'moment' => null, 'duration' => null,
-            'user' => null, 'queue' => null, 'job_id' => null, 'attempt' => null, 'expression' => null, 'server' => null, 'queued_by' => null,
+            'user' => null, 'user_group' => null, 'queue' => null, 'job_id' => null, 'attempt' => null, 'expression' => null, 'server' => null, 'queued_by' => null,
         ],
         'timeline' => ['rows' => [], 'total' => 0],
     ];
@@ -74,9 +74,9 @@ it('shows what an execution was, and what was recorded during it', function (str
 })->with([
     'request' => [
         'request', ['method' => 'POST', 'domain' => '', 'path' => '/checkout', 'status' => 500, 'user' => '7'],
-        ['type' => 'request', 'name' => 'POST /checkout', 'result' => '500', 'user' => 'zoe@acme.test'],
+        ['type' => 'request', 'name' => 'POST /checkout', 'result' => '500', 'user' => 'zoe@acme.test', 'user_group' => md5('7')],
     ],
-    'request of a guest' => ['request', ['method' => 'GET', 'domain' => '', 'path' => '/', 'user' => '', 'server' => null], ['name' => 'GET /', 'user' => null, 'attempt' => null, 'server' => null]],
+    'request of a guest' => ['request', ['method' => 'GET', 'domain' => '', 'path' => '/', 'user' => '', 'server' => null], ['name' => 'GET /', 'user' => null, 'user_group' => null, 'attempt' => null, 'server' => null]],
     'job' => [
         'job_attempt', ['class' => 'App\Jobs\Charge', 'queue' => 'payments', 'job_id' => 'abc', 'outcome' => 'failed', 'attempt' => 2, 'server' => 'worker-1'],
         ['type' => 'job', 'name' => 'App\Jobs\Charge', 'result' => 'failed', 'queue' => 'payments', 'job_id' => 'abc', 'user' => null, 'attempt' => 2, 'server' => 'worker-1'],

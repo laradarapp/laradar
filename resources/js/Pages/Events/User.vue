@@ -5,8 +5,7 @@ import AppEventPage from '@/Components/AppEventPage.vue';
 import AppFigureCard from '@/Components/AppFigureCard.vue';
 import AppTable from '@/Components/AppTable.vue';
 import { changeQuery } from '@/composables/changeQuery.js';
-import { drillDown } from '@/composables/drillDown.js';
-import { executionHref } from '@/composables/execution.js';
+import { drillDown, eventHref } from '@/composables/drillDown.js';
 import { formatLength } from '@/composables/formatCount.js';
 
 defineOptions({ inheritAttrs: false });
@@ -38,6 +37,7 @@ const lists = [
     { ...definition.lists.table, prop: 'table', page: 'page' },
     { ...definition.lists.exceptions, prop: 'exceptions', page: 'exceptions_page' },
 ].map((list) => ({ ...list, linked: list.columns.filter(({ leadsTo }) => leadsTo) }));
+const hrefOf = (column, row) => eventHref(column, row, page.props.environment.uuid, props.period.value);
 
 // Two events can be equal in every column, so each is known by its place on the page.
 const rowsOf = ({ rows }) => rows.map((row, id) => ({ id, ...row }));
@@ -84,15 +84,15 @@ const rowsOf = ({ rows }) => rows.map((row, id) => ({ id, ...row }));
                     <p class="text-xs text-ink-muted" aria-live="polite">{{ formatLength(props[list.prop], list.lines) }}</p>
                 </div>
             </template>
-            <template v-for="{ key, format, leadsTo } in list.linked" :key="key" #[key]="{ row }">
+            <template v-for="column in list.linked" :key="column.key" #[column.key]="{ row }">
                 <Link
-                    v-if="row.execution"
-                    :href="executionHref(page.props.environment.uuid, row.execution.id, period.value)"
+                    v-if="hrefOf(column, row)"
+                    :href="hrefOf(column, row)"
                     class="block truncate text-accent-ink hover:underline"
-                    :title="leadsTo(row)"
-                    >{{ format(row[key]) }}</Link
+                    :title="column.leadsTo(row)"
+                    >{{ column.format(row[column.key]) }}</Link
                 >
-                <template v-else>{{ format(row[key]) }}</template>
+                <template v-else>{{ column.format(row[column.key]) }}</template>
             </template>
             <template #label="{ row }">
                 <span class="block truncate" :title="row.label">{{ row.label }}</span>

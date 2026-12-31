@@ -9,6 +9,7 @@ use App\DTOs\Events\OpenExceptionDto;
 use App\Enums\Period;
 use App\Http\Resources\Events\ExecutionEventResource;
 use App\Http\Resources\Events\ExecutionResource;
+use App\Services\ClickHouse\Definitions\UserDefinition;
 use App\Services\ClickHouse\EventScope;
 
 /**
@@ -72,7 +73,11 @@ final readonly class BuildExecutionPageAction
     {
         $id = $execution['user'] ?? '';
 
-        return $id === '' ? $execution : [...$execution, 'user' => ($this->findUserNames)($scope, [$id])[$id] ?? $id];
+        return $id === '' ? $execution : [
+            ...$execution,
+            'user' => ($this->findUserNames)($scope, [$id])[$id] ?? $id,
+            'user_group' => UserDefinition::hashOf($id),
+        ];
     }
 
     /**

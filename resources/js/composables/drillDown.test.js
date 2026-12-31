@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { drillDown } from './drillDown.js';
+import { drillDown, eventHref } from './drillDown.js';
 
 it.each([
     ['requests', { method: 'GET', route: '/orders' }, 'GET /orders', null],
@@ -105,7 +105,7 @@ it.each([
     [execution(null, null), 'Not recorded yet', 'What is known of it'],
 ])('says what ran an event that is no execution itself: %j', (ranBy, text, title) => {
     for (const type of ['queries', 'outgoing-requests', 'exceptions', 'mail', 'notifications', 'cache']) {
-        const linked = drillDown[type].columns.filter(({ leadsTo }) => leadsTo);
+        const linked = drillDown[type].columns.filter(({ leadsTo, path }) => leadsTo && !path);
 
         expect(linked.map(({ label }) => label)).toEqual(['Ran by']);
         expect(linked[0].format(ranBy)).toBe(text);
@@ -125,7 +125,7 @@ it.each([
     ['users', { outcome: 200 }, 'What happened during this request'],
     ['users', { outcome: 'handled' }, 'What happened around this exception'],
 ])('leads from the time of %s %j to an execution', (type, event, title) => {
-    const linked = drillDown[type].columns.filter(({ leadsTo }) => leadsTo);
+    const linked = drillDown[type].columns.filter(({ leadsTo, path }) => leadsTo && !path);
 
     expect(linked.map(({ key }) => key)).toEqual(['time']);
     expect(linked[0].leadsTo(event)).toBe(title);
@@ -158,4 +158,25 @@ it('lists the requests and the exceptions of a user apart, in one order', () => 
     expect(table.columns.map(({ label }) => label)).toEqual(['Time', 'Status', 'Request', 'Duration']);
     expect(exceptions.columns.map(({ label }) => label)).toEqual(['Time', 'Exception', 'Message', 'State']);
     expect([...table.columns, ...exceptions.columns].filter(({ sortable }) => sortable)).toEqual([]);
+});
+
+it('leads from the user of a request or an exception to their page, and from a guest nowhere', () => {
+    const leading = Object.entries(drillDown).filter(([, { columns }]) => columns.some(({ path }) => path));
+    expect(leading.map(([type]) => type)).toEqual(['requests', 'exceptions']);
+
+    for (const [, { columns }] of leading) {
+        const column = columns.find(({ path }) => path);
+
+        expect(column.key).toBe('user');
+        expect(column.leadsTo({ user: 'zoe@acme.test' })).toBe('zoe@acme.test');
+        expect(eventHref(column, { user_group: 'u1', execution: { id: 'e1' } }, 'abc', '7D')).toBe('/environments/abc/users/u1?period=7D');
+        expect(eventHref(column, { user_group: null, execution: { id: 'e1' } }, 'abc', '7D')).toBeNull();
+    }
+});
+
+it('leads from any other column to the execution of the event, if its id leads somewhere', () => {
+    const [time] = drillDown.requests.columns;
+
+    expect(eventHref(time, { user_group: 'u1', execution: { id: 'e1' } }, 'abc', '7D')).toBe('/environments/abc/executions/e1?period=7D');
+    expect(eventHref(time, { user_group: 'u1', execution: null }, 'abc', '7D')).toBeNull();
 });

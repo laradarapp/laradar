@@ -1,6 +1,7 @@
 import { comparePeriods } from './comparePeriods.js';
 import { countColumn, durationColumn } from './eventColumns.js';
-import { callerKind, callerName, executionTypes, linkedExecution, linkedExecutionTitle } from './execution.js';
+import { changeQuery } from './changeQuery.js';
+import { callerKind, callerName, executionHref, executionTypes, linkedExecution, linkedExecutionTitle } from './execution.js';
 import { formatCount, formatHeadline, formatNumberOf } from './formatCount.js';
 import { formatDuration } from './formatDuration.js';
 import { formatShare } from './formatPercent.js';
@@ -153,8 +154,8 @@ const cacheTones = { hit: 'ok', miss: 'warning', write_failed: 'error', delete_f
 const capitalise = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /*
- * The columns of one event. A width includes the space between columns. One with `leadsTo` links to the execution of the event,
- * where that has a page, and this gives the tooltip.
+ * The columns of one event. A width includes the space between columns. One with `leadsTo` is a link, and this gives the tooltip.
+ * It leads to the execution of the event, or to the page of the environment whose path `path` gives. Either may be null.
  */
 const time = {
     key: 'time',
@@ -171,6 +172,13 @@ const ranBy = {
     cell: 'font-mono text-xs',
     format: linkedExecution,
     leadsTo: ({ execution }) => linkedExecutionTitle(execution),
+};
+const user = {
+    key: 'user',
+    label: 'User',
+    path: ({ user_group: group }) => (group ? `users/${group}` : null),
+    // The name again, because a long one is cut off.
+    leadsTo: ({ user: name }) => name,
 };
 const duration = durationColumn('duration', 'Duration', 'w-[116px]');
 
@@ -271,7 +279,7 @@ export const drillDown = {
         columns: [
             { ...time, leadsTo: () => 'What happened during this request' },
             status,
-            { key: 'user', label: 'User', format: (user) => user ?? 'Guest' },
+            { ...user, format: (name) => name ?? 'Guest' },
             duration,
         ],
     },
@@ -363,7 +371,7 @@ export const drillDown = {
                 tone: (handled) => (handled ? null : 'error'),
             },
             // One in a job or a command has no visitor at all, so nobody is not a guest.
-            { key: 'user', label: 'User', class: 'w-[110px]', cell: 'truncate', format: (user) => user ?? '–' },
+            { ...user, class: 'w-[110px]', cell: 'truncate', format: (name) => name ?? '–' },
             { ...ranBy, class: 'w-[130px]' },
         ],
     },
@@ -522,3 +530,21 @@ export const drillDown = {
         },
     },
 };
+
+/**
+ * Where a column of an event with `leadsTo` leads, in the same period.
+ *
+ * @param {{path?: (event: object) => string|null}} column
+ * @param {{execution: {id: string}|null}} event
+ * @param {string} environment its UUID
+ * @returns {string|null} null when there is no such page
+ */
+export function eventHref({ path }, event, environment, period) {
+    if (!path) {
+        return event.execution && executionHref(environment, event.execution.id, period);
+    }
+
+    const target = path(event);
+
+    return target && changeQuery(`/environments/${environment}/${target}`, { period });
+}

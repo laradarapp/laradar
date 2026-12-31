@@ -5,8 +5,7 @@ import AppBadge from '@/Components/AppBadge.vue';
 import AppButton from '@/Components/AppButton.vue';
 import AppEventChart from '@/Components/AppEventChart.vue';
 import { changeQuery } from '@/composables/changeQuery.js';
-import { drillDown } from '@/composables/drillDown.js';
-import { executionHref } from '@/composables/execution.js';
+import { drillDown, eventHref } from '@/composables/drillDown.js';
 import { formatCount } from '@/composables/formatCount.js';
 import { periods as names } from '@/composables/periods.js';
 
@@ -31,6 +30,7 @@ const chartClass = computed(() => definition.value.chartClass ?? 'w-[46%]');
 const isLoaded = computed(() => props.opened?.id === props.row.id);
 const title = computed(() => `${definition.value.nameOf(props.row)} over the last ${names[props.period.value].name}`);
 const textOf = ({ key, format }, event) => (format ? format(event[key]) : event[key]);
+const hrefOf = (column, event) => eventHref(column, event, page.props.environment.uuid, props.period.value);
 const href = computed(() =>
     changeQuery(`/environments/${page.props.environment.uuid}/${props.type}/${props.row.id}`, { period: props.period.value }),
 );
@@ -72,8 +72,8 @@ const href = computed(() =>
                                     {{ textOf(column, event) }}
                                 </AppBadge>
                                 <Link
-                                    v-else-if="column.leadsTo && event.execution"
-                                    :href="executionHref(page.props.environment.uuid, event.execution.id, period.value)"
+                                    v-else-if="column.leadsTo && hrefOf(column, event)"
+                                    :href="hrefOf(column, event)"
                                     class="text-accent-ink hover:underline"
                                     :title="column.leadsTo(event)"
                                     >{{ textOf(column, event) }}</Link

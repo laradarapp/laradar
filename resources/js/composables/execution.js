@@ -83,6 +83,9 @@ function durationFigure({ result, duration }) {
     return { label: 'Duration', value: '–', note: result === 'skipped' ? 'It did not run' : 'Ran in the background' };
 }
 
+/** Who sent a request. */
+const userFigure = ({ user, user_group: group }, hrefOf) => ({ label: 'User', value: user ?? 'Guest', href: group ? hrefOf(`users/${group}`) : undefined });
+
 /** What queued the job of an attempt. None is stored for a job that ran synchronously. */
 function queuedByFigure(queuedBy, hrefOf) {
     const figure = { label: 'Queued by', value: linkedExecution(queuedBy) };
@@ -110,7 +113,7 @@ export function executionFigures(execution, hrefOf) {
         durationFigure(execution),
         { label: momentLabel(execution), value: formatExactTime(moment, moment), note: formatDate(moment) },
         ...{
-            request: () => [{ label: 'User', value: execution.user ?? 'Guest' }],
+            request: () => [userFigure(execution, hrefOf)],
             job: () => [
                 recordedFigure('Attempt', execution.attempt),
                 { label: 'Queue', value: execution.queue || '–', note: execution.job_id ? `Job ${execution.job_id}` : undefined },

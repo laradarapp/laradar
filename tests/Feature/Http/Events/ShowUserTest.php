@@ -211,3 +211,30 @@ describe('the open row of a user', function (): void {
         ($this->partial)(($this->users)('1207'), 'Events/Users', 'opened')->assertForbidden();
     });
 });
+
+it('is where the user of a stored request, exception and execution leads', function (): void {
+    // An id that could not stand in an address itself.
+    $user = 'zoë/müller@example.com';
+    $id = (string) Str::uuid7(now());
+    storeRecords($this->environment, [
+        ($this->event)('request', 1, ['user' => $user, 'execution_id' => $id]),
+        ($this->event)('exception', 1, ['user' => $user, 'execution_id' => $id]),
+    ]);
+    $environment = "/environments/{$this->environment->uuid}";
+    $execution = eventPage($this->user, "{$environment}/executions/{$id}");
+    $hashes = [$execution['execution']['user_group']];
+
+    foreach (['requests', 'exceptions'] as $type) {
+        $group = eventPage($this->user, "{$environment}/{$type}")['table']['rows'][0]['id'];
+        $hashes[] = eventPage($this->user, "{$environment}/{$type}/{$group}")['table']['rows'][0]['user_group'];
+        $hashes[] = eventPage($this->user, "{$environment}/{$type}?open={$group}", 'opened')['opened']['rows'][0]['user_group'];
+    }
+
+    expect(array_unique($hashes))->toHaveCount(1);
+
+    $props = eventPage($this->user, "{$environment}/users/{$hashes[0]}");
+
+    expect($props['person'])->toMatchArray(['id' => $user, 'name' => $user])
+        ->and($props['summary'])->toBe(['events' => 2, 'requests' => 1, 'exceptions' => 1])
+        ->and($props['table']['rows'][0]['execution'])->toBe(['id' => $id]);
+});

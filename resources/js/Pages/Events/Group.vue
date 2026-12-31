@@ -7,8 +7,7 @@ import AppTable from '@/Components/AppTable.vue';
 import AppStackTrace from '@/Components/AppStackTrace.vue';
 import AppWorkTable from '@/Components/AppWorkTable.vue';
 import { changeQuery } from '@/composables/changeQuery.js';
-import { drillDown, workTables } from '@/composables/drillDown.js';
-import { executionHref } from '@/composables/execution.js';
+import { drillDown, eventHref, workTables } from '@/composables/drillDown.js';
 import { formatLength } from '@/composables/formatCount.js';
 import { formatExactTime } from '@/composables/formatTime.js';
 import { useFiguresRequest } from '@/composables/useFiguresRequest.js';
@@ -58,6 +57,7 @@ const back = computed(() => ({
 const rows = computed(() => props.table.rows.map((row, id) => ({ id, ...row })));
 
 const linked = computed(() => definition.value.columns.filter(({ leadsTo }) => leadsTo));
+const hrefOf = (column, row) => eventHref(column, row, page.props.environment.uuid, props.period.value);
 </script>
 
 <template>
@@ -117,15 +117,15 @@ const linked = computed(() => definition.value.columns.filter(({ leadsTo }) => l
                     <p class="text-xs text-ink-muted" aria-live="polite">{{ formatLength(table, definition.lines) }}</p>
                 </div>
             </template>
-            <template v-for="{ key, format, leadsTo } in linked" :key="key" #[key]="{ row }">
+            <template v-for="column in linked" :key="column.key" #[column.key]="{ row }">
                 <Link
-                    v-if="row.execution"
-                    :href="executionHref(page.props.environment.uuid, row.execution.id, period.value)"
+                    v-if="hrefOf(column, row)"
+                    :href="hrefOf(column, row)"
                     class="block truncate text-accent-ink hover:underline"
-                    :title="leadsTo(row)"
-                    >{{ format(row[key]) }}</Link
+                    :title="column.leadsTo(row)"
+                    >{{ column.format(row[column.key]) }}</Link
                 >
-                <template v-else>{{ format(row[key]) }}</template>
+                <template v-else>{{ column.format(row[column.key]) }}</template>
             </template>
             <template #detail>
                 <AppStackTrace :opened="openedRow" :has-failed="hasOpenFailed" @retry="retry" />

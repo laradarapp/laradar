@@ -26,6 +26,8 @@ final class ExecutionResource extends EventResource
             'moment' => $this->resource['moment'] ?? null,
             'duration' => $this->resource['duration'] ?? null,
             'user' => ($this->resource['user'] ?? '') === '' ? null : $this->resource['user'],
+            // The hash in the address of the user's page.
+            'user_group' => $this->resource['user_group'] ?? null,
             'queue' => $this->resource['queue'] ?? null,
             'job_id' => $this->resource['job_id'] ?? null,
             // Of a job attempt, and only from a beacon that records it.

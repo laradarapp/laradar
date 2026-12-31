@@ -205,6 +205,14 @@ it.each([
     expect(links(await render(type, { table }))).toEqual([]);
 });
 
+it.each(['requests', 'exceptions'])('leads from the user of one of the %s to their page, unless it is a guest', async (type) => {
+    const links = (html) => [...html.matchAll(/<a href="([^"]*\/users\/[^"]*)"[^>]*>([^<]*)</g)].map(([, ...parts]) => parts);
+    const table = { rows: [{ ...types[type].row, user: 'zoe@acme.test', user_group: 'u1' }], total: 1, page: 1, last_page: 1, per_page: 50 };
+
+    expect(links(await render(type, { table }))).toEqual([['/environments/abc/users/u1?period=7D', 'zoe@acme.test']]);
+    expect(links(await render(type))).toEqual([]);
+});
+
 const callers = {
     rows: [
         { type: 'job', name: 'App\\Jobs\\Import', group: 'j1', total: 1_204, total_time: 9_400_000, average: 7_800 },

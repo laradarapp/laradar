@@ -22,6 +22,7 @@ const own = {
     moment: Date.UTC(2026, 11, 29, 14, 2, 11, 482) * 1_000 + 123,
     duration: 100_000,
     user: 'zoe@acme.test',
+    user_group: 'u1',
     queue: '',
     job_id: '',
     attempt: null,
@@ -44,7 +45,7 @@ const back = (html) => html.match(/<header.*?<a href="([^"]*)" aria-label="([^"]
 
 it.each([
     ['a request', {}, 'Status\n500\nDuration\n100 ms\nStarted\n14:02:11.482\n29 December 2026\nUser\nzoe@acme.test\nServer\nweb-1\n', 'requests/a1', 'All requests to this route'],
-    ['a request of a guest', { user: null, server: null }, 'User\nGuest\nServer\n–\nNot recorded\n', 'requests/a1', 'All requests to this route'],
+    ['a request of a guest', { user: null, user_group: null, server: null }, 'User\nGuest\nServer\n–\nNot recorded\n', 'requests/a1', 'All requests to this route'],
     [
         'a job',
         { type: 'job', name: 'App\\Jobs\\Charge', result: 'released', queue: 'payments', job_id: 'j-1', attempt: 2, queued_by: null },
@@ -67,6 +68,11 @@ it.each([
     expect(textOf(html)).toContain(figures);
     expect(back(html)).toEqual([`/environments/abc/${path}?period=7D`, label]);
     expect(html).not.toContain('the-trace');
+});
+
+it('leads to the user of a request, in the same period', async () => {
+    expect(await render(own)).toMatch(/<a href="\/environments\/abc\/users\/u1\?period=7D"[^>]*>zoe@acme\.test<\/a>/);
+    expect(await render({ ...own, user: null, user_group: null })).not.toContain('/users/');
 });
 
 it('shows each kind of event, with a link to its group if it has one', async () => {

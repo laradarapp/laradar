@@ -23,8 +23,8 @@ const opened = {
     id: 'a1',
     chart,
     rows: [
-        { time: '2026-12-29T14:02:11.482000Z', status: 500, user: 'maria@acme.test', duration: 1_310_000, execution: { id: 'e1', type: null, name: null } },
-        { time: '2026-12-29T14:02:09.482000Z', status: 200, user: null, duration: 388_000, execution: null },
+        { time: '2026-12-29T14:02:11.482000Z', status: 500, user: 'maria@acme.test', user_group: 'u1', duration: 1_310_000, execution: { id: 'e1', type: null, name: null } },
+        { time: '2026-12-29T14:02:09.482000Z', status: 200, user: null, user_group: null, duration: 388_000, execution: null },
     ],
     total: 40_110,
 };
@@ -70,6 +70,12 @@ const executionLinks = (html) =>
 
 it('leads to each request, unless its id leads nowhere', async () => {
     expect(executionLinks(await render({ opened }))).toEqual([['e1?period=7D', 'What happened during this request', expect.any(String)]]);
+});
+
+it('leads to the user of each request, and a guest nowhere', async () => {
+    const links = [...(await render({ opened })).matchAll(/<a href="([^"]*\/users\/[^"]*)"[^>]*title="([^"]*)"[^>]*>([^<]*)</g)];
+
+    expect(links.map(([, ...parts]) => parts)).toEqual([['/environments/abc/users/u1?period=7D', 'maria@acme.test', 'maria@acme.test']]);
 });
 
 it('names what ran each query, and leads to it', async () => {
