@@ -21,7 +21,7 @@ const props = defineProps({
 });
 
 const definition = drillDown.jobs;
-const { isOpen, opened: openedRow, hasFailed, toggle, retry } = useOpenRow(props);
+const { isOpen, opened: openedRow, hasFailed, toggle, retry, alsoAsk } = useOpenRow(props);
 
 const columns = [
     { key: 'job', label: 'Job', sortable: true },
@@ -46,6 +46,7 @@ const columns = [
         :summary="summary"
         :chart="chart"
         :table="table"
+        :also-ask="alsoAsk"
     >
         <AppFigureCard
             :title="definition.chartTitle(period.value)"

@@ -14,17 +14,21 @@ export function useOpenRow(props) {
     const clicked = ref();
     const open = computed(() => (clicked.value === undefined ? props.query.open : clicked.value));
 
-    const hasFailed = useFiguresRequest('opened', () => open.value !== null && props.opened !== null && props.opened?.id !== open.value);
-
-    watch(
-        () => props.query,
-        () => (clicked.value = undefined),
+    // An answer that is still awaited when the request ends will not come, whatever an earlier one said.
+    const hasFailed = useFiguresRequest(
+        'opened',
+        () => open.value !== null && (clicked.value !== undefined || (props.opened !== null && props.opened?.id !== open.value)),
     );
+
+    const forgetClick = () => (clicked.value = undefined);
+
+    // For going back. The answer to a click may leave it as it is: Inertia keeps the old object when the new one is equal.
+    watch(() => props.query, forgetClick);
 
     function show(id) {
         clicked.value = id;
         hasFailed.value = false;
-        eventQuery.open(id);
+        eventQuery.open(id, { onSuccess: forgetClick });
     }
 
     return {
@@ -38,5 +42,7 @@ export function useOpenRow(props) {
         }),
         toggle: (id) => show(id === open.value ? null : id),
         retry: () => show(open.value),
+        /** what "Try again" of the whole page has to ask for as well */
+        alsoAsk: computed(() => (open.value === null ? [] : ['opened'])),
     };
 }

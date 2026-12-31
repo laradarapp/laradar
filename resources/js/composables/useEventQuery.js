@@ -55,15 +55,16 @@ export function useEventQuery() {
         /**
          * @param {string|null} id of the row. The others close, because only one is open; null closes it too. After any
          *     other change the row may not be there any more.
+         * @param {{onSuccess?: () => void}} options
          */
-        open(id) {
+        open(id, options = {}) {
             const isSearching = typed.value.search !== undefined;
             const number = new URLSearchParams(page.url.split('?')[1]).get('page');
 
             // A search that still waits is made along with it, or the address and the table would disagree.
             visit(
                 { open: id, page: isSearching ? null : number },
-                { only: [...(isSearching ? ['table'] : []), 'opened', 'query'] },
+                { only: [...(isSearching ? ['table'] : []), 'opened', 'query'], ...options },
             );
         },
     };

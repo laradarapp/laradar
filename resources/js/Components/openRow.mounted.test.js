@@ -18,6 +18,7 @@ vi.mock('@inertiajs/vue3', () => ({
             return () => listeners[name].delete(listener);
         },
         get: vi.fn(),
+        visit: vi.fn(),
     },
     usePage: () => page,
 }));
@@ -56,9 +57,15 @@ const line = (route) => chevron(route).parent.parent;
 const openRows = () => ['/a', '/b'].filter((route) => chevron(route).props['aria-expanded'] === true);
 const visits = () => router.get.mock.calls.map(([url, , { only }]) => [url, only]);
 
-/** What Inertia does when the answer arrives. */
+/** What Inertia does when the answer to the last visit arrives. It keeps the object of a prop that is equal to the old one. */
 async function answer(changes) {
-    Object.assign(props, { ...changes, query: { ...props.query, ...changes.query } });
+    for (const [name, value] of Object.entries({ ...changes, query: { ...props.query, ...changes.query } })) {
+        if (JSON.stringify(value) !== JSON.stringify(props[name])) {
+            props[name] = value;
+        }
+    }
+
+    router.get.mock.lastCall[2].onSuccess();
     await finish();
 }
 
@@ -69,7 +76,12 @@ async function finish() {
     await nextTick();
 }
 
-beforeEach(() => router.get.mockClear());
+const tryAgain = () => click(mounted.all('button').find(({ children }) => children.some(({ text }) => text.includes('Try again'))));
+
+beforeEach(() => {
+    router.get.mockClear();
+    router.visit.mockClear();
+});
 
 it('opens a row at once, with one visit, and closes it with a second click', async () => {
     await open();
@@ -117,8 +129,7 @@ it('says that the events could not be loaded, and tries again', async () => {
     expect(openRows()).toEqual(['/a']);
     expect(mounted.text()).toContain('The request for these events failed.');
 
-    const retry = mounted.all('button').find(({ children }) => children.some(({ text }) => text.includes('Try again')));
-    await click(retry);
+    await tryAgain();
     expect(visits()[1]).toEqual(visits()[0]);
     expect(openRows()).toEqual(['/a']);
     expect(mounted.text()).toContain('Loading');
@@ -130,6 +141,49 @@ it('says that the events could not be loaded, and tries again', async () => {
     // Which says nothing about another row.
     await click(line('/b'));
     expect(mounted.text()).toContain('Loading').not.toContain('cannot reach');
+});
+
+it('shows the result of trying again, although the address stays the same', async () => {
+    // A shared link, opened while ClickHouse was unavailable.
+    await open({ open: 'a1' }, { opened: null });
+    const { query } = props;
+    expect(mounted.text()).toContain('cannot reach its event storage');
+
+    // It still is.
+    await tryAgain();
+    expect(mounted.text()).toContain('Loading').not.toContain('cannot reach');
+    await answer({ opened: null });
+    expect(mounted.text()).toContain('cannot reach its event storage').not.toContain('Loading');
+
+    // The request itself fails, which the earlier answer must not hide.
+    await tryAgain();
+    await finish();
+    expect(mounted.text()).toContain('The request for these events failed.').not.toContain('Loading');
+
+    await tryAgain();
+    await answer({ opened: openedOf('a1', 3) });
+    expect(mounted.text()).toContain('GET /a over the last 7 days').not.toContain('Loading');
+    expect(props.query).toBe(query);
+});
+
+it('shows a row that was left and clicked again before any answer', async () => {
+    await open({ open: 'a1' }, { opened: openedOf('a1', 1) });
+    await click(line('/b'));
+    await click(line('/a'));
+    await answer({ opened: openedOf('a1', 2) });
+
+    expect(openRows()).toEqual(['/a']);
+    expect(mounted.text()).toContain('GET /a over the last 7 days').not.toContain('Loading');
+});
+
+it.each([
+    ['a1', ['opened']],
+    [null, []],
+])('asks for the open row too when the whole page tries again, with %s open', async (id, more) => {
+    await open({ open: id }, { summary: null, chart: null, table: null, opened: null });
+    await tryAgain();
+
+    expect(router.visit.mock.calls[0][1].only).toEqual(['period', 'summary', 'chart', 'table', 'query', ...more]);
 });
 
 it('opens nothing for a hash that matches no row', async () => {

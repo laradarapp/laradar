@@ -122,6 +122,13 @@ it('opens and closes a row on the same page, and asks for nothing else', () => {
     ]);
 });
 
+it('says when the answer to opening a row is there', () => {
+    const onSuccess = vi.fn();
+    query.open('b2', { onSuccess });
+
+    expect(router.get.mock.calls[0][2]).toMatchObject({ only: ['opened', 'query'], onSuccess });
+});
+
 it('makes a search that still waits when a row opens', () => {
     query.search('new');
     query.open('b2');

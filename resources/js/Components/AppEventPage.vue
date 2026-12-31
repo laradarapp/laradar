@@ -24,11 +24,11 @@ const props = defineProps({
     summary: { type: [Object, null], default: undefined },
     chart: { type: [Object, null], default: undefined },
     table: { type: [Object, null], default: undefined },
-    // The next three are for the page of one group. { href, label } of the page with all groups
+    // The next two are for the page of one group. { href, label } of the page with all groups
     back: { type: Object, default: null },
     // what else to say beside the period
     addition: { type: String, default: null },
-    // the names of further props that arrive with the figures
+    // the names of further props to ask for with the figures
     alsoAsk: { type: Array, default: () => [] },
 });
 
