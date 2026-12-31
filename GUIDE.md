@@ -273,8 +273,8 @@ that also did other work.
 **The figures in bold are over the budget** that we set ourselves. The runs with PHP 8.4 in the second table were badly disturbed by other
 programs. A real app spends far more time on a request, so its share is smaller.
 
-On a Linux server with x86_64, newer code added 0.20 to 0.27 ms to a request with 100 events and 0.65 to 0.95 ms to one with 500, and 16 to 18% fewer requests
-came through with all workers busy, while two clients gave no usable figure. Every run is in
+On a server with Debian 13, x86_64 and 4 vCPUs, on 31 December 2026, newer code added 0.18 to 0.24 ms to a request with 100 events and 0.77 to 0.84 ms to one with 500,
+and 16 to 19% fewer requests came through with all workers busy, all within the budget. Two clients gave no usable figure: more requests came through with the package than without. Every run is in
 [tests/benchmark.md](https://github.com/laradarapp/laradar-beacon/blob/dev/tests/benchmark.md) and
 [tests/load.md](https://github.com/laradarapp/laradar-beacon/blob/dev/tests/load.md) of laradar-beacon.
 
