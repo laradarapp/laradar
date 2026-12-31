@@ -27,6 +27,22 @@ export function shortExecutionName(type, name) {
     return executionName(type, type === 'job' ? shortClassName(name) : name);
 }
 
+/** The kind of what ran an event, such as "Scheduled task". */
+export const callerKind = ({ type }) => (type === null ? '–' : capitalise(type.replaceAll('_', ' ')));
+
+/** Its name, with the class of a job alone. Events from an older beacon do not say what ran them. */
+export function callerName({ type, name }) {
+    if (type === null) {
+        return 'Not recorded';
+    }
+
+    if (type === 'request' && name === '') {
+        return 'Requests without a route';
+    }
+
+    return type === 'job' ? shortClassName(name) : name;
+}
+
 /**
  * What to call an execution that another page leads to.
  *

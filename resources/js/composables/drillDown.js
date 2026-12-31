@@ -1,6 +1,6 @@
 import { comparePeriods } from './comparePeriods.js';
-import { durationColumn } from './eventColumns.js';
-import { linkedExecution, linkedExecutionTitle } from './execution.js';
+import { countColumn, durationColumn } from './eventColumns.js';
+import { callerKind, callerName, executionTypes, linkedExecution, linkedExecutionTitle } from './execution.js';
 import { formatCount, formatHeadline, formatNumberOf } from './formatCount.js';
 import { formatDuration } from './formatDuration.js';
 import { formatShare } from './formatPercent.js';
@@ -174,6 +174,58 @@ const ranBy = {
 };
 const duration = durationColumn('duration', 'Duration', 'w-[116px]');
 
+/** The number, the total time and the average of each row of the tables of callers and of work. */
+const usage = [
+    { ...countColumn('total', 'Count', 'w-[104px]'), sortable: false },
+    { ...durationColumn('total_time', 'Total time', 'w-[116px]'), sortable: false },
+    { ...durationColumn('average', 'Average', 'w-[108px]'), sortable: false },
+];
+const what = { cell: 'font-mono text-xs' };
+
+/*
+ * The tables on the page of one group: what ran its events, or what it ran itself. `leadsTo` gives the path of the page of a
+ * row's group, or null.
+ */
+const callers = {
+    prop: 'callers',
+    title: 'Ran by',
+    noun: ['caller', 'callers'],
+    columns: [
+        { key: 'kind', label: 'Kind', class: 'w-[138px]', cell: 'text-xs text-ink-secondary' },
+        { ...what, key: 'name', label: 'Name' },
+        ...usage,
+    ],
+    rowOf: (row) => ({ ...row, id: `${row.type}:${row.name}`, kind: callerKind(row), name: callerName(row), title: row.name || undefined }),
+    leadsTo: ({ type, group }) => (group === null ? null : `${executionTypes[type].path}/${group}`),
+};
+const callersWithoutTime = { ...callers, columns: callers.columns.filter(({ key }) => !['total_time', 'average'].includes(key)) };
+
+const ranQueries = {
+    prop: 'queries',
+    title: 'Queries it ran',
+    noun: ['query', 'queries'],
+    columns: [{ ...what, key: 'name', label: 'Query' }, { key: 'detail', label: 'Connection', class: 'w-[104px]', cell: 'truncate text-xs text-ink-muted' }, ...usage],
+    rowOf: (row) => ({ ...row, id: row.group, name: row.label, title: row.label }),
+    leadsTo: ({ group }) => `queries/${group}`,
+};
+const ranRequests = {
+    prop: 'outgoing_requests',
+    title: 'Outgoing requests it made',
+    noun: ['host', 'hosts'],
+    columns: [{ ...what, key: 'name', label: 'Host' }, ...usage],
+    rowOf: ranQueries.rowOf,
+    leadsTo: ({ group }) => `outgoing-requests/${group}`,
+};
+
+/** Those of one type. */
+export function workTables({ covers, columns }) {
+    if (covers) {
+        return [ranQueries, ranRequests];
+    }
+
+    return [columns.some(({ key }) => key === 'duration') ? callers : callersWithoutTime];
+}
+
 export const drillDown = {
     requests: {
         title: 'Requests',
@@ -192,6 +244,12 @@ export const drillDown = {
         figures: (summary, period) => responseFigures('Requests', summary, period),
         series: responseSeries,
         chartTitle: (period) => `Requests by response per ${names[period].unit}`,
+        // The page of one group then lists the queries and outgoing requests that it ran, and no callers. This says what those
+        // tables cover beside the group itself, or gives null (optional)
+        covers: ({ route }) =>
+            route === ''
+                ? 'Covers unmatched requests of every method, and what was recorded before a route was known.'
+                : 'Covers this route on all of its domains.',
         columns: [
             { ...time, leadsTo: () => 'What happened during this request' },
             status,
@@ -245,6 +303,7 @@ export const drillDown = {
             { key: 'failed', label: 'Failed', colour: '--error' },
         ],
         chartTitle: (period) => `Job attempts per ${names[period].unit}`,
+        covers: () => 'Covers this job on all of its queues.',
         columns: [
             {
                 ...time,
@@ -302,6 +361,7 @@ export const drillDown = {
             { key: 'failed', label: 'Failed', colour: '--error' },
         ],
         chartTitle: (period) => `Command runs per ${names[period].unit}`,
+        covers: () => null,
         columns: [
             { ...time, leadsTo: () => 'What happened during this run' },
             { key: 'outcome', label: 'Outcome', format: capitalise, tone: (outcome) => commandTones[outcome] ?? null },
@@ -323,6 +383,7 @@ export const drillDown = {
             { key: 'failed', label: 'Failed', colour: '--error' },
         ],
         chartTitle: (period) => `Task runs per ${names[period].unit}`,
+        covers: () => 'Covers this task on all of its schedules.',
         columns: [
             {
                 ...time,

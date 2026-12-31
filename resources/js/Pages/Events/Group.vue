@@ -4,10 +4,12 @@ import { Link, usePage } from '@inertiajs/vue3';
 import AppEventPage from '@/Components/AppEventPage.vue';
 import AppFigureCard from '@/Components/AppFigureCard.vue';
 import AppTable from '@/Components/AppTable.vue';
+import AppWorkTable from '@/Components/AppWorkTable.vue';
 import { changeQuery } from '@/composables/changeQuery.js';
-import { drillDown } from '@/composables/drillDown.js';
+import { drillDown, workTables } from '@/composables/drillDown.js';
 import { executionHref } from '@/composables/execution.js';
 import { formatCount, formatNumberOf } from '@/composables/formatCount.js';
+import { useFiguresRequest } from '@/composables/useFiguresRequest.js';
 
 defineOptions({ inheritAttrs: false });
 
@@ -22,10 +24,20 @@ const props = defineProps({
     table: { type: [Object, null], default: undefined },
     // The columns that name it. null when nothing is stored of it, or nothing can be read.
     group: { type: [Object, null], default: undefined },
+    // What ran its events, or what it ran itself: { rows, total }, in a request of their own. Which of them there are depends on
+    // the type.
+    callers: { type: [Object, null], default: undefined },
+    queries: { type: [Object, null], default: undefined },
+    outgoing_requests: { type: [Object, null], default: undefined },
 });
 
 const page = usePage();
 const definition = computed(() => drillDown[props.type]);
+
+// Here, and not in the tables: their request can end before the figures arrive, which is when the tables appear.
+const hasFailed = Object.fromEntries(
+    ['callers', 'queries', 'outgoing_requests'].map((prop) => [prop, useFiguresRequest(prop, () => props[prop] === undefined)]),
+);
 
 const title = computed(() => (props.group ? definition.value.nameOf(props.group) : definition.value.group));
 const back = computed(() => ({
@@ -77,6 +89,15 @@ const count = computed(() => {
             :chart="chart"
             :width="period.width"
             :series="definition.series"
+        />
+        <AppWorkTable
+            v-for="work in workTables(definition)"
+            :key="work.prop"
+            :table="work"
+            :work="props[work.prop]"
+            :has-failed="hasFailed[work.prop].value"
+            :note="group ? definition.covers?.(group) : null"
+            :period="period.value"
         />
         <AppTable
             :columns="definition.columns"

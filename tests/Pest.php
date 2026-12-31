@@ -88,16 +88,17 @@ function eventRecord(string $type, array $changes = []): string
 /**
  * Opens an event page as the browser does: first the page, then the figures that it asks for afterwards.
  *
+ * @param  string  $group  of the figures
  * @return array<string, mixed> its props
  */
-function eventPage(User $user, string $url): array
+function eventPage(User $user, string $url, string $group = 'figures'): array
 {
     $props = [];
 
-    test()->actingAs($user)->get($url)->assertOk()->assertInertia(function (AssertableInertia $page) use (&$props): void {
+    test()->actingAs($user)->get($url)->assertOk()->assertInertia(function (AssertableInertia $page) use (&$props, $group): void {
         $props = $page->missing('summary')->missing('chart')->missing('table')->toArray()['props'];
 
-        $page->loadDeferredProps('figures', function (AssertableInertia $page) use (&$props): void {
+        $page->loadDeferredProps($group, function (AssertableInertia $page) use (&$props): void {
             $props = [...$props, ...$page->toArray()['props']];
         });
     });

@@ -204,3 +204,77 @@ it.each([
     const table = { rows: [{ ...types[type].row, execution: null }], total: 1, page: 1, last_page: 1, per_page: 50 };
     expect(links(await render(type, { table }))).toEqual([]);
 });
+
+const callers = {
+    rows: [
+        { type: 'job', name: 'App\\Jobs\\Import', group: 'j1', total: 1_204, total_time: 9_400_000, average: 7_800 },
+        { type: 'request', name: 'GET /orders', group: null, total: 3, total_time: 3_000, average: 1_000 },
+        { type: 'request', name: '', group: null, total: 2, total_time: 2_000, average: 1_000 },
+        { type: null, name: '', group: null, total: 1, total_time: 900, average: 900 },
+    ],
+    total: 312,
+};
+const work = { rows: [{ group: 'q1', label: 'select "a"', detail: 'pgsql', total: 7, total_time: 14_000, average: 2_000 }], total: 1 };
+
+/** The text of the table or card with this heading, by line. */
+function section(html, heading) {
+    const [, rest] = html.split(new RegExp(`<h2[^>]*>${heading}`));
+
+    return rest
+        ?.split('<h2')[0]
+        .replace(/<[^>]*>/g, '\n')
+        .replace(/\s*\n\s*/g, '\n');
+}
+
+it.each(['queries', 'outgoing-requests', 'mail', 'notifications'])('shows what ran %s, with their time', async (type) => {
+    const html = await render(type, { callers });
+    const text = section(html, 'Ran by<');
+
+    expect(text).toContain('\n4 of 312\n').toContain('\nTotal time\n');
+    expect(text).toContain('\nJob\nImport\n1,204\n9.4 s\n7.8 ms\n');
+    expect(text).toContain('\nRequest\nGET /orders\n3\n').toContain('\nRequest\nRequests without a route\n2\n');
+    expect(text).toContain('\n–\nNot recorded\n1\n');
+    // Only what is known leads anywhere, and in the same period.
+    expect(html).toMatch(/<a[^>]*href="\/environments\/abc\/jobs\/j1\?period=7D"[^>]*title="App\\Jobs\\Import"/);
+    expect(html).not.toContain('/requests/null').not.toContain('it ran<').not.toContain('it made<');
+});
+
+it.each(['exceptions', 'cache'])('shows what ran %s without a time, which they do not have', async (type) => {
+    const rows = callers.rows.map((row) => ({ ...row, total_time: null, average: null }));
+    const text = section(await render(type, { callers: { rows, total: 4 } }), 'Ran by<');
+
+    expect(text).toContain('\nJob\nImport\n1,204\nRequest\n').toContain('\n4 callers\n').not.toContain('Total time');
+});
+
+it.each([
+    ['requests', 'Covers this route on all of its domains.'],
+    ['jobs', 'Covers this job on all of its queues.'],
+    ['commands', null],
+    ['scheduled-tasks', 'Covers this task on all of its schedules.'],
+])('shows what %s ran', async (type, note) => {
+    const requests = { rows: [{ ...work.rows[0], group: 'h1', label: 'a.example.com', detail: '' }], total: 1 };
+    const html = await render(type, { queries: work, outgoing_requests: requests });
+
+    expect(section(html, 'Queries it ran')).toContain('\nselect "a"\npgsql\n7\n14 ms\n2 ms\n').toContain('\n1 query\n');
+    expect(section(html, 'Outgoing requests it made')).toContain('\na.example.com\n7\n14 ms\n2 ms\n').toContain('\n1 host\n');
+    expect(html).toContain('/environments/abc/queries/q1?period=7D').toContain('/environments/abc/outgoing-requests/h1?period=7D');
+    expect(html.split('Covers ').length - 1).toBe(note ? 2 : 0);
+    expect(html).toContain(note ?? '').not.toContain('Ran by<');
+});
+
+it('says what the group without a route covers', async () => {
+    const html = await render('requests', { group: { method: 'GET', route: '' }, queries: work, outgoing_requests: work });
+
+    expect(html).toContain('Covers unmatched requests of every method, and what was recorded before a route was known.');
+});
+
+it('says so when nothing ran, loads apart from the figures, and is unavailable alone', async () => {
+    const html = await render('commands', { queries: { rows: [], total: 0 }, outgoing_requests: null });
+
+    expect(section(html, 'Queries it ran')).toContain('Events stored by an older laradar-beacon do not say what ran them.');
+    expect(html).toContain('Outgoing requests it made: unavailable').toContain('Try again').toContain('All runs<');
+
+    const loading = await render('queries');
+    expect(loading).toMatch(/Ran by<span[^>]*>: loading/);
+    expect(loading).toContain('All queries<');
+});

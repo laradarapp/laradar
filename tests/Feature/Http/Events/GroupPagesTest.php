@@ -14,19 +14,24 @@ use Inertia\Testing\AssertableInertia;
 /*
  * What the pages of one group have in common. Each adds its path, a record of the type, and what names its group.
  */
-dataset('group pages', [
-    'requests' => ['requests', 'request', ['domain' => '', 'path' => '/checkout', 'method' => 'POST'], ['method' => 'POST', 'route' => '/checkout']],
-    'queries' => ['queries', 'query', ['sql' => 'select 1', 'connection' => 'pgsql'], ['query' => 'select 1', 'connection' => 'pgsql']],
-    'outgoing requests' => ['outgoing-requests', 'outgoing_request', ['host' => 'api.example.com'], ['host' => 'api.example.com']],
-    'jobs' => ['jobs', 'job_attempt', ['class' => 'App\Jobs\Charge', 'queue' => 'default'], ['job' => 'App\Jobs\Charge', 'queue' => 'default']],
-    'exceptions' => ['exceptions', 'exception', ['class' => 'LogicException', 'file' => 'app/Cart.php', 'line' => 88], ['exception' => 'LogicException', 'location' => 'app/Cart.php:88']],
-    'commands' => ['commands', 'command', ['name' => 'orders:export'], ['command' => 'orders:export']],
-    'scheduled tasks' => ['scheduled-tasks', 'scheduled_task', ['name' => 'orders:export', 'expression' => '0 3 * * *'], ['task' => 'orders:export', 'schedule' => '0 3 * * *']],
-    'mail' => ['mail', 'mail', ['class' => 'App\Mail\Receipt'], ['mailable' => 'App\Mail\Receipt']],
-    'notifications' => ['notifications', 'notification', ['class' => 'App\Notifications\Paid', 'channel' => 'slack'], ['notification' => 'App\Notifications\Paid', 'channel' => 'slack']],
-    // The chart has reads only.
-    'cache' => ['cache', 'cache_event', ['key' => 'cart:1', 'event' => 'hit'], ['key' => 'cart:1']],
-]);
+function groupPages(): array
+{
+    return [
+        'requests' => ['requests', 'request', ['domain' => '', 'path' => '/checkout', 'method' => 'POST'], ['method' => 'POST', 'route' => '/checkout']],
+        'queries' => ['queries', 'query', ['sql' => 'select 1', 'connection' => 'pgsql'], ['query' => 'select 1', 'connection' => 'pgsql']],
+        'outgoing requests' => ['outgoing-requests', 'outgoing_request', ['host' => 'api.example.com'], ['host' => 'api.example.com']],
+        'jobs' => ['jobs', 'job_attempt', ['class' => 'App\Jobs\Charge', 'queue' => 'default'], ['job' => 'App\Jobs\Charge', 'queue' => 'default']],
+        'exceptions' => ['exceptions', 'exception', ['class' => 'LogicException', 'file' => 'app/Cart.php', 'line' => 88], ['exception' => 'LogicException', 'location' => 'app/Cart.php:88']],
+        'commands' => ['commands', 'command', ['name' => 'orders:export'], ['command' => 'orders:export']],
+        'scheduled tasks' => ['scheduled-tasks', 'scheduled_task', ['name' => 'orders:export', 'expression' => '0 3 * * *'], ['task' => 'orders:export', 'schedule' => '0 3 * * *']],
+        'mail' => ['mail', 'mail', ['class' => 'App\Mail\Receipt'], ['mailable' => 'App\Mail\Receipt']],
+        'notifications' => ['notifications', 'notification', ['class' => 'App\Notifications\Paid', 'channel' => 'slack'], ['notification' => 'App\Notifications\Paid', 'channel' => 'slack']],
+        // The chart has reads only.
+        'cache' => ['cache', 'cache_event', ['key' => 'cart:1', 'event' => 'hit'], ['key' => 'cart:1']],
+    ];
+}
+
+dataset('group pages', groupPages());
 
 beforeEach(function (): void {
     $this->travelTo(now()->setTime(12, 30, 30));
@@ -139,6 +144,61 @@ it('refuses a non-member, also when only the figures are asked for', function (s
     $this->get($url)->assertForbidden();
     ($this->partial)($url, 'Events/Group', 'group,summary,chart,table')->assertForbidden();
 })->with('group pages');
+
+describe('what ran events, and what they ran', function (): void {
+    it('says what ran the events of a group, apart from its figures', function (string $page, string $type, array $record): void {
+        $group = ($this->store)($type, [...$record, 'execution_type' => 'command', 'execution_name' => 'orders:export'], [1, 2, 30]);
+
+        $props = eventPage($this->user, ($this->url)($page, "/{$group}"), 'work');
+
+        expect($props)->not->toHaveKey('summary')
+            ->and($props['callers']['total'])->toBe(1)
+            ->and($props['callers']['rows'][0])->toMatchArray(['type' => 'command', 'name' => 'orders:export', 'group' => null, 'total' => 2])
+            ->and(eventPage($this->user, ($this->url)($page, "/{$group}")))->not->toHaveKey('callers');
+    })->with(fn (): array => array_intersect_key(groupPages(), array_flip(['queries', 'outgoing requests', 'exceptions', 'mail', 'notifications', 'cache'])));
+
+    it('says of older events that it is not recorded', function (): void {
+        $group = ($this->store)('mail', ['class' => 'App\Mail\Receipt', 'execution_type' => null, 'execution_name' => null], [1]);
+
+        expect(eventPage($this->user, ($this->url)('mail', "/{$group}"), 'work')['callers']['rows'][0])
+            ->toMatchArray(['type' => null, 'name' => '', 'group' => null, 'total' => 1]);
+    });
+
+    it('says what a group ran', function (string $page, string $type, array $record, string $executionType, string $executionName): void {
+        $group = ($this->store)($type, $record, [1]);
+        $ran = ['execution_type' => $executionType, 'execution_name' => $executionName, 'timestamp' => (int) now()->getPreciseTimestamp(6), 'duration' => 9];
+        storeRecords($this->environment, [
+            eventRecord('query', [...$ran, 'sql' => 'select 1', 'connection' => 'pgsql']),
+            eventRecord('outgoing_request', [...$ran, 'host' => 'api.example.com']),
+        ]);
+
+        $props = eventPage($this->user, ($this->url)($page, "/{$group}"), 'work');
+
+        expect($props)->not->toHaveKey('callers')
+            ->and($props['queries']['total'])->toBe(1)
+            ->and($props['queries']['rows'][0])->toMatchArray(['label' => 'select 1', 'detail' => 'pgsql', 'total' => 1, 'total_time' => 9, 'average' => 9])
+            ->and($props['outgoing_requests']['rows'][0])->toMatchArray(['label' => 'api.example.com', 'total' => 1]);
+    })->with([
+        'a route' => ['requests', 'request', ['domain' => '', 'path' => '/checkout', 'method' => 'POST'], 'request', 'POST /checkout'],
+        'a job' => ['jobs', 'job_attempt', ['class' => 'App\Jobs\Charge', 'queue' => 'default'], 'job', 'App\Jobs\Charge'],
+        'a command' => ['commands', 'command', ['name' => 'orders:export'], 'command', 'orders:export'],
+        'a task' => ['scheduled-tasks', 'scheduled_task', ['name' => 'orders:export', 'expression' => '0 3 * * *'], 'scheduled_task', 'orders:export'],
+    ]);
+
+    it('is unavailable without ClickHouse, after asking once, and refused to a non-member', function (string $page, array $parts): void {
+        config(['laradar.clickhouse.port' => 1]);
+        app()->forgetInstance(ClickHouse::class);
+        Exceptions::fake();
+        $url = ($this->url)($page, '/'.md5('1'));
+
+        expect(array_intersect_key(eventPage($this->user, $url, 'work'), array_flip($parts)))->toBe(array_fill_keys($parts, null));
+        Exceptions::assertReportedCount(1);
+
+        $this->flushSession();
+        $this->actingAs(User::factory()->create());
+        ($this->partial)($url, 'Events/Group', implode(',', $parts))->assertForbidden();
+    })->with([['queries', ['callers']], ['commands', ['queries', 'outgoing_requests']]]);
+});
 
 describe('an open row', function (): void {
     beforeEach(function (): void {
