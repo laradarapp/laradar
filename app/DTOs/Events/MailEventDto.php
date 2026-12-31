@@ -11,6 +11,9 @@ use App\Services\Spool\RecordFields;
  */
 final readonly class MailEventDto implements EventDto
 {
+    /**
+     * @param  string  $executionType  empty when it is not recorded what ran the event
+     */
     public function __construct(
         public string $environmentUuid,
         public int $timestamp,
@@ -18,6 +21,8 @@ final readonly class MailEventDto implements EventDto
         public string $executionId,
         public int $duration,
         public string $class,
+        public string $executionType,
+        public string $executionName,
     ) {}
 
     public static function table(): string
@@ -28,6 +33,7 @@ final readonly class MailEventDto implements EventDto
     public static function fromRecord(string $environmentUuid, array $record, string $line): self
     {
         $fields = RecordFields::of($record, 'mail');
+        [$executionType, $executionName] = $fields->caller();
 
         return new self(
             environmentUuid: $environmentUuid,
@@ -36,6 +42,8 @@ final readonly class MailEventDto implements EventDto
             executionId: $fields->string('execution_id'),
             duration: $fields->integer('duration'),
             class: $fields->string('class'),
+            executionType: $executionType,
+            executionName: $executionName,
         );
     }
 
@@ -49,6 +57,8 @@ final readonly class MailEventDto implements EventDto
             'execution_id' => $this->executionId,
             'duration' => $this->duration,
             'class' => $this->class,
+            'execution_type' => $this->executionType,
+            'execution_name' => $this->executionName,
         ];
     }
 }

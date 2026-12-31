@@ -17,6 +17,9 @@ final readonly class QueryEventDto implements EventDto
         /\bin\s*\(\s*+(?:\?|[:$]\w++|-?\d++(?:\.\d++)?+|'(?:[^']|'')*+')(?:\s*+,\s*+(?:\?|[:$]\w++|-?\d++(?:\.\d++)?+|'(?:[^']|'')*+'))*+\s*+,?+\s*+(?:\)|$)/iu
         REGEX;
 
+    /**
+     * @param  string  $executionType  empty when it is not recorded what ran the event
+     */
     public function __construct(
         public string $environmentUuid,
         public int $timestamp,
@@ -25,6 +28,8 @@ final readonly class QueryEventDto implements EventDto
         public int $duration,
         public string $sql,
         public string $connection,
+        public string $executionType,
+        public string $executionName,
     ) {}
 
     public static function table(): string
@@ -35,6 +40,7 @@ final readonly class QueryEventDto implements EventDto
     public static function fromRecord(string $environmentUuid, array $record, string $line): self
     {
         $fields = RecordFields::of($record, 'query');
+        [$executionType, $executionName] = $fields->caller();
 
         return new self(
             environmentUuid: $environmentUuid,
@@ -44,6 +50,8 @@ final readonly class QueryEventDto implements EventDto
             duration: $fields->integer('duration'),
             sql: self::normalise($fields->string('sql')),
             connection: $fields->string('connection'),
+            executionType: $executionType,
+            executionName: $executionName,
         );
     }
 
@@ -58,6 +66,8 @@ final readonly class QueryEventDto implements EventDto
             'duration' => $this->duration,
             'sql' => $this->sql,
             'connection' => $this->connection,
+            'execution_type' => $this->executionType,
+            'execution_name' => $this->executionName,
         ];
     }
 

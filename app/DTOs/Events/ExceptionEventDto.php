@@ -15,6 +15,8 @@ final readonly class ExceptionEventDto implements EventDto
 
     /**
      * @param  string  $user  the id of the signed-in user, or empty for a guest
+     * @param  string  $frames  a JSON list from the throw site outwards, or empty when it is not recorded
+     * @param  string  $executionType  empty when it is not recorded what ran the event
      */
     public function __construct(
         public string $environmentUuid,
@@ -27,6 +29,9 @@ final readonly class ExceptionEventDto implements EventDto
         public string $file,
         public int $line,
         public bool $handled,
+        public string $frames,
+        public string $executionType,
+        public string $executionName,
     ) {}
 
     public static function table(): string
@@ -37,6 +42,7 @@ final readonly class ExceptionEventDto implements EventDto
     public static function fromRecord(string $environmentUuid, array $record, string $line): self
     {
         $fields = RecordFields::of($record, 'exception');
+        [$executionType, $executionName] = $fields->caller();
 
         return new self(
             environmentUuid: $environmentUuid,
@@ -49,6 +55,9 @@ final readonly class ExceptionEventDto implements EventDto
             file: $fields->string('file'),
             line: $fields->integer('line', self::MAX_LINE),
             handled: $fields->boolean('handled'),
+            frames: $fields->frames(),
+            executionType: $executionType,
+            executionName: $executionName,
         );
     }
 
@@ -66,6 +75,9 @@ final readonly class ExceptionEventDto implements EventDto
             'file' => $this->file,
             'line' => $this->line,
             'handled' => (int) $this->handled,
+            'frames' => $this->frames,
+            'execution_type' => $this->executionType,
+            'execution_name' => $this->executionName,
         ];
     }
 }

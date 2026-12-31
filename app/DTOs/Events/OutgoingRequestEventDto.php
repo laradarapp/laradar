@@ -15,6 +15,7 @@ final readonly class OutgoingRequestEventDto implements EventDto
 
     /**
      * @param  int  $status  0 when there was no response
+     * @param  string  $executionType  empty when it is not recorded what ran the event
      */
     public function __construct(
         public string $environmentUuid,
@@ -24,6 +25,8 @@ final readonly class OutgoingRequestEventDto implements EventDto
         public int $duration,
         public string $host,
         public int $status,
+        public string $executionType,
+        public string $executionName,
     ) {}
 
     public static function table(): string
@@ -34,6 +37,7 @@ final readonly class OutgoingRequestEventDto implements EventDto
     public static function fromRecord(string $environmentUuid, array $record, string $line): self
     {
         $fields = RecordFields::of($record, 'outgoing_request');
+        [$executionType, $executionName] = $fields->caller();
 
         return new self(
             environmentUuid: $environmentUuid,
@@ -43,6 +47,8 @@ final readonly class OutgoingRequestEventDto implements EventDto
             duration: $fields->integer('duration'),
             host: $fields->string('host'),
             status: $fields->integer('status', self::MAX_STATUS),
+            executionType: $executionType,
+            executionName: $executionName,
         );
     }
 
@@ -57,6 +63,8 @@ final readonly class OutgoingRequestEventDto implements EventDto
             'duration' => $this->duration,
             'host' => $this->host,
             'status' => $this->status,
+            'execution_type' => $this->executionType,
+            'execution_name' => $this->executionName,
         ];
     }
 }

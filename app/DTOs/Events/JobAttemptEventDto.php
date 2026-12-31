@@ -13,6 +13,13 @@ final readonly class JobAttemptEventDto implements EventDto
 {
     private const array OUTCOMES = ['processed', 'released', 'failed'];
 
+    private const int MAX_ATTEMPT = 4_294_967_295;
+
+    /**
+     * @param  int  $attempt  1 for the first, or 0 when it is not recorded
+     * @param  string  $server  empty when it is not recorded
+     * @param  string  $executionType  empty when it is not recorded what ran the event
+     */
     public function __construct(
         public string $environmentUuid,
         public int $timestamp,
@@ -23,6 +30,10 @@ final readonly class JobAttemptEventDto implements EventDto
         public string $class,
         public string $queue,
         public string $outcome,
+        public int $attempt,
+        public string $server,
+        public string $executionType,
+        public string $executionName,
     ) {}
 
     public static function table(): string
@@ -33,6 +44,7 @@ final readonly class JobAttemptEventDto implements EventDto
     public static function fromRecord(string $environmentUuid, array $record, string $line): self
     {
         $fields = RecordFields::of($record, 'job_attempt');
+        [$executionType, $executionName] = $fields->caller();
 
         return new self(
             environmentUuid: $environmentUuid,
@@ -44,6 +56,10 @@ final readonly class JobAttemptEventDto implements EventDto
             class: $fields->string('class'),
             queue: $fields->string('queue'),
             outcome: $fields->choice('outcome', self::OUTCOMES),
+            attempt: $fields->lenientInteger('attempt', self::MAX_ATTEMPT),
+            server: $fields->lenientText('server', RecordFields::MAX_SERVER_BYTES),
+            executionType: $executionType,
+            executionName: $executionName,
         );
     }
 
@@ -60,6 +76,10 @@ final readonly class JobAttemptEventDto implements EventDto
             'class' => $this->class,
             'queue' => $this->queue,
             'outcome' => $this->outcome,
+            'attempt' => $this->attempt,
+            'server' => $this->server,
+            'execution_type' => $this->executionType,
+            'execution_name' => $this->executionName,
         ];
     }
 }

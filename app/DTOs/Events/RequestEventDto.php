@@ -15,6 +15,7 @@ final readonly class RequestEventDto implements EventDto
 
     /**
      * @param  string  $user  the id of the signed-in user, or empty for a guest
+     * @param  string  $server  empty when it is not recorded
      */
     public function __construct(
         public string $environmentUuid,
@@ -27,6 +28,7 @@ final readonly class RequestEventDto implements EventDto
         public string $domain,
         public string $path,
         public int $status,
+        public string $server,
     ) {}
 
     public static function table(): string
@@ -51,6 +53,7 @@ final readonly class RequestEventDto implements EventDto
             domain: $fields->string('domain'),
             path: $fields->string('path'),
             status: $fields->integer('status', self::MAX_STATUS),
+            server: $fields->lenientText('server', RecordFields::MAX_SERVER_BYTES),
         );
     }
 
@@ -68,6 +71,7 @@ final readonly class RequestEventDto implements EventDto
             'domain' => $this->domain,
             'path' => $this->path,
             'status' => $this->status,
+            'server' => $this->server,
         ];
     }
 }

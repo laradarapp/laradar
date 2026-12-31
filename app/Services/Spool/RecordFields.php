@@ -17,8 +17,20 @@ use App\DTOs\Events\UnreadableRecordException;
  */
 final readonly class RecordFields
 {
+    public const int MAX_SERVER_BYTES = 255;
+
     // The end of 2149-06-06, the last day of the Date that partitions the tables. Later days would wrap.
     private const int MAX_TIMESTAMP = 5_662_310_399_999_999;
+
+    private const array EXECUTION_TYPES = ['request', 'job', 'command', 'scheduled_task'];
+
+    private const int MAX_NAME_BYTES = 2_100;
+
+    private const int MAX_FRAMES = 50;
+
+    private const int MAX_FRAMES_BYTES = 65_536;
+
+    private const int MAX_LINE = 4_294_967_295;
 
     /**
      * @param  array<mixed>  $record
@@ -163,5 +175,101 @@ final readonly class RecordFields
         }
 
         return $value;
+    }
+
+    /*
+     * The readers below are for the optional fields that were added to version 1 later, and never throw. Earlier releases
+     * ignored these names, so they accepted anything there, and a fault in such a field must not cost the record.
+     */
+
+    /**
+     * @return string text or a number, cut to its maximum between two characters. Empty for anything else
+     */
+    public function lenientText(string $field, int $maxBytes): string
+    {
+        return self::cut($this->record[$field] ?? null, $maxBytes);
+    }
+
+    /**
+     * @return int a number fitted to its range, or 0 for anything else
+     */
+    public function lenientInteger(string $field, int $max): int
+    {
+        return self::fit($this->record[$field] ?? null, $max);
+    }
+
+    /**
+     * What ran the event.
+     *
+     * @return array{string, string} its type and name. Both are empty when they are not recorded or cannot be used. The name
+     *                               alone is empty for a request without a known route
+     */
+    public function caller(): array
+    {
+        $type = $this->record['execution_type'] ?? null;
+        $name = $this->record['execution_name'] ?? null;
+
+        // A type without a usable name would read as a request without a route.
+        if (! in_array($type, self::EXECUTION_TYPES, true) || ! (is_string($name) || is_int($name) || is_float($name))) {
+            return ['', ''];
+        }
+
+        return [$type, self::cut($name, self::MAX_NAME_BYTES)];
+    }
+
+    /**
+     * The stack of an exception, with nothing in it but the four specified fields of each frame.
+     *
+     * @return string a JSON list, or empty when there is no frame that can be used
+     */
+    public function frames(): string
+    {
+        $frames = $this->record['frames'] ?? null;
+
+        if (! is_array($frames) || ! array_is_list($frames)) {
+            return '';
+        }
+
+        $encoded = [];
+        // The brackets. Each frame after the first also has a comma.
+        $bytes = 2;
+
+        foreach ($frames as $frame) {
+            // An object decodes to an array with names.
+            if (! is_array($frame) || array_is_list($frame)) {
+                continue;
+            }
+
+            // As the beacon encodes them. Escaping more would make a stack at its limit longer than this one.
+            $text = json_encode([
+                'file' => self::cut($frame['file'] ?? null, 1_024),
+                'line' => self::fit($frame['line'] ?? null, self::MAX_LINE),
+                'class' => self::cut($frame['class'] ?? null, 512),
+                'function' => self::cut($frame['function'] ?? null, 255),
+            ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            $bytes += strlen((string) $text) + ($encoded === [] ? 0 : 1);
+
+            if ($text === false || $bytes > self::MAX_FRAMES_BYTES) {
+                break;
+            }
+
+            $encoded[] = $text;
+
+            if (count($encoded) === self::MAX_FRAMES) {
+                break;
+            }
+        }
+
+        return $encoded === [] ? '' : '['.implode(',', $encoded).']';
+    }
+
+    private static function cut(mixed $value, int $maxBytes): string
+    {
+        return is_string($value) || is_int($value) || is_float($value) ? mb_strcut((string) $value, 0, $maxBytes, 'UTF-8') : '';
+    }
+
+    private static function fit(mixed $value, int $max): int
+    {
+        return is_numeric($value) ? (int) max(0, min($max, $value + 0)) : 0;
     }
 }

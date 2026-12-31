@@ -291,3 +291,150 @@ it('tells a run without a duration from one that took no time', function (?int $
     expect(eventRow(ScheduledTaskEventDto::class, 'scheduled_task', ['duration' => $duration]))
         ->toMatchArray(['duration' => 0, 'is_timed' => $isTimed]);
 })->with([[null, 0], [0, 1]]);
+
+dataset('later fields', function (): iterable {
+    foreach ([
+        [RequestEventDto::class, 'request', ['server']],
+        [QueryEventDto::class, 'query', ['execution_type', 'execution_name']],
+        [OutgoingRequestEventDto::class, 'outgoing_request', ['execution_type', 'execution_name']],
+        [ExceptionEventDto::class, 'exception', ['frames', 'execution_type', 'execution_name']],
+        [CacheEventDto::class, 'cache_event', ['execution_type', 'execution_name']],
+        [QueuedJobEventDto::class, 'queued_job', ['execution_type', 'execution_name']],
+        [JobAttemptEventDto::class, 'job_attempt', ['attempt', 'server', 'execution_type', 'execution_name']],
+        [CommandEventDto::class, 'command', ['server']],
+        [ScheduledTaskEventDto::class, 'scheduled_task', ['server']],
+        [MailEventDto::class, 'mail', ['execution_type', 'execution_name']],
+        [NotificationEventDto::class, 'notification', ['execution_type', 'execution_name']],
+    ] as [$class, $type, $fields]) {
+        foreach ($fields as $field) {
+            yield "{$type}: {$field}" => [$class, $type, $field];
+        }
+    }
+});
+
+it('never refuses a record for a field that earlier releases ignored', function (string $class, string $type, string $field): void {
+    $row = eventRow($class, $type);
+    $absent = match ($field) {
+        'execution_type', 'execution_name' => ['execution_type' => '', 'execution_name' => ''],
+        'attempt' => ['attempt' => 0],
+        default => [$field => ''],
+    };
+    $long = str_repeat('a', 5_000);
+    // [what the record holds, the text it gives, the number it gives]
+    $values = [
+        [null, null, null],
+        [true, null, null],
+        [['marker'], null, null],
+        [['a' => 'marker'], null, null],
+        ['abc', 'abc', null],
+        [-1, '-1', 0],
+        [1e30, '1.0E+30', 4_294_967_295],
+        ['3', '3', 3],
+        [$long, $long, null],
+        // The last character begins within the limit and ends after it.
+        [str_repeat('a', 254).'é', str_repeat('a', 254).'é', null],
+        [str_repeat('a', 2_099).'é', str_repeat('a', 2_099).'é', null],
+    ];
+
+    expect($row)->toHaveKeys(array_keys($absent))
+        ->and(eventRow($class, $type, without: $field))->toBe([...$row, ...$absent]);
+
+    foreach ($values as [$value, $text, $number]) {
+        $expected = match ($field) {
+            'server' => $text === null ? $absent : ['server' => mb_strcut($text, 0, 255)],
+            'execution_name' => $text === null ? $absent : ['execution_name' => mb_strcut($text, 0, 2_100)],
+            'attempt' => ['attempt' => $number ?? 0],
+            default => $absent,
+        };
+        $stored = eventRow($class, $type, [$field => $value]);
+
+        expect($stored)->toBe([...$row, ...$expected])
+            ->and(json_encode($stored, JSON_THROW_ON_ERROR))->toBeString();
+    }
+})->with('later fields');
+
+it('tells a request without a route from an event of which it is not known what ran it', function (): void {
+    expect(eventRow(QueryEventDto::class, 'query', ['execution_name' => '']))
+        ->toMatchArray(['execution_type' => 'request', 'execution_name' => '']);
+});
+
+/** The frames of an exception as they are stored. */
+function storedFrames(mixed $frames): string
+{
+    return eventRow(ExceptionEventDto::class, 'exception', ['frames' => $frames])['frames'];
+}
+
+/**
+ * A list of 50 frames with slashes and letters of several bytes, which takes exactly these bytes as the beacon encodes it.
+ */
+function framesOfBytes(int $bytes): array
+{
+    $frame = ['file' => 'app/Größe/', 'line' => 12, 'class' => 'App\\Größe', 'function' => 'größer'];
+    $encode = fn (array $frames): string => json_encode($frames, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    $frames = array_fill(0, 50, $frame);
+
+    foreach ($frames as $index => $frame) {
+        $missing = $bytes - strlen($encode($frames));
+        $frames[$index]['file'] .= str_repeat('x', min($missing, 1_024 - strlen($frame['file'])));
+        $missing = $bytes - strlen($encode($frames));
+        $frames[$index]['class'] .= str_repeat('y', min($missing, 512 - strlen($frame['class'])));
+    }
+
+    expect(strlen($encode($frames)))->toBe($bytes);
+
+    return $frames;
+}
+
+it('keeps the four fields of a frame and nothing else', function (): void {
+    $frame = ['file' => 'app/Größe.php', 'line' => 12, 'class' => 'App\\Größe', 'function' => '{closure}'];
+
+    expect(storedFrames([['args' => ['marker'], ...$frame, 'object' => 'marker'], array_reverse($frame)]))
+        ->toBe('['.implode(',', array_fill(0, 2, '{"file":"app/Größe.php","line":12,"class":"App\\\\Größe","function":"{closure}"}')).']');
+});
+
+it('fits each field of a frame', function (): void {
+    [$fitted, $empty, $partial] = json_decode(storedFrames([
+        ['file' => str_repeat('a', 1_023).'é', 'line' => 1e30, 'class' => str_repeat('b', 5_000), 'function' => str_repeat('c', 5_000)],
+        ['file' => null, 'line' => 'abc', 'class' => ['marker'], 'function' => true],
+        ['line' => '7', 'function' => 5],
+    ]), true, flags: JSON_THROW_ON_ERROR);
+
+    expect($fitted)->toBe([
+        'file' => str_repeat('a', 1_023), 'line' => 4_294_967_295, 'class' => str_repeat('b', 512), 'function' => str_repeat('c', 255),
+    ])
+        ->and($empty)->toBe(['file' => '', 'line' => 0, 'class' => '', 'function' => ''])
+        ->and($partial)->toBe(['file' => '', 'line' => 7, 'class' => '', 'function' => '5']);
+});
+
+it('leaves out what is no frame', function (): void {
+    $frame = ['file' => 'a.php', 'line' => 1, 'class' => '', 'function' => ''];
+
+    expect(storedFrames(['marker', null, 5, ['marker'], [], $frame]))->toBe(json_encode([$frame]))
+        ->and(storedFrames(['marker', [], null]))->toBe('')
+        ->and(storedFrames([]))->toBe('')
+        // One object instead of a list of them.
+        ->and(storedFrames($frame))->toBe('');
+});
+
+it('keeps at most 50 frames, from the place where the exception was thrown', function (): void {
+    $frames = array_map(fn (int $line): array => ['file' => 'a.php', 'line' => $line, 'class' => '', 'function' => 'b'], range(1, 51));
+
+    expect(array_column(json_decode(storedFrames($frames), true), 'line'))->toBe(range(1, 50));
+});
+
+it('cuts long frames after a whole one', function (): void {
+    $long = ['file' => str_repeat('a', 1_024), 'line' => 1, 'class' => str_repeat('b', 512), 'function' => str_repeat('c', 255)];
+    $stored = storedFrames(array_fill(0, 49, $long));
+    $kept = json_decode($stored, true, flags: JSON_THROW_ON_ERROR);
+
+    expect(strlen($stored))->toBeLessThanOrEqual(65_536)
+        ->and(strlen($stored) + strlen(json_encode($long)) + 1)->toBeGreaterThan(65_536)
+        ->and($kept)->toBe(array_fill(0, count($kept), $long));
+});
+
+it('keeps the longest stack that the beacon writes whole', function (): void {
+    $frames = framesOfBytes(65_536);
+
+    expect(json_decode(storedFrames($frames), true))->toBe($frames)
+        ->and(json_decode(storedFrames(framesOfBytes(65_537)), true))->toHaveCount(49);
+});

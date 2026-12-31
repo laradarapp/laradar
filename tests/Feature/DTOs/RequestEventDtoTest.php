@@ -37,6 +37,7 @@ it('turns a record into a row', function (): void {
         'domain' => '',
         'path' => '/products/{product}',
         'status' => 200,
+        'server' => '',
     ]);
 });
 
@@ -53,6 +54,10 @@ it('reads the signed-in user, and takes a request without one for that of a gues
 it('takes a user that is neither text nor a number for a guest', function (mixed $user): void {
     expect(($this->row)(['user' => $user]))->toBe(($this->row)());
 })->with([[['id' => 'marker']], [[]], true, false]);
+
+it('reads the server, and never refuses a record for it', function (mixed $server, string $expected): void {
+    expect(($this->row)(['server' => $server]))->toBe([...($this->row)(), 'server' => $expected]);
+})->with([['web-1', 'web-1'], [5, '5'], [null, ''], [true, ''], [['marker'], '']]);
 
 it('groups by method, domain and route', function (): void {
     $hash = ($this->row)()['group_hash'];

@@ -11,6 +11,9 @@ use App\Services\Spool\RecordFields;
  */
 final readonly class NotificationEventDto implements EventDto
 {
+    /**
+     * @param  string  $executionType  empty when it is not recorded what ran the event
+     */
     public function __construct(
         public string $environmentUuid,
         public int $timestamp,
@@ -19,6 +22,8 @@ final readonly class NotificationEventDto implements EventDto
         public int $duration,
         public string $class,
         public string $channel,
+        public string $executionType,
+        public string $executionName,
     ) {}
 
     public static function table(): string
@@ -29,6 +34,7 @@ final readonly class NotificationEventDto implements EventDto
     public static function fromRecord(string $environmentUuid, array $record, string $line): self
     {
         $fields = RecordFields::of($record, 'notification');
+        [$executionType, $executionName] = $fields->caller();
 
         return new self(
             environmentUuid: $environmentUuid,
@@ -38,6 +44,8 @@ final readonly class NotificationEventDto implements EventDto
             duration: $fields->integer('duration'),
             class: $fields->string('class'),
             channel: $fields->string('channel'),
+            executionType: $executionType,
+            executionName: $executionName,
         );
     }
 
@@ -52,6 +60,8 @@ final readonly class NotificationEventDto implements EventDto
             'duration' => $this->duration,
             'class' => $this->class,
             'channel' => $this->channel,
+            'execution_type' => $this->executionType,
+            'execution_name' => $this->executionName,
         ];
     }
 }

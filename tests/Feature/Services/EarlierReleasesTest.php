@@ -14,6 +14,9 @@ use App\Services\Spool\SetAsideFile;
  *   rows.ndjson         the row that release made of each of those lines
  *   tolerated.ndjson    what the decoder accepts beyond that
  *   records.set-aside   a file of quarantine/records as that release writes it
+ *
+ * The one exception is the directory unreleased. It holds the samples of the next version, and may be edited until a release
+ * renames it.
  */
 
 const SAMPLE_ENVIRONMENT = '0b0f7a54-6d2f-4f0e-9d53-0c7f6c0a9b11';
@@ -26,6 +29,11 @@ const RELEASES = [
     ],
     // Reads and writes what 0.1.0 does.
     '0.2.0' => [
+        'cache_event', 'command', 'exception', 'job_attempt', 'log', 'mail', 'notification', 'outgoing_request', 'query',
+        'queued_job', 'request', 'scheduled_task', 'user',
+    ],
+    // Adds what ran each event, the number of a job's attempt, the server, and the frames of an exception.
+    'unreleased' => [
         'cache_event', 'command', 'exception', 'job_attempt', 'log', 'mail', 'notification', 'outgoing_request', 'query',
         'queued_job', 'request', 'scheduled_task', 'user',
     ],
@@ -79,6 +87,36 @@ it('reads into a record what the release did that accepted it', function (string
     }
 })->with(array_keys(RELEASES));
 
+it('stores the records of an earlier beacon with the defaults of the later columns', function (string $release): void {
+    $caller = ['execution_type' => '', 'execution_name' => ''];
+    $later = [
+        'request' => ['server' => ''],
+        'query' => $caller,
+        'outgoing_request' => $caller,
+        'exception' => ['frames' => '', ...$caller],
+        'cache_event' => $caller,
+        'log' => [],
+        'user' => [],
+        'queued_job' => $caller,
+        'job_attempt' => ['attempt' => 0, 'server' => '', ...$caller],
+        'command' => ['server' => ''],
+        'scheduled_task' => ['server' => ''],
+        'mail' => $caller,
+        'notification' => $caller,
+    ];
+    [$lines, $rows] = array_map(
+        fn (string $name): array => file(base_path("tests/Releases/{$release}/{$name}.ndjson"), FILE_IGNORE_NEW_LINES),
+        ['written', 'rows'],
+    );
+
+    foreach ($lines as $index => $line) {
+        $record = json_decode($line, true, flags: JSON_THROW_ON_ERROR);
+        $row = app(RecordDecoder::class)->decode($line, SAMPLE_ENVIRONMENT, $record['timestamp'])->toRow();
+
+        expect(array_diff_key($row, json_decode($rows[$index], true, flags: JSON_THROW_ON_ERROR)))->toBe($later[$record['type']]);
+    }
+})->with(['0.1.0', '0.2.0']);
+
 it('knows every release that has samples', function (): void {
     expect(array_map(basename(...), glob(base_path('tests/Releases/*'))))->toBe(array_keys(RELEASES));
 });
@@ -101,6 +139,19 @@ it('reads what a release set aside', function (string $release, array $entries):
         ],
     ]],
     '0.2.0' => ['0.2.0', [
+        [
+            'line' => 3,
+            'reason' => 'The record has an unknown version or type.',
+            'data' => '{"v":1,"type":"broadcast","timestamp":1798539310123456,"channel":"orders"}',
+        ],
+        // A whole batch that was cut off.
+        [
+            'line' => 0,
+            'reason' => 'The batch is damaged after line 1.',
+            'data' => hex2bin('1f8b0800000000000013abaee5020006b0a1dd'),
+        ],
+    ]],
+    'unreleased' => ['unreleased', [
         [
             'line' => 3,
             'reason' => 'The record has an unknown version or type.',

@@ -13,6 +13,9 @@ final readonly class CommandEventDto implements EventDto
 {
     private const array OUTCOMES = ['successful', 'failed'];
 
+    /**
+     * @param  string  $server  empty when it is not recorded
+     */
     public function __construct(
         public string $environmentUuid,
         public int $timestamp,
@@ -21,6 +24,7 @@ final readonly class CommandEventDto implements EventDto
         public int $duration,
         public string $name,
         public string $outcome,
+        public string $server,
     ) {}
 
     public static function table(): string
@@ -40,6 +44,7 @@ final readonly class CommandEventDto implements EventDto
             duration: $fields->integer('duration'),
             name: $fields->string('name'),
             outcome: $fields->choice('outcome', self::OUTCOMES),
+            server: $fields->lenientText('server', RecordFields::MAX_SERVER_BYTES),
         );
     }
 
@@ -54,6 +59,7 @@ final readonly class CommandEventDto implements EventDto
             'duration' => $this->duration,
             'name' => $this->name,
             'outcome' => $this->outcome,
+            'server' => $this->server,
         ];
     }
 }

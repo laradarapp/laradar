@@ -22,6 +22,7 @@ beforeEach(function (): void {
         'domain' => '',
         'path' => '/',
         'status' => 200,
+        'server' => '',
         ...$changes,
     ]))->toRow();
 

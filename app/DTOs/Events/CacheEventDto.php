@@ -13,6 +13,9 @@ final readonly class CacheEventDto implements EventDto
 {
     private const array EVENTS = ['hit', 'miss', 'write', 'delete', 'write_failed', 'delete_failed'];
 
+    /**
+     * @param  string  $executionType  empty when it is not recorded what ran the event
+     */
     public function __construct(
         public string $environmentUuid,
         public int $timestamp,
@@ -20,6 +23,8 @@ final readonly class CacheEventDto implements EventDto
         public string $executionId,
         public string $event,
         public string $key,
+        public string $executionType,
+        public string $executionName,
     ) {}
 
     public static function table(): string
@@ -30,6 +35,7 @@ final readonly class CacheEventDto implements EventDto
     public static function fromRecord(string $environmentUuid, array $record, string $line): self
     {
         $fields = RecordFields::of($record, 'cache_event');
+        [$executionType, $executionName] = $fields->caller();
 
         return new self(
             environmentUuid: $environmentUuid,
@@ -38,6 +44,8 @@ final readonly class CacheEventDto implements EventDto
             executionId: $fields->string('execution_id'),
             event: $fields->choice('event', self::EVENTS),
             key: $fields->string('key'),
+            executionType: $executionType,
+            executionName: $executionName,
         );
     }
 
@@ -51,6 +59,8 @@ final readonly class CacheEventDto implements EventDto
             'execution_id' => $this->executionId,
             'event' => $this->event,
             'key' => $this->key,
+            'execution_type' => $this->executionType,
+            'execution_name' => $this->executionName,
         ];
     }
 }

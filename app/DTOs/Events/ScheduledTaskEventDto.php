@@ -15,6 +15,9 @@ final readonly class ScheduledTaskEventDto implements EventDto
 {
     private const array OUTCOMES = ['processed', 'failed', 'skipped'];
 
+    /**
+     * @param  string  $server  empty when it is not recorded
+     */
     public function __construct(
         public string $environmentUuid,
         public int $timestamp,
@@ -24,6 +27,7 @@ final readonly class ScheduledTaskEventDto implements EventDto
         public string $name,
         public string $expression,
         public string $outcome,
+        public string $server,
     ) {}
 
     public static function table(): string
@@ -44,6 +48,7 @@ final readonly class ScheduledTaskEventDto implements EventDto
             name: $fields->string('name'),
             expression: $fields->string('expression'),
             outcome: $fields->choice('outcome', self::OUTCOMES),
+            server: $fields->lenientText('server', RecordFields::MAX_SERVER_BYTES),
         );
     }
 
@@ -61,6 +66,7 @@ final readonly class ScheduledTaskEventDto implements EventDto
             'name' => $this->name,
             'expression' => $this->expression,
             'outcome' => $this->outcome,
+            'server' => $this->server,
         ];
     }
 }

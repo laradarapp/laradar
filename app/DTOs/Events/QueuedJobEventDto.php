@@ -11,6 +11,9 @@ use App\Services\Spool\RecordFields;
  */
 final readonly class QueuedJobEventDto implements EventDto
 {
+    /**
+     * @param  string  $executionType  empty when it is not recorded what ran the event
+     */
     public function __construct(
         public string $environmentUuid,
         public int $timestamp,
@@ -19,6 +22,8 @@ final readonly class QueuedJobEventDto implements EventDto
         public string $jobId,
         public string $class,
         public string $queue,
+        public string $executionType,
+        public string $executionName,
     ) {}
 
     public static function table(): string
@@ -29,6 +34,7 @@ final readonly class QueuedJobEventDto implements EventDto
     public static function fromRecord(string $environmentUuid, array $record, string $line): self
     {
         $fields = RecordFields::of($record, 'queued_job');
+        [$executionType, $executionName] = $fields->caller();
 
         return new self(
             environmentUuid: $environmentUuid,
@@ -38,6 +44,8 @@ final readonly class QueuedJobEventDto implements EventDto
             jobId: $fields->string('job_id'),
             class: $fields->string('class'),
             queue: $fields->string('queue'),
+            executionType: $executionType,
+            executionName: $executionName,
         );
     }
 
@@ -52,6 +60,8 @@ final readonly class QueuedJobEventDto implements EventDto
             'job_id' => $this->jobId,
             'class' => $this->class,
             'queue' => $this->queue,
+            'execution_type' => $this->executionType,
+            'execution_name' => $this->executionName,
         ];
     }
 }

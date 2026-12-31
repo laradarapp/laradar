@@ -58,7 +58,8 @@ once a version is tagged. In this order:
 
 1. `composer pre-commit` with PHP 8.4.
 2. `bash tests/EndToEnd/run.sh`, with exactly the commits of all three repositories that belong together. It has to end with `PASSED`.
-3. Add a directory to `tests/Releases/` and its name to `EarlierReleasesTest`: what this version writes, tolerates and sets aside, and the rows it makes.
+3. Rename `tests/Releases/unreleased` and its key in `EarlierReleasesTest` to the version; without one, add a directory as before: what this version
+   writes, tolerates and sets aside, and the rows it makes.
    **Never edit that of a published version:** it shows that an upgrade can still read what the older one accepted.
 4. Set the version in `compose.yaml` and at the top of `GUIDE.md`, without a suffix. `ReleaseFilesTest` compares the two.
 5. Tag the commit for a trial, and push the tag:
