@@ -9,12 +9,12 @@ import { shortClassName } from './shortClassName.js';
 
 const capitalise = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
-/** The page of each type, whether its groups have pages of their own, and how it is called in a sentence. */
+/** The page of each type, what the way back to its group is called, and how it is called itself in a sentence. */
 export const executionTypes = {
-    request: { path: 'requests', title: 'Requests', hasGroupPage: true, noun: 'request' },
-    job: { path: 'jobs', title: 'Jobs', hasGroupPage: true, noun: 'attempt' },
-    command: { path: 'commands', title: 'Commands', hasGroupPage: false, noun: 'command' },
-    scheduled_task: { path: 'scheduled-tasks', title: 'Scheduled tasks', hasGroupPage: false, noun: 'run' },
+    request: { path: 'requests', backLabel: 'All requests to this route', noun: 'request' },
+    job: { path: 'jobs', backLabel: 'All events of this job', noun: 'attempt' },
+    command: { path: 'commands', backLabel: 'All runs of this command', noun: 'command' },
+    scheduled_task: { path: 'scheduled-tasks', backLabel: 'All runs of this task', noun: 'run' },
 };
 
 /** A request is named by its method and path. Other executions also need their kind, such as "Scheduled task". */

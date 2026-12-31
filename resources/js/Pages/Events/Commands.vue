@@ -1,18 +1,13 @@
 <script setup>
-import { computed } from 'vue';
 import AppEventPage from '@/Components/AppEventPage.vue';
 import AppFigureCard from '@/Components/AppFigureCard.vue';
 import AppTable from '@/Components/AppTable.vue';
-import { comparePeriods } from '@/composables/comparePeriods.js';
+import { drillDown } from '@/composables/drillDown.js';
 import { countColumn, durationColumn, mainColumn, troubleColumn } from '@/composables/eventColumns.js';
-import { formatHeadline } from '@/composables/formatCount.js';
-import { formatDuration } from '@/composables/formatDuration.js';
-import { formatShare } from '@/composables/formatPercent.js';
-import { periods as names } from '@/composables/periods.js';
 
 defineOptions({ inheritAttrs: false });
 
-const props = defineProps({
+defineProps({
     period: { type: Object, required: true },
     periods: { type: Array, required: true },
     query: { type: Object, required: true },
@@ -21,27 +16,7 @@ const props = defineProps({
     table: { type: [Object, null], default: undefined },
 });
 
-const figures = computed(() => {
-    const { events, previous, successful, failed, average, slowest, p95, p99 } = props.summary;
-
-    return [
-        { label: 'Command runs', value: formatHeadline(events), note: comparePeriods(events, previous, props.period.value) },
-        { label: 'Successful', value: formatHeadline(successful), note: `${formatShare(successful, events)} of runs` },
-        {
-            label: 'Failed',
-            value: formatHeadline(failed),
-            note: 'Exit code other than 0',
-            tone: failed > 0 ? 'error' : undefined,
-        },
-        { label: 'Average duration', value: formatDuration(average), note: `Longest run ${formatDuration(slowest)}` },
-        { label: 'p95 duration', value: formatDuration(p95), note: `p99 ${formatDuration(p99)}` },
-    ];
-});
-
-const series = [
-    { key: 'successful', label: 'Successful', colour: '--chart-bar' },
-    { key: 'failed', label: 'Failed', colour: '--error' },
-];
+const definition = drillDown.commands;
 
 const columns = [
     { key: 'command', label: 'Command', sortable: true },
@@ -65,11 +40,11 @@ const columns = [
         :table="table"
     >
         <AppFigureCard
-            :title="`Command runs per ${names[period.value].unit}`"
-            :figures="figures"
+            :title="definition.chartTitle(period.value)"
+            :figures="definition.figures(summary, period.value)"
             :chart="chart"
             :width="period.width"
-            :series="series"
+            :series="definition.series"
         />
         <AppTable
             :columns="columns"

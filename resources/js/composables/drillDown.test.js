@@ -8,6 +8,14 @@ it.each([
     ['outgoing-requests', { host: 'api.example.com' }, 'api.example.com', null],
     ['jobs', { job: 'App\\Jobs\\Charge', queue: 'payments' }, 'App\\Jobs\\Charge', 'payments queue'],
     ['jobs', { job: 'App\\Jobs\\Charge', queue: '' }, 'App\\Jobs\\Charge', null],
+    ['exceptions', { exception: 'RuntimeException', location: 'app/Cart.php:88' }, 'RuntimeException', null],
+    ['commands', { command: 'orders:export' }, 'orders:export', null],
+    ['scheduled-tasks', { task: 'orders:export', schedule: '0 3 * * *' }, 'orders:export', '0 3 * * *'],
+    ['mail', { mailable: 'App\\Mail\\Receipt' }, 'App\\Mail\\Receipt', null],
+    ['mail', { mailable: '' }, 'Mail without a mailable', null],
+    ['notifications', { notification: 'App\\Notifications\\Paid', channel: 'slack' }, 'App\\Notifications\\Paid', 'slack channel'],
+    ['notifications', { notification: 'App\\Notifications\\Paid', channel: '' }, 'App\\Notifications\\Paid', null],
+    ['cache', { key: 'cart:1' }, 'cart:1', null],
 ])('names a group of %s by %j', (type, group, name, addition) => {
     expect(drillDown[type].nameOf(group)).toBe(name);
     expect(drillDown[type].additionOf(group)).toBe(addition);
@@ -21,10 +29,17 @@ it('lists what is known of each event', () => {
         queries: ['time', 'connection', 'execution', 'duration'],
         'outgoing-requests': ['time', 'status', 'execution', 'duration'],
         jobs: ['time', 'outcome', 'queue', 'duration'],
+        exceptions: ['time', 'message', 'handled', 'user', 'execution'],
+        commands: ['time', 'outcome', 'duration'],
+        'scheduled-tasks': ['time', 'outcome', 'duration'],
+        mail: ['time', 'execution', 'duration'],
+        notifications: ['time', 'execution', 'duration'],
+        cache: ['time', 'event', 'execution'],
     });
 
-    for (const { columns } of Object.values(drillDown)) {
-        expect(columns.filter(({ sortable }) => sortable).map(({ key }) => key)).toEqual(['time', 'duration']);
+    for (const [type, { columns }] of Object.entries(drillDown)) {
+        const sorts = ['exceptions', 'cache'].includes(type) ? ['time'] : ['time', 'duration'];
+        expect(columns.filter(({ sortable }) => sortable).map(({ key }) => key)).toEqual(sorts);
     }
 });
 
@@ -38,6 +53,21 @@ it.each([
     ['jobs', 'outcome', 'processed', 'Processed', 'ok'],
     ['jobs', 'outcome', 'released', 'Released', 'warning'],
     ['jobs', 'outcome', 'failed', 'Failed', 'error'],
+    ['exceptions', 'handled', 0, 'Unhandled', 'error'],
+    ['exceptions', 'handled', 1, 'Handled', null],
+    ['commands', 'outcome', 'successful', 'Successful', 'ok'],
+    ['commands', 'outcome', 'failed', 'Failed', 'error'],
+    ['scheduled-tasks', 'outcome', 'processed', 'Processed', 'ok'],
+    ['scheduled-tasks', 'outcome', 'processed_untimed', 'Processed in the background', 'ok'],
+    ['scheduled-tasks', 'outcome', 'skipped', 'Skipped', 'warning'],
+    ['scheduled-tasks', 'outcome', 'failed', 'Failed', 'error'],
+    ['scheduled-tasks', 'outcome', 'failed_untimed', 'Failed in the background', 'error'],
+    ['cache', 'event', 'hit', 'Hit', 'ok'],
+    ['cache', 'event', 'miss', 'Miss', 'warning'],
+    ['cache', 'event', 'write', 'Write', null],
+    ['cache', 'event', 'delete', 'Delete', null],
+    ['cache', 'event', 'write_failed', 'Write failed', 'error'],
+    ['cache', 'event', 'delete_failed', 'Delete failed', 'error'],
 ])('writes the result of an event of %s, %s %s, as "%s"', (type, key, value, text, tone) => {
     const column = drillDown[type].columns.find((each) => each.key === key);
 
@@ -50,7 +80,11 @@ it('calls a user without a name a guest, and leaves out a duration that nobody m
 
     expect(format('requests', 'user', null)).toBe('Guest');
     expect(format('requests', 'user', 'zoe@acme.test')).toBe('zoe@acme.test');
+    // An exception in a job has no visitor at all.
+    expect(format('exceptions', 'user', null)).toBe('–');
+    expect(format('exceptions', 'user', 'zoe@acme.test')).toBe('zoe@acme.test');
     expect(format('jobs', 'duration', null)).toBe('–');
+    expect(format('scheduled-tasks', 'duration', null)).toBe('–');
     expect(format('jobs', 'duration', 0)).toBe('0 µs');
 });
 
@@ -60,8 +94,8 @@ it.each([
     [execution('request', 'GET /orders'), 'GET /orders', 'GET /orders'],
     [execution('job', 'App\\Jobs\\Charge'), 'Job Charge', 'Job App\\Jobs\\Charge'],
     [execution(null, null), 'Not recorded yet', 'What is known of it'],
-])('says what ran a query or an outgoing request: %j', (ranBy, text, title) => {
-    for (const type of ['queries', 'outgoing-requests']) {
+])('says what ran an event that is no execution itself: %j', (ranBy, text, title) => {
+    for (const type of ['queries', 'outgoing-requests', 'exceptions', 'mail', 'notifications', 'cache']) {
         const linked = drillDown[type].columns.filter(({ leadsTo }) => leadsTo);
 
         expect(linked.map(({ label }) => label)).toEqual(['Ran by']);
@@ -75,9 +109,34 @@ it.each([
     ['requests', {}, 'What happened during this request'],
     ['jobs', { outcome: 'queued' }, 'What queued this job'],
     ['jobs', { outcome: 'failed' }, 'What happened during this attempt'],
+    ['commands', { outcome: 'failed' }, 'What happened during this run'],
+    ['scheduled-tasks', { outcome: 'processed' }, 'What happened during this run'],
+    // Stamped with its end.
+    ['scheduled-tasks', { outcome: 'processed_untimed' }, 'What happened during this run, which ended then'],
 ])('leads from the time of %s %j to an execution', (type, event, title) => {
     const linked = drillDown[type].columns.filter(({ leadsTo }) => leadsTo);
 
     expect(linked.map(({ key }) => key)).toEqual(['time']);
     expect(linked[0].leadsTo(event)).toBe(title);
+});
+
+const summary = {
+    events: 3, reads: 3, previous: 0, attempts: 3, timed: 3, processed: 1, skipped: 1, failed: 1, successful: 2, released: 0, queued: 0,
+    hits: 1, misses: 1, writes: 1, deletes: 0, handled: 1, unhandled: 2, unhandled_groups: 1, users: 1, groups: 1, total_time: 3,
+    success: 1, client_errors: 1, server_errors: 1, average: 1, slowest: 1, p95: 1, p99: 1,
+};
+
+it('leaves out of one group what only several have', () => {
+    const labels = (type, isOne) => drillDown[type].figures(summary, '24H', isOne).map(({ label }) => label);
+    const missing = Object.keys(drillDown).map((type) => [type, labels(type, false).filter((label) => !labels(type, true).includes(label))]);
+
+    expect(Object.fromEntries(missing.filter(([, labels]) => labels.length > 0))).toEqual({
+        queries: ['Distinct queries'],
+        exceptions: ['Groups'],
+        mail: ['Mailables'],
+        notifications: ['Notification types'],
+        cache: ['Distinct keys'],
+    });
+    // As many as the skeleton has places for.
+    Object.entries(drillDown).forEach(([type, { figureCount }]) => expect(labels(type, true)).toHaveLength(figureCount ?? 5));
 });

@@ -1,7 +1,7 @@
 import { comparePeriods } from './comparePeriods.js';
 import { durationColumn } from './eventColumns.js';
 import { executionName, shortExecutionName } from './execution.js';
-import { formatHeadline, formatNumberOf } from './formatCount.js';
+import { formatCount, formatHeadline, formatNumberOf } from './formatCount.js';
 import { formatDuration } from './formatDuration.js';
 import { formatShare } from './formatPercent.js';
 import { formatExactTime } from './formatTime.js';
@@ -42,6 +42,91 @@ function jobFigures({ queued, previous, attempts, processed, released, failed, a
     ];
 }
 
+/** @param {boolean} isOne whether these are of one exception, which is one group */
+function exceptionFigures({ events, previous, groups, unhandled, unhandled_groups: unhandledGroups, handled, users }, period, isOne = false) {
+    return [
+        {
+            label: 'Exceptions',
+            value: formatHeadline(events),
+            note: comparePeriods(events, previous, period),
+            tone: events > previous ? 'warning' : undefined,
+        },
+        ...(isOne ? [] : [{ label: 'Groups', value: formatHeadline(groups) }]),
+        {
+            label: 'Unhandled',
+            value: formatHeadline(unhandled),
+            note: isOne ? undefined : `In ${formatNumberOf(unhandledGroups, ['group', 'groups'])}`,
+            tone: unhandled > 0 ? 'error' : undefined,
+        },
+        { label: 'Handled', value: formatHeadline(handled), note: 'Reported and caught' },
+        { label: 'Users affected', value: formatHeadline(users), note: 'Signed-in users only' },
+    ];
+}
+
+function commandFigures({ events, previous, successful, failed, average, slowest, p95, p99 }, period) {
+    return [
+        { label: 'Command runs', value: formatHeadline(events), note: comparePeriods(events, previous, period) },
+        { label: 'Successful', value: formatHeadline(successful), note: `${formatShare(successful, events)} of runs` },
+        { label: 'Failed', value: formatHeadline(failed), note: 'Exit code other than 0', tone: failed > 0 ? 'error' : undefined },
+        { label: 'Average duration', value: formatDuration(average), note: `Longest run ${formatDuration(slowest)}` },
+        { label: 'p95 duration', value: formatDuration(p95), note: `p99 ${formatDuration(p99)}` },
+    ];
+}
+
+function taskFigures({ events, previous, timed, processed, skipped, failed, average, p95 }, period) {
+    // Nobody knows how long a run in the background took, and one that was skipped took no time.
+    const duration = (microseconds) => (timed === 0 ? '–' : formatDuration(microseconds));
+
+    return [
+        { label: 'Task runs', value: formatHeadline(events), note: comparePeriods(events, previous, period) },
+        { label: 'Processed', value: formatHeadline(processed), note: `${formatShare(processed, events)} of runs` },
+        {
+            label: 'Skipped',
+            value: formatHeadline(skipped),
+            note: 'Still running or filtered out',
+            tone: skipped > 0 ? 'warning' : undefined,
+        },
+        {
+            label: 'Failed',
+            value: formatHeadline(failed),
+            note: `${formatShare(failed, events)} of runs`,
+            tone: failed > 0 ? 'error' : undefined,
+        },
+        { label: 'Average duration', value: duration(average), note: `p95 ${duration(p95)}` },
+    ];
+}
+
+/**
+ * Of mail and notifications.
+ *
+ * @param {string} label of the first figure
+ * @param {{label: string, note: string}} distinct what the number of groups is called, where there are several
+ */
+const sentFigures =
+    (label, distinct) =>
+    ({ events, previous, groups, average, slowest, p95, p99 }, period, isOne = false) => [
+        { label, value: formatHeadline(events), note: comparePeriods(events, previous, period) },
+        ...(isOne ? [] : [{ ...distinct, value: formatHeadline(groups) }]),
+        { label: 'Average send time', value: formatDuration(average), note: `Slowest send ${formatDuration(slowest)}` },
+        { label: 'p95 send time', value: formatDuration(p95), note: `p99 ${formatDuration(p99)}` },
+    ];
+
+/** @param {boolean} isOne whether these are of one key */
+function cacheFigures({ reads, previous, hits, misses, writes, deletes, groups }, period, isOne = false) {
+    return [
+        { label: 'Cache reads', value: formatHeadline(reads), note: comparePeriods(reads, previous, period) },
+        { label: 'Hits', value: formatHeadline(hits), note: `${formatShare(hits, reads)} of reads` },
+        {
+            label: 'Misses',
+            value: formatHeadline(misses),
+            note: `${formatShare(misses, reads)} of reads`,
+            tone: misses > 0 ? 'warning' : undefined,
+        },
+        { label: 'Writes', value: formatHeadline(writes), note: `Deletes ${formatCount(deletes)}` },
+        ...(isOne ? [] : [{ label: 'Distinct keys', value: formatHeadline(groups), note: 'Grouped by key' }]),
+    ];
+}
+
 /** A request without a response has the status 0. */
 const formatStatus = (status) => (status === 0 ? 'Failed' : String(status));
 
@@ -55,6 +140,15 @@ function toneOfStatus(status) {
 
 /** A job that was only queued has none. */
 const outcomeTones = { processed: 'ok', released: 'warning', failed: 'error' };
+
+const commandTones = { successful: 'ok', failed: 'error' };
+
+/** Nobody knows how long a run in the background took. */
+const isUntimed = (outcome) => outcome.endsWith('_untimed');
+const timedOutcome = (outcome) => outcome.replace('_untimed', '');
+const taskTones = { processed: 'ok', skipped: 'warning', failed: 'error' };
+
+const cacheTones = { hit: 'ok', miss: 'warning', write_failed: 'error', delete_failed: 'error' };
 
 const capitalise = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -118,9 +212,13 @@ export const drillDown = {
         group: 'Query',
         nameOf: ({ query }) => query,
         additionOf: ({ connection }) => connection,
+        // what the title cuts off or leaves out, in a box above the figures of one group (optional)
+        whole: { label: 'Statement', of: ({ query }) => query },
         noun: 'runs of this query',
         lines: ['query', 'queries'],
         figures: queryFigures,
+        // how many figures one group has, for the skeleton, unless there are five
+        figureCount: 4,
         series: [{ key: 'total', label: 'Queries', colour: '--chart-bar' }],
         chartTitle: (period) => `Queries per ${names[period].unit}`,
         columns: [time, { key: 'connection', label: 'Connection', class: 'w-[88px]', cell: 'text-xs text-ink-muted' }, ranBy, duration],
@@ -162,6 +260,142 @@ export const drillDown = {
             { key: 'outcome', label: 'Outcome', class: 'w-[130px]', format: capitalise, tone: (outcome) => outcomeTones[outcome] ?? null },
             { key: 'queue', label: 'Queue', cell: 'text-xs text-ink-muted' },
             duration,
+        ],
+    },
+    exceptions: {
+        title: 'Exceptions',
+        source: 'Exception',
+        group: 'Exception',
+        nameOf: ({ exception }) => exception,
+        additionOf: () => null,
+        whole: { label: 'Thrown in', of: ({ location }) => location },
+        noun: 'occurrences of this exception',
+        lines: ['exception', 'exceptions'],
+        figures: exceptionFigures,
+        figureCount: 4,
+        series: [
+            { key: 'handled', label: 'Handled', colour: '--chart-bar' },
+            { key: 'unhandled', label: 'Unhandled', colour: '--error' },
+        ],
+        chartTitle: (period) => `Exceptions per ${names[period].unit}`,
+        columns: [
+            time,
+            { key: 'message', label: 'Message' },
+            {
+                key: 'handled',
+                label: 'State',
+                class: 'w-[100px]',
+                format: (handled) => (handled ? 'Handled' : 'Unhandled'),
+                tone: (handled) => (handled ? null : 'error'),
+            },
+            // One in a job or a command has no visitor at all, so nobody is not a guest.
+            { key: 'user', label: 'User', class: 'w-[110px]', cell: 'truncate', format: (user) => user ?? '–' },
+            { ...ranBy, class: 'w-[130px]' },
+        ],
+    },
+    commands: {
+        title: 'Commands',
+        source: 'Command',
+        group: 'Command',
+        nameOf: ({ command }) => command,
+        additionOf: () => null,
+        noun: 'runs of this command',
+        lines: ['run', 'runs'],
+        figures: commandFigures,
+        series: [
+            { key: 'successful', label: 'Successful', colour: '--chart-bar' },
+            { key: 'failed', label: 'Failed', colour: '--error' },
+        ],
+        chartTitle: (period) => `Command runs per ${names[period].unit}`,
+        columns: [
+            { ...time, leadsTo: () => 'What happened during this run' },
+            { key: 'outcome', label: 'Outcome', format: capitalise, tone: (outcome) => commandTones[outcome] ?? null },
+            duration,
+        ],
+    },
+    'scheduled-tasks': {
+        title: 'Scheduled tasks',
+        source: 'Scheduled task',
+        group: 'Task',
+        nameOf: ({ task }) => task,
+        additionOf: ({ schedule }) => schedule,
+        noun: 'runs of this task',
+        lines: ['run', 'runs'],
+        figures: taskFigures,
+        series: [
+            { key: 'processed', label: 'Processed', colour: '--chart-bar' },
+            { key: 'skipped', label: 'Skipped', colour: '--warning' },
+            { key: 'failed', label: 'Failed', colour: '--error' },
+        ],
+        chartTitle: (period) => `Task runs per ${names[period].unit}`,
+        columns: [
+            {
+                ...time,
+                leadsTo: ({ outcome }) => `What happened during this run${isUntimed(outcome) ? ', which ended then' : ''}`,
+            },
+            {
+                key: 'outcome',
+                label: 'Outcome',
+                format: (outcome) => `${capitalise(timedOutcome(outcome))}${isUntimed(outcome) ? ' in the background' : ''}`,
+                tone: (outcome) => taskTones[timedOutcome(outcome)] ?? null,
+            },
+            duration,
+        ],
+    },
+    mail: {
+        title: 'Mail',
+        source: 'Mail',
+        group: 'Mailable',
+        nameOf: ({ mailable }) => mailable || 'Mail without a mailable',
+        additionOf: () => null,
+        noun: 'mail of this kind',
+        lines: ['message', 'messages'],
+        figures: sentFigures('Mail sent', { label: 'Mailables', note: 'Grouped by class' }),
+        figureCount: 3,
+        series: [{ key: 'sent', label: 'Sent', colour: '--chart-bar' }],
+        chartTitle: (period) => `Mail sent per ${names[period].unit}`,
+        columns: [time, ranBy, duration],
+    },
+    notifications: {
+        title: 'Notifications',
+        source: 'Notification',
+        group: 'Notification',
+        nameOf: ({ notification }) => notification,
+        additionOf: ({ channel }) => (channel === '' ? null : `${channel} channel`),
+        noun: 'notifications of this kind',
+        lines: ['notification', 'notifications'],
+        figures: sentFigures('Notifications sent', { label: 'Notification types', note: 'Grouped by class and channel' }),
+        figureCount: 3,
+        series: [{ key: 'sent', label: 'Sent', colour: '--chart-bar' }],
+        chartTitle: (period) => `Notifications sent per ${names[period].unit}`,
+        columns: [time, ranBy, duration],
+    },
+    cache: {
+        title: 'Cache',
+        source: 'Cache',
+        group: 'Key',
+        nameOf: ({ key }) => key,
+        additionOf: () => null,
+        noun: 'events of this key',
+        lines: ['event', 'events'],
+        figures: cacheFigures,
+        figureCount: 4,
+        // Reads only, while the list has every event of the key.
+        series: [
+            { key: 'hits', label: 'Hits', colour: '--chart-bar' },
+            { key: 'misses', label: 'Misses', colour: '--warning' },
+        ],
+        chartTitle: (period) => `Cache reads per ${names[period].unit}`,
+        columns: [
+            time,
+            {
+                key: 'event',
+                label: 'Event',
+                class: 'w-[130px]',
+                format: (event) => capitalise(event.replaceAll('_', ' ')),
+                tone: (event) => cacheTones[event] ?? null,
+            },
+            ranBy,
         ],
     },
 };

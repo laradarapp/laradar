@@ -19,6 +19,13 @@ dataset('group pages', [
     'queries' => ['queries', 'query', ['sql' => 'select 1', 'connection' => 'pgsql'], ['query' => 'select 1', 'connection' => 'pgsql']],
     'outgoing requests' => ['outgoing-requests', 'outgoing_request', ['host' => 'api.example.com'], ['host' => 'api.example.com']],
     'jobs' => ['jobs', 'job_attempt', ['class' => 'App\Jobs\Charge', 'queue' => 'default'], ['job' => 'App\Jobs\Charge', 'queue' => 'default']],
+    'exceptions' => ['exceptions', 'exception', ['class' => 'LogicException', 'file' => 'app/Cart.php', 'line' => 88], ['exception' => 'LogicException', 'location' => 'app/Cart.php:88']],
+    'commands' => ['commands', 'command', ['name' => 'orders:export'], ['command' => 'orders:export']],
+    'scheduled tasks' => ['scheduled-tasks', 'scheduled_task', ['name' => 'orders:export', 'expression' => '0 3 * * *'], ['task' => 'orders:export', 'schedule' => '0 3 * * *']],
+    'mail' => ['mail', 'mail', ['class' => 'App\Mail\Receipt'], ['mailable' => 'App\Mail\Receipt']],
+    'notifications' => ['notifications', 'notification', ['class' => 'App\Notifications\Paid', 'channel' => 'slack'], ['notification' => 'App\Notifications\Paid', 'channel' => 'slack']],
+    // The chart has reads only.
+    'cache' => ['cache', 'cache_event', ['key' => 'cart:1', 'event' => 'hit'], ['key' => 'cart:1']],
 ]);
 
 beforeEach(function (): void {
@@ -76,7 +83,10 @@ it('opens the same view from a shared address', function (string $page): void {
 
     expect($props['period']['value'])->toBe('7D')
         ->and($props['chart']['starts'])->toHaveCount(28)
-        ->and($props['query'])->toBe(['sort' => 'duration', 'descending' => false]);
+        // Exceptions and cache events have no duration, so for them this is not a column to sort by.
+        ->and($props['query'])->toBe(in_array($page, ['exceptions', 'cache'], true)
+            ? ['sort' => 'time', 'descending' => true]
+            : ['sort' => 'duration', 'descending' => false]);
 })->with('group pages');
 
 it('shows the default for whatever it cannot use', function (string $query): void {
@@ -179,7 +189,11 @@ describe('an open row', function (): void {
 
     it('is asked for alone, and by a member only', function (string $page, string $type, array $record): void {
         $group = ($this->store)($type, $record, [1]);
-        $component = ['requests' => 'Requests', 'queries' => 'Queries', 'outgoing-requests' => 'OutgoingRequests', 'jobs' => 'Jobs'][$page];
+        $component = [
+            'requests' => 'Requests', 'queries' => 'Queries', 'outgoing-requests' => 'OutgoingRequests', 'jobs' => 'Jobs',
+            'exceptions' => 'Exceptions', 'commands' => 'Commands', 'scheduled-tasks' => 'ScheduledTasks', 'mail' => 'Mail',
+            'notifications' => 'Notifications', 'cache' => 'Cache',
+        ][$page];
 
         $this->actingAs($this->user);
         $props = ($this->partial)(($this->url)($page, "?open={$group}"), "Events/{$component}", 'opened,query')->assertOk()->json('props');

@@ -30,6 +30,36 @@ const types = {
         summary: { events: 60, queued: 30, previous: 0, attempts: 30, processed: 28, released: 1, failed: 1, average: 1, p95: 1 },
         row: { time, outcome: 'queued', queue: 'payments', duration: null, execution: { id: 'e1', type: null, name: null } },
     },
+    exceptions: {
+        group: { exception: 'RuntimeException', location: 'app/Http/Controllers/CheckoutController.php:88' },
+        summary: { events: 60, previous: 0, groups: 1, unhandled: 50, unhandled_groups: 1, handled: 10, users: 3 },
+        row: { time, message: 'No stock "left"', handled: 0, user: null, execution: { id: 'e1', type: 'job', name: 'App\\Jobs\\Charge' } },
+    },
+    commands: {
+        group: { command: 'orders:export' },
+        summary: { events: 60, previous: 0, successful: 58, failed: 2, ...durations },
+        row: { time, outcome: 'failed', duration: 3_100, execution: { id: 'e1', type: null, name: null } },
+    },
+    'scheduled-tasks': {
+        group: { task: 'orders:export', schedule: '0 3 * * *' },
+        summary: { events: 60, previous: 0, timed: 0, processed: 60, skipped: 0, failed: 0, average: 0, p95: 0 },
+        row: { time, outcome: 'processed_untimed', duration: null, execution: { id: 'e1', type: null, name: null } },
+    },
+    mail: {
+        group: { mailable: '' },
+        summary: { events: 60, previous: 0, groups: 1, ...durations },
+        row: { time, duration: 3_100, execution: { id: 'e1', type: 'request', name: 'GET /orders' } },
+    },
+    notifications: {
+        group: { notification: 'App\\Notifications\\Paid', channel: 'slack' },
+        summary: { events: 60, previous: 0, groups: 1, ...durations },
+        row: { time, duration: 3_100, execution: { id: 'e1', type: 'request', name: 'GET /orders' } },
+    },
+    cache: {
+        group: { key: 'cart:1' },
+        summary: { events: 60, reads: 40, previous: 0, hits: 30, misses: 10, writes: 20, deletes: 0, groups: 1 },
+        row: { time, event: 'miss', execution: { id: 'e1', type: 'command', name: 'orders:export' } },
+    },
 };
 
 async function render(type, changes = {}) {
@@ -63,12 +93,18 @@ it.each([
     ['queries', 'select *\nfrom "orders"', 'pgsql', '60 queries', ['pgsql', '3.1 ms']],
     ['outgoing-requests', 'api.example.com', null, '60 requests', ['Failed', '3.1 ms']],
     ['jobs', 'App\\Jobs\\Charge', 'payments queue', '60 events', ['Queued', 'payments', '–']],
+    ['exceptions', 'RuntimeException', null, '60 exceptions', ['No stock "left"', 'Unhandled', '–', 'Job Charge']],
+    ['commands', 'orders:export', null, '60 runs', ['Failed', '3.1 ms']],
+    ['scheduled-tasks', 'orders:export', '0 3 * * *', '60 runs', ['Processed in the background', '–']],
+    ['mail', 'Mail without a mailable', null, '60 messages', ['GET /orders', '3.1 ms']],
+    ['notifications', 'App\\Notifications\\Paid', 'slack channel', '60 notifications', ['GET /orders', '3.1 ms']],
+    ['cache', 'cart:1', null, '60 events', ['Miss', 'Command orders:export']],
 ])('shows a group of %s with its name, period, count and events', async (type, name, addition, count, cells) => {
     const html = await render(type);
 
     expect(title(html)).toBe(name);
     // The period stays, and what else defines the group stands beside it.
-    expect(html).toMatch(new RegExp(`Last 7 days, to \\d\\d:\\d\\d today${addition ? ` · ${addition}` : ''}</p>`));
+    expect(html).toMatch(new RegExp(`Last 7 days, to \\d\\d:\\d\\d today${addition ? ` · ${RegExp.escape(addition)}` : ''}</p>`));
     // The way back keeps the period, and nothing else.
     expect(html).toContain(`href="/environments/abc/${type}?period=7D"`).toContain(count);
     const row = html.match(/<tbody>.*?<\/tbody>/s)[0].replace(/<[^>]*>/g, '\n');
@@ -81,7 +117,26 @@ it('shows the whole statement of a query, without what only several queries have
 
     expect(html).toMatch(/<pre[^>]*>select \*\nfrom "orders"<\/pre>/);
     expect(html).toContain('Total time').not.toContain('Distinct queries').not.toContain('Across all connections');
-    expect(await render('requests')).not.toContain('<pre');
+});
+
+it('shows where an exception was thrown, whole, and each message in its tooltip', async () => {
+    const html = await render('exceptions');
+
+    expect(html).toMatch(/<pre[^>]*aria-label="Thrown in"[^>]*>app\/Http\/Controllers\/CheckoutController\.php:88<\/pre>/);
+    expect(html).toContain('title="No stock "left""').not.toContain('In 1 group');
+});
+
+it.each(Object.keys(types).filter((type) => !['queries', 'exceptions'].includes(type)))('has no such box for %s', async (type) => {
+    expect(await render(type)).not.toContain('<pre');
+});
+
+it.each([
+    ['exceptions', 'Groups'],
+    ['mail', 'Mailables'],
+    ['notifications', 'Notification types'],
+    ['cache', 'Distinct keys'],
+])('leaves out of %s how many groups there are', async (type, label) => {
+    expect(await render(type)).not.toContain(label);
 });
 
 it.each([
@@ -89,6 +144,12 @@ it.each([
     ['queries', 'Query'],
     ['outgoing-requests', 'Host'],
     ['jobs', 'Job'],
+    ['exceptions', 'Exception'],
+    ['commands', 'Command'],
+    ['scheduled-tasks', 'Task'],
+    ['mail', 'Mailable'],
+    ['notifications', 'Notification'],
+    ['cache', 'Key'],
 ])('has a title for %s without a name', async (type, fallback) => {
     const nothing = { summary: undefined, chart: undefined, table: undefined, group: undefined };
     const loading = await render(type, nothing);
@@ -129,6 +190,12 @@ it.each([
     ['queries', 'Job App\\Jobs\\Charge', /^Job Charge$/],
     ['outgoing-requests', 'What is known of it', /^Not recorded yet$/],
     ['jobs', 'What queued this job', /^\d+ \w+ \d\d:02:11\.482$/],
+    ['exceptions', 'Job App\\Jobs\\Charge', /^Job Charge$/],
+    ['commands', 'What happened during this run', /^\d+ \w+ \d\d:02:11\.482$/],
+    ['scheduled-tasks', 'What happened during this run, which ended then', /^\d+ \w+ \d\d:02:11\.482$/],
+    ['mail', 'GET /orders', /^GET \/orders$/],
+    ['notifications', 'GET /orders', /^GET \/orders$/],
+    ['cache', 'Command orders:export', /^Command orders:export$/],
 ])('leads from an event of %s to its execution, unless the id leads nowhere', async (type, tooltip, text) => {
     const links = (html) => [...html.matchAll(/<a href="([^"]*\/executions\/[^"]*)"[^>]*title="([^"]*)"[^>]*>([^<]*)</g)].map(([, ...parts]) => parts);
 

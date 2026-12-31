@@ -53,7 +53,7 @@ const count = computed(() => {
         :title="title"
         :noun="definition.noun"
         :source="definition.source"
-        :figures="type === 'queries' ? 4 : 5"
+        :figures="definition.figureCount ?? 5"
         :period="period"
         :periods="periods"
         :summary="summary"
@@ -63,13 +63,13 @@ const count = computed(() => {
         :addition="group ? definition.additionOf(group) : null"
         :also-ask="['group']"
     >
-        <!-- The title cuts it off. -->
+        <!-- The title cuts it off, or does not have it. -->
         <pre
-            v-if="type === 'queries' && group"
+            v-if="definition.whole && group"
             class="max-h-60 shrink-0 overflow-y-auto rounded-lg border border-line bg-surface p-4 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap"
             tabindex="0"
-            aria-label="Statement"
-            >{{ group.query }}</pre
+            :aria-label="definition.whole.label"
+            >{{ definition.whole.of(group) }}</pre
         >
         <AppFigureCard
             :title="definition.chartTitle(period.value)"
@@ -102,6 +102,9 @@ const count = computed(() => {
                     >{{ format(row[key]) }}</Link
                 >
                 <template v-else>{{ format(row[key]) }}</template>
+            </template>
+            <template #message="{ row }">
+                <span class="block truncate" :title="row.message">{{ row.message }}</span>
             </template>
         </AppTable>
 

@@ -1,17 +1,13 @@
 <script setup>
-import { computed } from 'vue';
 import AppEventPage from '@/Components/AppEventPage.vue';
 import AppFigureCard from '@/Components/AppFigureCard.vue';
 import AppTable from '@/Components/AppTable.vue';
-import { comparePeriods } from '@/composables/comparePeriods.js';
+import { drillDown } from '@/composables/drillDown.js';
 import { agoColumn, durationColumn, mainColumn } from '@/composables/eventColumns.js';
-import { formatHeadline } from '@/composables/formatCount.js';
-import { formatDuration } from '@/composables/formatDuration.js';
-import { periods as names } from '@/composables/periods.js';
 
 defineOptions({ inheritAttrs: false });
 
-const props = defineProps({
+defineProps({
     period: { type: Object, required: true },
     periods: { type: Array, required: true },
     query: { type: Object, required: true },
@@ -20,18 +16,7 @@ const props = defineProps({
     table: { type: [Object, null], default: undefined },
 });
 
-const figures = computed(() => {
-    const { events, previous, groups, average, slowest, p95, p99 } = props.summary;
-
-    return [
-        { label: 'Notifications sent', value: formatHeadline(events), note: comparePeriods(events, previous, props.period.value) },
-        { label: 'Notification types', value: formatHeadline(groups), note: 'Grouped by class and channel' },
-        { label: 'Average send time', value: formatDuration(average), note: `Slowest send ${formatDuration(slowest)}` },
-        { label: 'p95 send time', value: formatDuration(p95), note: `p99 ${formatDuration(p99)}` },
-    ];
-});
-
-const series = [{ key: 'sent', label: 'Sent', colour: '--chart-bar' }];
+const definition = drillDown.notifications;
 
 const columns = [
     { key: 'notification', label: 'Notification', sortable: true },
@@ -56,11 +41,11 @@ const columns = [
         :table="table"
     >
         <AppFigureCard
-            :title="`Notifications sent per ${names[period.value].unit}`"
-            :figures="figures"
+            :title="definition.chartTitle(period.value)"
+            :figures="definition.figures(summary, period.value)"
             :chart="chart"
             :width="period.width"
-            :series="series"
+            :series="definition.series"
         />
         <AppTable
             :columns="columns"

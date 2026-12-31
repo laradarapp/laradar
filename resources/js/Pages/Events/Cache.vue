@@ -1,17 +1,14 @@
 <script setup>
-import { computed } from 'vue';
 import AppEventPage from '@/Components/AppEventPage.vue';
 import AppFigureCard from '@/Components/AppFigureCard.vue';
 import AppTable from '@/Components/AppTable.vue';
-import { comparePeriods } from '@/composables/comparePeriods.js';
+import { drillDown } from '@/composables/drillDown.js';
 import { countColumn, troubleColumn } from '@/composables/eventColumns.js';
-import { formatCount, formatHeadline } from '@/composables/formatCount.js';
-import { formatPercent, formatShare } from '@/composables/formatPercent.js';
-import { periods as names } from '@/composables/periods.js';
+import { formatPercent } from '@/composables/formatPercent.js';
 
 defineOptions({ inheritAttrs: false });
 
-const props = defineProps({
+defineProps({
     period: { type: Object, required: true },
     periods: { type: Array, required: true },
     query: { type: Object, required: true },
@@ -20,27 +17,7 @@ const props = defineProps({
     table: { type: [Object, null], default: undefined },
 });
 
-const figures = computed(() => {
-    const { reads, previous, hits, misses, writes, deletes, groups } = props.summary;
-
-    return [
-        { label: 'Cache reads', value: formatHeadline(reads), note: comparePeriods(reads, previous, props.period.value) },
-        { label: 'Hits', value: formatHeadline(hits), note: `${formatShare(hits, reads)} of reads` },
-        {
-            label: 'Misses',
-            value: formatHeadline(misses),
-            note: `${formatShare(misses, reads)} of reads`,
-            tone: misses > 0 ? 'warning' : undefined,
-        },
-        { label: 'Writes', value: formatHeadline(writes), note: `Deletes ${formatCount(deletes)}` },
-        { label: 'Distinct keys', value: formatHeadline(groups), note: 'Grouped by key' },
-    ];
-});
-
-const series = [
-    { key: 'hits', label: 'Hits', colour: '--chart-bar' },
-    { key: 'misses', label: 'Misses', colour: '--warning' },
-];
+const definition = drillDown.cache;
 
 const quiet = 'text-xs text-ink-muted';
 
@@ -72,11 +49,11 @@ const columns = [
         :table="table"
     >
         <AppFigureCard
-            :title="`Cache reads per ${names[period.value].unit}`"
-            :figures="figures"
+            :title="definition.chartTitle(period.value)"
+            :figures="definition.figures(summary, period.value)"
             :chart="chart"
             :width="period.width"
-            :series="series"
+            :series="definition.series"
         />
         <AppTable
             :columns="columns"

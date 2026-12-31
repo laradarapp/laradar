@@ -38,30 +38,32 @@ async function render(execution, rows = [line()], total = rows?.length) {
 
 const textOf = (html) => html.replace(/<[^>]*>/g, '\n').replace(/\s*\n\s*/g, '\n');
 const bars = (html) => [...html.matchAll(/style="(left:[^"]*)"/g)].map(([, style]) => style);
-const back = (html) => html.match(/<header.*?<a href="([^"]*)"/s)?.[1];
+const back = (html) => html.match(/<header.*?<a href="([^"]*)" aria-label="([^"]*)"/s)?.slice(1);
 
 it.each([
-    ['a request', {}, 'Status\n500\nDuration\n100 ms\nStarted\n14:02:11.482\n29 December 2026\nUser\nzoe@acme.test\n', 'requests/a1'],
-    ['a request of a guest', { user: null }, 'User\nGuest\n', 'requests/a1'],
+    ['a request', {}, 'Status\n500\nDuration\n100 ms\nStarted\n14:02:11.482\n29 December 2026\nUser\nzoe@acme.test\n', 'requests/a1', 'All requests to this route'],
+    ['a request of a guest', { user: null }, 'User\nGuest\n', 'requests/a1', 'All requests to this route'],
     [
         'a job',
         { type: 'job', name: 'App\\Jobs\\Charge', result: 'released', queue: 'payments', job_id: 'j-1' },
         'Outcome\nReleased\nDuration\n100 ms\nStarted\n14:02:11.482\n29 December 2026\nQueue\npayments\nJob j-1\n',
         'jobs/a1',
+        'All events of this job',
     ],
-    ['a command', { type: 'command', name: 'orders:export', result: 'successful' }, 'Outcome\nSuccessful\nDuration\n100 ms\nStarted\n', 'commands'],
+    ['a command', { type: 'command', name: 'orders:export', result: 'successful' }, 'Outcome\nSuccessful\nDuration\n100 ms\nStarted\n', 'commands/a1', 'All runs of this command'],
     [
         'a scheduled task',
         { type: 'scheduled_task', name: 'orders:export', result: 'processed', expression: '0 3 * * *' },
         'Started\n14:02:11.482\n29 December 2026\nSchedule\n0 3 * * *\n',
-        'scheduled-tasks',
+        'scheduled-tasks/a1',
+        'All runs of this task',
     ],
-])('shows what %s was, and leads back in the same period', async (_, changes, figures, path) => {
+])('shows what %s was, and leads back in the same period', async (_, changes, figures, path, label) => {
     const html = await render({ ...own, trace_id: 'the-trace', ...changes });
 
     expect(html).toMatch(new RegExp(`<h1[^>]*>${RegExp.escape({ ...own, ...changes }.name)}<`));
     expect(textOf(html)).toContain(figures);
-    expect(back(html)).toBe(`/environments/abc/${path}?period=7D`);
+    expect(back(html)).toEqual([`/environments/abc/${path}?period=7D`, label]);
     expect(html).not.toContain('the-trace');
 });
 

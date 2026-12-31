@@ -44,17 +44,9 @@ const state = computed(() => {
 
 const type = computed(() => executionTypes[props.execution?.type]);
 const hrefOf = (path) => changeQuery(`/environments/${page.props.environment.uuid}/${path}`, { period: props.period });
-const back = computed(() => {
-    if (!type.value) {
-        return null;
-    }
-
-    const { path, title, hasGroupPage, noun } = type.value;
-
-    return hasGroupPage
-        ? { href: hrefOf(`${path}/${props.execution.group}`), label: noun === 'request' ? 'All requests to this route' : 'All events of this job' }
-        : { href: hrefOf(path), label: `All ${title.toLowerCase()}` };
-});
+const back = computed(() =>
+    type.value ? { href: hrefOf(`${type.value.path}/${props.execution.group}`), label: type.value.backLabel } : null,
+);
 
 const total = computed(() => props.execution.duration);
 const rows = computed(() => props.timeline.rows.map((line, id) => ({ id, ...line, bar: placeLine(line, total.value) })));

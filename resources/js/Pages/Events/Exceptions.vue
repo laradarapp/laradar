@@ -1,16 +1,13 @@
 <script setup>
-import { computed } from 'vue';
 import AppEventPage from '@/Components/AppEventPage.vue';
 import AppFigureCard from '@/Components/AppFigureCard.vue';
 import AppTable from '@/Components/AppTable.vue';
-import { comparePeriods } from '@/composables/comparePeriods.js';
+import { drillDown } from '@/composables/drillDown.js';
 import { agoColumn, countColumn, mainColumn } from '@/composables/eventColumns.js';
-import { formatHeadline, formatNumberOf } from '@/composables/formatCount.js';
-import { periods as names } from '@/composables/periods.js';
 
 defineOptions({ inheritAttrs: false });
 
-const props = defineProps({
+defineProps({
     period: { type: Object, required: true },
     periods: { type: Array, required: true },
     query: { type: Object, required: true },
@@ -19,32 +16,7 @@ const props = defineProps({
     table: { type: [Object, null], default: undefined },
 });
 
-const figures = computed(() => {
-    const { events, previous, groups, unhandled, unhandled_groups: unhandledGroups, handled, users } = props.summary;
-
-    return [
-        {
-            label: 'Exceptions',
-            value: formatHeadline(events),
-            note: comparePeriods(events, previous, props.period.value),
-            tone: events > previous ? 'warning' : undefined,
-        },
-        { label: 'Groups', value: formatHeadline(groups) },
-        {
-            label: 'Unhandled',
-            value: formatHeadline(unhandled),
-            note: `In ${formatNumberOf(unhandledGroups, ['group', 'groups'])}`,
-            tone: unhandled > 0 ? 'error' : undefined,
-        },
-        { label: 'Handled', value: formatHeadline(handled), note: 'Reported and caught' },
-        { label: 'Users affected', value: formatHeadline(users), note: 'Signed-in users only' },
-    ];
-});
-
-const series = [
-    { key: 'handled', label: 'Handled', colour: '--chart-bar' },
-    { key: 'unhandled', label: 'Unhandled', colour: '--error' },
-];
+const definition = drillDown.exceptions;
 
 const columns = [
     { key: 'exception', label: 'Exception', sortable: true },
@@ -71,11 +43,11 @@ const fileName = (location) => location.split('/').pop();
         :table="table"
     >
         <AppFigureCard
-            :title="`Exceptions per ${names[period.value].unit}`"
-            :figures="figures"
+            :title="definition.chartTitle(period.value)"
+            :figures="definition.figures(summary, period.value)"
             :chart="chart"
             :width="period.width"
-            :series="series"
+            :series="definition.series"
         />
         <AppTable
             :columns="columns"
