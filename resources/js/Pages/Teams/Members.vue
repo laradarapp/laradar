@@ -75,11 +75,11 @@ function remove() {
 
     <AppTable :columns="columns" :rows="members" row-key="id" row-class="h-[57px]" empty="No members.">
         <template #heading>
-            <div class="flex h-[46px] items-center justify-between px-5">
+            <div class="flex h-11 items-center justify-between px-4">
                 <h2 class="text-sm font-semibold">{{ formatNumberOf(members.length, ['member', 'members']) }}</h2>
                 <p class="text-xs text-ink-muted">Owners manage members. A team always keeps one owner.</p>
             </div>
-            <p v-if="error" role="alert" class="px-5 pb-3.5 text-[13px] text-error">{{ error }}</p>
+            <p v-if="error" role="alert" class="px-4 pb-3.5 text-[13px] text-error">{{ error }}</p>
             <div class="border-b border-line" />
         </template>
         <template #name="{ row }">

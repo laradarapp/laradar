@@ -106,7 +106,7 @@ async function copySettings() {
     >
         <div class="flex items-center gap-2">
             <template v-if="token !== null">
-                <code class="flex h-9 w-[430px] items-center rounded-md border border-line bg-sunken px-3 font-mono text-[13px]">
+                <code class="flex h-9 w-[430px] items-center rounded-md border border-line bg-page px-3 font-mono text-[13px]">
                     {{ isShown ? token : `${token.slice(0, 8)}${'•'.repeat(28)}${token.slice(-4)}` }}
                 </code>
                 <AppButton variant="secondary" :icon="isShown ? EyeOff : Eye" @click="isShown = !isShown">

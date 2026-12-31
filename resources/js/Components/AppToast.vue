@@ -34,7 +34,7 @@ onBeforeUnmount(() => {
 
 <template>
     <!-- Always there, because a screen reader only announces what changes inside it. -->
-    <div role="status" class="fixed right-5 bottom-5 z-20">
+    <div role="status" class="fixed right-6 bottom-6 z-20">
         <div
             v-if="notice"
             class="flex max-w-120 items-start gap-3 rounded-lg border border-line bg-surface px-4 py-3 text-[13px] text-ink shadow-lg"

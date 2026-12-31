@@ -39,7 +39,7 @@ function type(event) {
             <span
                 v-for="position in LENGTH"
                 :key="position"
-                class="flex h-13 w-12 items-center justify-center rounded-md border bg-sunken font-mono text-xl font-medium"
+                class="flex h-13 w-12 items-center justify-center rounded-md border bg-page font-mono text-xl font-medium"
                 :class="[
                     error ? 'border-error' : 'border-line',
                     { 'border-accent! ring-1 ring-accent': hasFocus && position === Math.min(model.length + 1, LENGTH) },

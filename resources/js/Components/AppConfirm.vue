@@ -32,7 +32,7 @@ watch(() => props.open, follow, { flush: 'post' });
     <dialog
         ref="dialog"
         :aria-labelledby="id"
-        class="m-auto w-120 rounded-lg border border-line bg-surface p-5 text-ink shadow-lg backdrop:bg-black/50"
+        class="m-auto w-120 rounded-lg border border-line bg-surface p-4 text-ink shadow-lg backdrop:bg-black/50"
         @close="emit('close')"
     >
         <div class="flex flex-col gap-4">

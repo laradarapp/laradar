@@ -13,7 +13,7 @@ const variants = {
     primary: 'border-accent bg-accent text-on-accent hover:opacity-90',
     secondary: 'border-line bg-surface text-ink not-disabled:hover:bg-sunken',
     danger: 'border-error bg-error text-on-accent hover:opacity-90',
-    'danger-outline': 'border-error bg-surface text-error not-disabled:hover:bg-sunken',
+    'danger-outline': 'border-line bg-surface text-error not-disabled:hover:bg-sunken',
 };
 </script>
 

@@ -85,7 +85,7 @@ const since = computed(() => formatDate(new Date(props.twoFactor.since)));
                 Save these recovery codes somewhere safe now, because they are not shown again. Each logs you in once if you lose
                 your phone.
             </p>
-            <ul class="grid w-100 grid-cols-2 gap-y-2 rounded-md border border-line bg-sunken p-4 font-mono text-[13px]">
+            <ul class="grid w-100 grid-cols-2 gap-y-2 rounded-md border border-line bg-page p-4 font-mono text-[13px]">
                 <li v-for="code in codes" :key="code">{{ code }}</li>
             </ul>
             <div class="flex gap-3">

@@ -55,11 +55,11 @@ function revoke({ id }) {
         :is-open="(id) => id === shown"
     >
         <template #heading>
-            <div class="flex h-[46px] items-center justify-between px-5">
+            <div class="flex h-11 items-center justify-between px-4">
                 <h2 class="text-sm font-semibold">Invitations</h2>
                 <p class="text-xs text-ink-muted">Links work once and expire after seven days.</p>
             </div>
-            <form class="flex items-start gap-3 border-b border-line px-5 pb-5" @submit.prevent="invite">
+            <form class="flex items-start gap-3 border-b border-line px-4 pb-4" @submit.prevent="invite">
                 <div class="w-90">
                     <AppInput
                         v-model="form.email"
@@ -102,7 +102,7 @@ function revoke({ id }) {
             </span>
         </template>
         <template #detail="{ row }">
-            <p class="px-5 pb-3 text-xs text-ink-secondary">
+            <p class="px-4 pb-3 text-xs text-ink-secondary">
                 Your browser cannot copy here. Select the link: <code class="font-mono break-all">{{ row.link }}</code>
             </p>
         </template>
