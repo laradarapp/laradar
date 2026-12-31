@@ -91,12 +91,12 @@ it('lists the events of one group as they were stored, by time and by any durati
         ['outgoing_request_events', ['status' => 503, 'duration' => 200], [503, 200]],
     ], ['time', 'status', 'duration']],
     'jobs, from both tables' => fn (): array => [new JobDefinition, [
-        ['job_attempt_events', ['outcome' => 'processed', 'queue' => 'a', 'duration' => 300], ['processed', 'a', 300]],
-        ['queued_job_events', ['queue' => 'a'], ['queued', 'a', null]],
-        ['job_attempt_events', ['outcome' => 'failed', 'queue' => 'a', 'duration' => 0], ['failed', 'a', 0]],
-        ['queued_job_events', ['queue' => 'a'], ['queued', 'a', null]],
-        ['job_attempt_events', ['outcome' => 'released', 'queue' => 'a', 'duration' => 200], ['released', 'a', 200]],
-    ], ['time', 'outcome', 'queue', 'duration']],
+        ['job_attempt_events', ['outcome' => 'processed', 'attempt' => 2, 'queue' => 'a', 'duration' => 300], ['processed', 2, 'a', 300]],
+        ['queued_job_events', ['queue' => 'a'], ['queued', null, 'a', null]],
+        ['job_attempt_events', ['outcome' => 'failed', 'queue' => 'a', 'duration' => 0], ['failed', null, 'a', 0]],
+        ['queued_job_events', ['queue' => 'a'], ['queued', null, 'a', null]],
+        ['job_attempt_events', ['outcome' => 'released', 'attempt' => 1, 'queue' => 'a', 'duration' => 200], ['released', 1, 'a', 200]],
+    ], ['time', 'outcome', 'attempt', 'queue', 'duration']],
     'exceptions' => fn (): array => [new ExceptionDefinition, [
         ['exception_events', ['message' => 'No stock', 'handled' => 0, 'user' => ''], ['No stock', 0, null]],
         ['exception_events', ['message' => '', 'handled' => 1, 'user' => '7'], ['', 1, '7']],

@@ -92,6 +92,9 @@ function queuedByFigure(queuedBy, hrefOf) {
         : { ...figure, href: hrefOf(`executions/${queuedBy.id}`), title: linkedExecutionTitle(queuedBy) };
 }
 
+/** What a beacon records since it can. */
+const recordedFigure = (label, value) => (value === null ? { label, value: '–', note: 'Not recorded' } : { label, value: String(value) });
+
 /**
  * The figures of an execution that has a record of its own, for AppSummaryStrip.
  *
@@ -109,12 +112,14 @@ export function executionFigures(execution, hrefOf) {
         ...{
             request: () => [{ label: 'User', value: execution.user ?? 'Guest' }],
             job: () => [
+                recordedFigure('Attempt', execution.attempt),
                 { label: 'Queue', value: execution.queue || '–', note: execution.job_id ? `Job ${execution.job_id}` : undefined },
                 queuedByFigure(execution.queued_by, hrefOf),
             ],
             command: () => [],
             scheduled_task: () => [{ label: 'Schedule', value: execution.expression || '–' }],
         }[execution.type](),
+        recordedFigure('Server', execution.server),
     ];
 }
 
@@ -145,13 +150,14 @@ export function lineDetail({ kind, detail }) {
 /**
  * The attempts to run a queued job, the latest first.
  *
- * @param {{total: number, rows: {id: string|null, outcome: string, moment: number}[]}} attempts moments in microseconds
- * @returns {{id: string|null, text: string, title: string}[]} they have no numbers, because an earlier one may be missing
+ * @param {{total: number, rows: {id: string|null, outcome: string, attempt: number|null, moment: number}[]}} attempts moments in
+ *     microseconds
+ * @returns {{id: string|null, text: string, title: string}[]} an older beacon does not record the number
  */
 export const describeAttempts = ({ rows }) =>
-    rows.map(({ id, outcome, moment }) => ({
+    rows.map(({ id, outcome, attempt, moment }) => ({
         id,
-        text: capitalise(outcome),
+        text: attempt === null ? capitalise(outcome) : `Attempt ${attempt} · ${capitalise(outcome)}`,
         // Only for reading, as above.
         title: `Attempt that started ${formatExactTime(new Date(moment / 1_000))}`,
     }));

@@ -24,7 +24,9 @@ const own = {
     user: 'zoe@acme.test',
     queue: '',
     job_id: '',
+    attempt: null,
     expression: '',
+    server: 'web-1',
 };
 const line = (changes) => ({ offset: 340, kind: 'query', label: 'select 1', detail: 'pgsql', duration: 3_100, group: 'b2', ...changes });
 
@@ -41,12 +43,12 @@ const bars = (html) => [...html.matchAll(/style="(left:[^"]*)"/g)].map(([, style
 const back = (html) => html.match(/<header.*?<a href="([^"]*)" aria-label="([^"]*)"/s)?.slice(1);
 
 it.each([
-    ['a request', {}, 'Status\n500\nDuration\n100 ms\nStarted\n14:02:11.482\n29 December 2026\nUser\nzoe@acme.test\n', 'requests/a1', 'All requests to this route'],
-    ['a request of a guest', { user: null }, 'User\nGuest\n', 'requests/a1', 'All requests to this route'],
+    ['a request', {}, 'Status\n500\nDuration\n100 ms\nStarted\n14:02:11.482\n29 December 2026\nUser\nzoe@acme.test\nServer\nweb-1\n', 'requests/a1', 'All requests to this route'],
+    ['a request of a guest', { user: null, server: null }, 'User\nGuest\nServer\n–\nNot recorded\n', 'requests/a1', 'All requests to this route'],
     [
         'a job',
-        { type: 'job', name: 'App\\Jobs\\Charge', result: 'released', queue: 'payments', job_id: 'j-1', queued_by: null },
-        'Outcome\nReleased\nDuration\n100 ms\nStarted\n14:02:11.482\n29 December 2026\nQueue\npayments\nJob j-1\nQueued by\n–\nNot recorded\n',
+        { type: 'job', name: 'App\\Jobs\\Charge', result: 'released', queue: 'payments', job_id: 'j-1', attempt: 2, queued_by: null },
+        'Outcome\nReleased\nDuration\n100 ms\nStarted\n14:02:11.482\n29 December 2026\nAttempt\n2\nQueue\npayments\nJob j-1\nQueued by\n–\nNot recorded\nServer\nweb-1\n',
         'jobs/a1',
         'All events of this job',
     ],
@@ -54,7 +56,7 @@ it.each([
     [
         'a scheduled task',
         { type: 'scheduled_task', name: 'orders:export', result: 'processed', expression: '0 3 * * *' },
-        'Started\n14:02:11.482\n29 December 2026\nSchedule\n0 3 * * *\n',
+        'Started\n14:02:11.482\n29 December 2026\nSchedule\n0 3 * * *\nServer\nweb-1\n',
         'scheduled-tasks/a1',
         'All runs of this task',
     ],
@@ -104,10 +106,10 @@ it('shows each kind of event, with a link to its group if it has one', async () 
 });
 
 it('links the attempts of a queued job, the latest first', async () => {
-    const attempt = (id, outcome, second) => ({ id, outcome, moment: Date.UTC(2026, 11, 29, 14, 2, second, 100) * 1_000 + 7 });
+    const attempt = (id, outcome, second, number = null) => ({ id, outcome, attempt: number, moment: Date.UTC(2026, 11, 29, 14, 2, second, 100) * 1_000 + 7 });
     const job = (attempts) => line({ kind: 'queued_job', label: 'Charge', detail: '', duration: null, attempts });
     const html = await render(own, [
-        job({ total: 1_202, rows: [attempt('e3', 'failed', 14), attempt(null, 'released', 12)] }),
+        job({ total: 1_202, rows: [attempt('e3', 'failed', 14, 1_202), attempt(null, 'released', 12)] }),
         job({ total: 0, rows: [] }),
         job(null),
     ]);
@@ -115,7 +117,7 @@ it('links the attempts of a queued job, the latest first', async () => {
 
     expect(textOf(table)).toBe(
         [
-            '', '340 µs', 'Queued job', 'Charge', 'Attempts:', 'Failed', 'Released', 'and 1,200 more', '–',
+            '', '340 µs', 'Queued job', 'Charge', 'Attempts:', 'Attempt 1202 · Failed', 'Released', 'and 1,200 more', '–',
             '340 µs', 'Queued job', 'Charge', 'No attempt recorded yet', '–',
             '340 µs', 'Queued job', 'Charge', '–', '',
         ].join('\n'),
@@ -135,6 +137,13 @@ it.each([
     const html = await render({ ...own, type: 'job', name: 'App\\Jobs\\Charge', result: 'processed', queued_by: queuedBy });
 
     expect(html).toMatch(new RegExp(`title="${RegExp.escape(title)}"[^>]*><a href="/environments/abc/executions/e9\\?period=7D"[^>]*>${text}</a>`));
+});
+
+it('says of an attempt from an older beacon that its number is not recorded', async () => {
+    const html = await render({ ...own, type: 'job', name: 'App\\Jobs\\Charge', result: 'processed', queued_by: null });
+
+    expect(textOf(html)).toContain('Attempt\n–\nNot recorded\n');
+    expect(textOf(await render(own))).not.toContain('Attempt\n');
 });
 
 it('says what queued it for a job only', async () => {

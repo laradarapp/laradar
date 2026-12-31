@@ -36,7 +36,7 @@ it('finds the attempts of each job, the latest first', function (): void {
     [$second, $third] = [(string) Str::uuid(), (string) Str::uuid()];
     $times = [now()->addSecond(), now()->addMicroseconds(1_000_001), now()->addSeconds(9)];
     $ids = ($this->store)(
-        ['job_id' => $this->job, 'outcome' => 'released', 'time' => $times[0]],
+        ['job_id' => $this->job, 'outcome' => 'released', 'attempt' => 1, 'time' => $times[0]],
         ['job_id' => $second, 'outcome' => 'failed', 'time' => $times[1]],
         ['job_id' => $this->job, 'time' => $times[2]],
         // Another class or queue.
@@ -45,10 +45,10 @@ it('finds the attempts of each job, the latest first', function (): void {
 
     expect(($this->find)([$this->job, $second, $third]))->toEqual([
         $this->job => ['total' => 2, 'rows' => [
-            ['id' => $ids[2], 'outcome' => 'processed', 'moment' => ($this->moment)($times[2])],
-            ['id' => $ids[0], 'outcome' => 'released', 'moment' => ($this->moment)($times[0])],
+            ['id' => $ids[2], 'outcome' => 'processed', 'attempt' => null, 'moment' => ($this->moment)($times[2])],
+            ['id' => $ids[0], 'outcome' => 'released', 'attempt' => 1, 'moment' => ($this->moment)($times[0])],
         ]],
-        $second => ['total' => 1, 'rows' => [['id' => $ids[1], 'outcome' => 'failed', 'moment' => ($this->moment)($times[1])]]],
+        $second => ['total' => 1, 'rows' => [['id' => $ids[1], 'outcome' => 'failed', 'attempt' => null, 'moment' => ($this->moment)($times[1])]]],
         $third => ['total' => 0, 'rows' => []],
     ]);
 });

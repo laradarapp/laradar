@@ -28,7 +28,7 @@ it('lists what is known of each event', () => {
         requests: ['time', 'status', 'user', 'duration'],
         queries: ['time', 'connection', 'execution', 'duration'],
         'outgoing-requests': ['time', 'status', 'execution', 'duration'],
-        jobs: ['time', 'outcome', 'queue', 'duration'],
+        jobs: ['time', 'outcome', 'attempt', 'queue', 'duration'],
         exceptions: ['time', 'message', 'handled', 'user', 'execution'],
         commands: ['time', 'outcome', 'duration'],
         'scheduled-tasks': ['time', 'outcome', 'duration'],

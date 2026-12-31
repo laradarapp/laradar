@@ -304,13 +304,15 @@ export const drillDown = {
         ],
         chartTitle: (period) => `Job attempts per ${names[period].unit}`,
         covers: () => 'Covers this job on all of its queues.',
+        chartClass: 'w-[41%]',
         columns: [
             {
                 ...time,
                 leadsTo: ({ outcome }) => (outcome === 'queued' ? 'What queued this job' : 'What happened during this attempt'),
             },
             { key: 'outcome', label: 'Outcome', class: 'w-[130px]', format: capitalise, tone: (outcome) => outcomeTones[outcome] ?? null },
-            { key: 'queue', label: 'Queue', cell: 'text-xs text-ink-muted' },
+            { ...countColumn('attempt', 'Attempt', 'w-[84px]'), sortable: false, format: (attempt) => (attempt === null ? '–' : formatCount(attempt)) },
+            { key: 'queue', label: 'Queue', class: 'pl-5', cell: 'pl-5 text-xs text-ink-muted' },
             duration,
         ],
     },

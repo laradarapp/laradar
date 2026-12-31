@@ -31,14 +31,14 @@ it('knows what each type of execution was', function (string $table, array $colu
     expect(($this->find)($id))->toBe([$id => [
         'id' => $id, 'type' => null, 'name' => null, 'result' => null,
         'moment' => now()->getTimestamp() * 1_000_000 + 123_456,
-        'duration' => 48_213, 'group' => md5('1'), 'user' => '', 'queue' => '', 'job_id' => '', 'expression' => '',
+        'duration' => 48_213, 'group' => md5('1'), 'user' => '', 'queue' => '', 'job_id' => '', 'attempt' => 0, 'expression' => '', 'server' => '',
         ...$shown,
     ]]);
 })->with([
     'request' => [
         'request_events',
-        ['method' => 'POST', 'domain' => 'api.example.com', 'path' => '/checkout', 'status' => 422, 'user' => '7', 'duration' => 48_213],
-        ['type' => 'request', 'name' => 'POST api.example.com/checkout', 'result' => '422', 'user' => '7'],
+        ['method' => 'POST', 'domain' => 'api.example.com', 'path' => '/checkout', 'status' => 422, 'user' => '7', 'duration' => 48_213, 'server' => 'web-1'],
+        ['type' => 'request', 'name' => 'POST api.example.com/checkout', 'result' => '422', 'user' => '7', 'server' => 'web-1'],
     ],
     'request without a route' => [
         'request_events',
@@ -47,18 +47,18 @@ it('knows what each type of execution was', function (string $table, array $colu
     ],
     'job attempt' => [
         'job_attempt_events',
-        ['class' => 'App\Jobs\Charge', 'queue' => 'payments', 'job_id' => 'abc', 'outcome' => 'released', 'duration' => 48_213],
-        ['type' => 'job', 'name' => 'App\Jobs\Charge', 'result' => 'released', 'queue' => 'payments', 'job_id' => 'abc'],
+        ['class' => 'App\Jobs\Charge', 'queue' => 'payments', 'job_id' => 'abc', 'outcome' => 'released', 'duration' => 48_213, 'attempt' => 3, 'server' => 'worker-1'],
+        ['type' => 'job', 'name' => 'App\Jobs\Charge', 'result' => 'released', 'queue' => 'payments', 'job_id' => 'abc', 'attempt' => 3, 'server' => 'worker-1'],
     ],
     'command' => [
         'command_events',
-        ['name' => 'orders:export', 'outcome' => 'failed', 'duration' => 48_213],
-        ['type' => 'command', 'name' => 'orders:export', 'result' => 'failed'],
+        ['name' => 'orders:export', 'outcome' => 'failed', 'duration' => 48_213, 'server' => 'cli'],
+        ['type' => 'command', 'name' => 'orders:export', 'result' => 'failed', 'server' => 'cli'],
     ],
     'scheduled task' => [
         'scheduled_task_events',
-        ['name' => 'orders:export', 'expression' => '0 3 * * *', 'outcome' => 'processed', 'is_timed' => 1, 'duration' => 0],
-        ['type' => 'scheduled_task', 'name' => 'orders:export', 'result' => 'processed', 'duration' => 0, 'expression' => '0 3 * * *'],
+        ['name' => 'orders:export', 'expression' => '0 3 * * *', 'outcome' => 'processed', 'is_timed' => 1, 'duration' => 0, 'server' => 'cron'],
+        ['type' => 'scheduled_task', 'name' => 'orders:export', 'result' => 'processed', 'duration' => 0, 'expression' => '0 3 * * *', 'server' => 'cron'],
     ],
     'scheduled task that was skipped' => [
         'scheduled_task_events',

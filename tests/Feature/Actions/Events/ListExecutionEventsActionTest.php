@@ -79,7 +79,7 @@ it('has the attempts of each queued job, unless its id is unusable', function ()
 
     expect(array_column($rows, 'attempts', 'label'))->toBe([
         'A' => ['total' => 1, 'rows' => [
-            ['id' => $attempt, 'outcome' => 'failed', 'moment' => (int) now()->addMicroseconds(9)->getPreciseTimestamp(6)],
+            ['id' => $attempt, 'outcome' => 'failed', 'attempt' => null, 'moment' => (int) now()->addMicroseconds(9)->getPreciseTimestamp(6)],
         ]],
         'B' => ['total' => 0, 'rows' => []],
         'C' => null,

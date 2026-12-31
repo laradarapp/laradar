@@ -28,7 +28,10 @@ final class ExecutionResource extends EventResource
             'user' => ($this->resource['user'] ?? '') === '' ? null : $this->resource['user'],
             'queue' => $this->resource['queue'] ?? null,
             'job_id' => $this->resource['job_id'] ?? null,
+            // Of a job attempt, and only from a beacon that records it.
+            'attempt' => ($this->resource['attempt'] ?? 0) === 0 ? null : $this->resource['attempt'],
             'expression' => $this->resource['expression'] ?? null,
+            'server' => ($this->resource['server'] ?? '') === '' ? null : $this->resource['server'],
             // Of a job attempt: the id, type and name of what queued it, if that is known.
             'queued_by' => $this->resource['queued_by'] ?? null,
         ];

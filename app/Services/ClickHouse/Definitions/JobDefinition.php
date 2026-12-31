@@ -128,10 +128,10 @@ final readonly class JobDefinition extends EventDefinition implements HasGroupPa
     {
         return <<<'SQL'
             (
-                SELECT environment_uuid, group_hash, timestamp, execution_id, 'queued' AS outcome, queue, NULL AS duration
+                SELECT environment_uuid, group_hash, timestamp, execution_id, 'queued' AS outcome, NULL AS attempt, queue, NULL AS duration
                 FROM queued_job_events
                 UNION ALL
-                SELECT environment_uuid, group_hash, timestamp, execution_id, outcome, queue, duration
+                SELECT environment_uuid, group_hash, timestamp, execution_id, outcome, nullIf(attempt, 0) AS attempt, queue, duration
                 FROM job_attempt_events
             ) AS r
             SQL;
@@ -139,7 +139,15 @@ final readonly class JobDefinition extends EventDefinition implements HasGroupPa
 
     public function eventColumns(): array
     {
-        return ['time' => 'r.timestamp', 'outcome' => 'r.outcome', 'queue' => 'r.queue', 'duration' => 'r.duration', 'execution' => 'r.execution_id'];
+        return [
+            'time' => 'r.timestamp',
+            'outcome' => 'r.outcome',
+            // null for a queued job, and where it is not recorded
+            'attempt' => 'r.attempt',
+            'queue' => 'r.queue',
+            'duration' => 'r.duration',
+            'execution' => 'r.execution_id',
+        ];
     }
 
     public function isRunByOther(): bool

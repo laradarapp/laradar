@@ -33,7 +33,7 @@ final readonly class FindJobAttemptsAction
      * A late replay can have stored an attempt twice, so they are counted by their execution.
      */
     private const string ATTEMPTS = '(SELECT environment_uuid, job_id, execution_id, min(toUnixTimestamp64Micro(timestamp)) AS moment, '
-        .'any(toString(outcome)) AS result FROM job_attempt_events '
+        .'any(toString(outcome)) AS result, any(attempt) AS number FROM job_attempt_events '
         .'WHERE environment_uuid = {environment_uuid:UUID} AND group_hash IN {groups:Array(String)} AND job_id IN {jobs:Array(String)} '
         ."AND timestamp >= {from:DateTime('UTC')} AND timestamp < {until:DateTime('UTC')} "
         .'GROUP BY environment_uuid, job_id, execution_id) AS r';
@@ -41,18 +41,12 @@ final readonly class FindJobAttemptsAction
     public function __construct(private ClickHouse $clickHouse) {}
 
     /**
+     * Gives them by job id, the latest first. A job is absent if its id is no UUID, so that nobody can know. The id of an attempt
+     * is null if it leads nowhere, and its number `attempt` if it is not recorded.
+     *
      * @param  list<array{job_id: string, group: string, moment: int}>  $jobs  the hash of the group, and when each was queued in
      *                                                                         microseconds since the epoch
-     * @return array<string, array{total: int, rows: list<array{id: string|null, outcome: string, moment: int}>}> by job id, the
-     *                                                                                                            latest attempt
-     *                                                                                                            first. A job is
-     *                                                                                                            absent if its
-     *                                                                                                            id is no UUID,
-     *                                                                                                            so that nobody
-     *                                                                                                            can know. The
-     *                                                                                                            id of an attempt
-     *                                                                                                            is null if it
-     *                                                                                                            leads nowhere
+     * @return array<string, array{total: int, rows: list<array{id: string|null, outcome: string, attempt: int|null, moment: int}>}>
      */
     public function __invoke(EventScope $scope, array $jobs): array
     {
@@ -72,7 +66,7 @@ final readonly class FindJobAttemptsAction
             [
                 'r.job_id', 'count() AS total',
                 // It keeps the smallest, so the newest needs the smallest number.
-                'groupArraySorted('.self::LATEST.')((-r.moment, r.execution_id, r.result)) AS attempts',
+                'groupArraySorted('.self::LATEST.')((-r.moment, r.execution_id, r.result, r.number)) AS attempts',
             ],
             'GROUP BY r.job_id',
             [
@@ -89,6 +83,7 @@ final readonly class FindJobAttemptsAction
             'rows' => array_map(fn (array $attempt): array => [
                 'id' => ExecutionIdDto::from($attempt[1])?->id,
                 'outcome' => $attempt[2],
+                'attempt' => $attempt[3] === 0 ? null : $attempt[3],
                 'moment' => -$attempt[0],
             ], $row['attempts']),
         ], array_column($rows, null, 'job_id'));
