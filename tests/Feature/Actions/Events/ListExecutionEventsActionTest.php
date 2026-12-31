@@ -49,18 +49,18 @@ it('lists every kind of event in the order of time', function (): void {
     ($this->store)('outgoing_request_events', [['at' => 341, 'host' => 'api.example.com', 'status' => 0, 'duration' => 10]]);
     ($this->store)('query_events', [['at' => 340, 'sql' => 'select 1', 'connection' => 'pgsql', 'duration' => 0]]);
 
-    $line = fn (int $offset, string $kind, ?int $duration, string $label, string $detail, bool $hasPage = false): array => [
-        'offset' => $offset, 'kind' => $kind, 'duration' => $duration, 'label' => $label, 'detail' => $detail, 'group' => $hasPage ? md5('1') : '',
+    $line = fn (int $offset, string $kind, ?int $duration, string $label, string $detail, bool $hasGroup = true): array => [
+        'offset' => $offset, 'kind' => $kind, 'duration' => $duration, 'label' => $label, 'detail' => $detail, 'group' => $hasGroup ? md5('1') : '',
     ];
 
     expect(($this->list)())->toBe(['rows' => [
-        $line(340, 'query', 0, 'select 1', 'pgsql', true),
-        $line(341, 'outgoing_request', 10, 'api.example.com', '0', true),
+        $line(340, 'query', 0, 'select 1', 'pgsql'),
+        $line(341, 'outgoing_request', 10, 'api.example.com', '0'),
         $line(2_000, 'mail', 20, '', ''),
         $line(3_000, 'notification', 30, 'App\Notifications\Paid', 'slack'),
-        $line(4_000, 'queued_job', null, 'App\Jobs\Charge', 'payments', true),
+        $line(4_000, 'queued_job', null, 'App\Jobs\Charge', 'payments'),
         $line(5_000, 'cache_event', null, 'cart:1', 'hit'),
-        $line(6_000, 'log', null, 'Low stock', 'warning'),
+        $line(6_000, 'log', null, 'Low stock', 'warning', false),
         $line(7_000, 'exception', null, 'LogicException', 'Handled: Odd'),
         $line(8_000, 'exception', null, 'RuntimeException', 'Unhandled: No stock'),
         $line(300_000, 'mail', 21, 'App\Mail\Receipt', ''),

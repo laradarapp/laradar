@@ -28,18 +28,18 @@ final readonly class ListExecutionEventsAction
         ."AND timestamp >= {from:DateTime('UTC')} AND timestamp < {until:DateTime('UTC')}";
 
     /**
-     * What each table says of an event: its kind, a label, a detail, the hash of its group if that has a page of its own, and
+     * What each table says of an event: its kind, a label, a detail, the hash of its group (log lines have none), and
      * its duration. Labels are cut here: 500 whole statements can be 16 MB.
      */
     private const array TABLES = [
         'query_events' => ["'query'", 'sql', 'toString(connection)', 'toString(group_hash)', 'toNullable(duration)'],
         'outgoing_request_events' => ["'outgoing_request'", 'host', 'toString(status)', 'toString(group_hash)', 'toNullable(duration)'],
-        'mail_events' => ["'mail'", 'class', "''", "''", 'toNullable(duration)'],
-        'notification_events' => ["'notification'", 'class', 'toString(channel)', "''", 'toNullable(duration)'],
+        'mail_events' => ["'mail'", 'class', "''", 'toString(group_hash)', 'toNullable(duration)'],
+        'notification_events' => ["'notification'", 'class', 'toString(channel)', 'toString(group_hash)', 'toNullable(duration)'],
         'queued_job_events' => ["'queued_job'", 'class', 'toString(queue)', 'toString(group_hash)', 'NULL'],
-        'cache_events' => ["'cache_event'", 'key', 'toString(event)', "''", 'NULL'],
+        'cache_events' => ["'cache_event'", 'key', 'toString(event)', 'toString(group_hash)', 'NULL'],
         'log_events' => ["'log'", 'message', 'toString(level)', "''", 'NULL'],
-        'exception_events' => ["'exception'", 'class', "concat(if(handled = 1, 'Handled: ', 'Unhandled: '), message)", "''", 'NULL'],
+        'exception_events' => ["'exception'", 'class', "concat(if(handled = 1, 'Handled: ', 'Unhandled: '), message)", 'toString(group_hash)', 'NULL'],
     ];
 
     public function __construct(private ClickHouse $clickHouse) {}

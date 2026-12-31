@@ -67,16 +67,16 @@ it.each([
     expect(html).not.toContain('the-trace');
 });
 
-it('shows each kind of event, with a link where its group has a page', async () => {
+it('shows each kind of event, with a link to its group if it has one', async () => {
     const html = await render(own, [
         line({}),
         line({ kind: 'outgoing_request', label: 'api.example.com', detail: '0' }),
         line({ kind: 'queued_job', label: 'App\\Jobs\\Charge', detail: 'payments', duration: null }),
-        line({ kind: 'cache_event', label: 'cart:1', detail: 'hit', duration: null, group: null }),
+        line({ kind: 'cache_event', label: 'cart:1', detail: 'hit', duration: null }),
         line({ kind: 'log', label: 'Low stock', detail: 'warning', duration: null, group: null }),
-        line({ kind: 'exception', label: 'RuntimeException', detail: 'Unhandled: No stock', duration: null, group: null }),
-        line({ kind: 'mail', label: '', detail: '', group: null }),
-        line({ kind: 'notification', label: 'App\\Notifications\\Paid', detail: 'slack', group: null }),
+        line({ kind: 'exception', label: 'RuntimeException', detail: 'Unhandled: No stock', duration: null }),
+        line({ kind: 'mail', label: '', detail: '' }),
+        line({ kind: 'notification', label: 'App\\Notifications\\Paid', detail: 'slack' }),
     ]);
     const table = html.slice(html.indexOf('<tbody>'));
 
@@ -96,6 +96,10 @@ it('shows each kind of event, with a link where its group has a page', async () 
         '/environments/abc/queries/b2?period=7D',
         '/environments/abc/outgoing-requests/b2?period=7D',
         '/environments/abc/jobs/b2?period=7D',
+        '/environments/abc/cache/b2?period=7D',
+        '/environments/abc/exceptions/b2?period=7D',
+        '/environments/abc/mail/b2?period=7D',
+        '/environments/abc/notifications/b2?period=7D',
     ]);
 });
 

@@ -22,7 +22,7 @@ final class ExecutionEventResource extends EventResource
             'label' => $this->resource['label'],
             'detail' => $this->resource['detail'],
             'duration' => $this->resource['duration'],
-            // Only some kinds have a page for each group.
+            // Log lines have no groups.
             'group' => $this->resource['group'] === '' ? null : $this->resource['group'],
         ];
     }

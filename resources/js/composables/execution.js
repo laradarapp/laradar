@@ -70,16 +70,16 @@ export function executionFigures(execution) {
     ];
 }
 
-/** What a line of the timeline is, and the path of the page of its group if it has one. */
+/** What a line of the timeline is, and the path of the page of its group. Log lines have none. */
 export const lineKinds = {
     query: { word: 'Query', path: 'queries' },
     outgoing_request: { word: 'Outgoing request', path: 'outgoing-requests' },
     queued_job: { word: 'Queued job', path: 'jobs' },
-    cache_event: { word: 'Cache' },
+    cache_event: { word: 'Cache', path: 'cache' },
     log: { word: 'Log' },
-    exception: { word: 'Exception' },
-    mail: { word: 'Mail' },
-    notification: { word: 'Notification' },
+    exception: { word: 'Exception', path: 'exceptions' },
+    mail: { word: 'Mail', path: 'mail' },
+    notification: { word: 'Notification', path: 'notifications' },
 };
 
 /** What to call a line. Mail without a class of its own, such as a raw text, has no label. */
