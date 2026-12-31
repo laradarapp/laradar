@@ -5,7 +5,11 @@ declare(strict_types=1);
 namespace App\Actions\Events;
 
 use App\DTOs\Events\EventPageQueryDto;
+use App\DTOs\Events\TableQueryDto;
+use App\DTOs\Events\WindowDto;
+use App\Http\Resources\Events\GroupEventResource;
 use App\Services\ClickHouse\Definitions\EventDefinition;
+use App\Services\ClickHouse\Definitions\HasGroupPage;
 use App\Services\ClickHouse\Definitions\LogDefinition;
 use App\Services\ClickHouse\Definitions\RequestDefinition;
 use App\Services\ClickHouse\Definitions\UserDefinition;
@@ -23,11 +27,13 @@ final readonly class BuildEventPageAction
         private ChartEventsAction $chart,
         private ListEventGroupsAction $listGroups,
         private ListLogsAction $listLogs,
+        private ListGroupEventsAction $listEvents,
     ) {}
 
     /**
      * @param  class-string<JsonResource>  $rowResource
-     * @return array<string, mixed> `summary`, `chart` and `table` are null when ClickHouse is unavailable
+     * @return array<string, mixed> `summary`, `chart` and `table` are null when ClickHouse is unavailable, and so is
+     *                              `opened`, which exists only while a row is open
      */
     public function __invoke(EventScope $scope, EventDefinition $definition, EventPageQueryDto $query, string $rowResource): array
     {
@@ -35,7 +41,7 @@ final readonly class BuildEventPageAction
 
         return [
             ...$query->periodProps(),
-            'query' => ['search' => $table->search, 'sort' => $table->sort, 'descending' => $table->descending],
+            'query' => ['search' => $table->search, 'sort' => $table->sort, 'descending' => $table->descending, 'open' => $query->group],
             ...($this->deferFigures)([
                 'summary' => fn (): array => [
                     ...($this->summarise)($scope, $definition, $table->window),
@@ -54,6 +60,31 @@ final readonly class BuildEventPageAction
                     ];
                 },
             ]),
+            // In a request of its own: the page does not wait for it, and opening another row asks for nothing else.
+            ...($definition instanceof HasGroupPage && $query->group !== null ? ($this->deferFigures)([
+                'opened' => fn (): array => $this->opened($scope, $definition, $table->window, $query->group),
+            ], 'opened') : []),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed> the chart of one group and its latest events
+     */
+    private function opened(EventScope $scope, EventDefinition&HasGroupPage $definition, WindowDto $window, string $group): array
+    {
+        $events = ($this->listEvents)(
+            $scope,
+            $definition,
+            $group,
+            new TableQueryDto($window, search: '', sort: 'time', descending: true, page: 1),
+            ListGroupEventsAction::LATEST,
+        );
+
+        return [
+            'id' => $group,
+            'chart' => ($this->chart)($scope, $definition, $window, group: $group),
+            'rows' => GroupEventResource::collection($events['rows'])->resolve(),
+            'total' => $events['total'],
         ];
     }
 

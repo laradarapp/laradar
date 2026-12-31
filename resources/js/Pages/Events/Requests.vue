@@ -1,22 +1,27 @@
 <script setup>
 import AppEventPage from '@/Components/AppEventPage.vue';
 import AppFigureCard from '@/Components/AppFigureCard.vue';
+import AppOpenedGroup from '@/Components/AppOpenedGroup.vue';
 import AppTable from '@/Components/AppTable.vue';
 import { drillDown } from '@/composables/drillDown.js';
 import { countColumn, durationColumn, mainColumn, troubleColumn } from '@/composables/eventColumns.js';
+import { useOpenRow } from '@/composables/useOpenRow.js';
 
 defineOptions({ inheritAttrs: false });
 
-defineProps({
+const props = defineProps({
     period: { type: Object, required: true },
     periods: { type: Array, required: true },
     query: { type: Object, required: true },
     summary: { type: [Object, null], default: undefined },
     chart: { type: [Object, null], default: undefined },
     table: { type: [Object, null], default: undefined },
+    // of the open row, if there is one
+    opened: { type: [Object, null], default: undefined },
 });
 
 const definition = drillDown.requests;
+const { isOpen, opened: openedRow, hasFailed, toggle, retry } = useOpenRow(props);
 
 const columns = [
     { key: 'method', label: 'Method', class: 'w-[90px]', cell: 'font-mono text-[11px] font-medium text-ink-muted', sortable: true },
@@ -57,10 +62,23 @@ const columns = [
             :paging="table"
             :noun="['route', 'routes']"
             search-label="Search routes"
+            :is-open="isOpen"
+            :open-label="(row) => `Latest events of ${definition.nameOf(row)}`"
+            @toggle="toggle"
         >
             <template #route="{ row }">
                 <span v-if="row.route" class="block truncate font-mono text-xs" :title="row.route">{{ row.route }}</span>
                 <span v-else class="text-ink-muted">No matching route</span>
+            </template>
+            <template #detail="{ row }">
+                <AppOpenedGroup
+                    type="requests"
+                    :row="row"
+                    :opened="openedRow"
+                    :has-failed="hasFailed"
+                    :period="period"
+                    @retry="retry"
+                />
             </template>
         </AppTable>
     </AppEventPage>

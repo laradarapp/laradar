@@ -13,7 +13,8 @@ final readonly class EventPageQueryDto
 {
     /**
      * @param  list<Period>  $periods  those that the page offers
-     * @param  string|null  $group  the hash of the group that the page is about, or null
+     * @param  string|null  $group  the hash of the group that the page is about, or whose row is open on the page of
+     *                              all groups
      */
     public function __construct(
         public Period $period,

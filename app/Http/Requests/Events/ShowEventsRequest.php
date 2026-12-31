@@ -40,6 +40,7 @@ final class ShowEventsRequest extends FormRequest
             $definition->sorts(),
             $definition->defaultSort(),
             search: mb_substr($this->text('search'), 0, self::LONGEST_SEARCH),
+            group: $definition instanceof HasGroupPage ? $this->openRow() : null,
         );
     }
 
@@ -78,6 +79,16 @@ final class ShowEventsRequest extends FormRequest
             ),
             group: $group,
         );
+    }
+
+    /**
+     * @return string|null the hash of the group whose row is open
+     */
+    private function openRow(): ?string
+    {
+        $group = $this->text('open');
+
+        return preg_match('/^[0-9a-f]{32}$/D', $group) === 1 ? $group : null;
     }
 
     /**

@@ -11,8 +11,8 @@ const TYPING_PAUSE = 300;
 export const typed = ref({});
 
 /**
- * Searches, sorts and pages the table of an event page. Each writes to the query string, so that the view can be shared,
- * and loads only the table again.
+ * Searches, sorts and pages the table of an event page, and opens a row of it. Each writes to the query string, so that the
+ * view can be shared, and loads only what it changes.
  */
 export function useEventQuery() {
     const page = usePage();
@@ -24,7 +24,7 @@ export function useEventQuery() {
     }
 
     function visit(changes, options = {}) {
-        const url = changeQuery(page.url, { page: null, ...typed.value, ...changes });
+        const url = changeQuery(page.url, { page: null, open: null, ...typed.value, ...changes });
         forget();
 
         router.get(url, {}, { only: ['table', 'query'], preserveState: true, preserveScroll: true, ...options });
@@ -51,6 +51,20 @@ export function useEventQuery() {
         },
         goTo(number) {
             visit({ page: number === 1 ? null : number });
+        },
+        /**
+         * @param {string|null} id of the row. The others close, because only one is open; null closes it too. After any
+         *     other change the row may not be there any more.
+         */
+        open(id) {
+            const isSearching = typed.value.search !== undefined;
+            const number = new URLSearchParams(page.url.split('?')[1]).get('page');
+
+            // A search that still waits is made along with it, or the address and the table would disagree.
+            visit(
+                { open: id, page: isSearching ? null : number },
+                { only: [...(isSearching ? ['table'] : []), 'opened', 'query'] },
+            );
         },
     };
 }

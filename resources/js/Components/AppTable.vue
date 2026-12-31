@@ -1,6 +1,6 @@
 <script setup>
-import { ref, watch } from 'vue';
-import { ChevronDown, ChevronUp, Search } from '@lucide/vue';
+import { computed, ref, watch } from 'vue';
+import { ChevronDown, ChevronRight, ChevronUp, Search } from '@lucide/vue';
 import AppBadge from '@/Components/AppBadge.vue';
 import AppButton from '@/Components/AppButton.vue';
 import { formatCount, formatNumberOf } from '@/composables/formatCount.js';
@@ -19,6 +19,9 @@ const props = defineProps({
     rowClass: { type: String, default: 'h-11' },
     // Whether the slot `detail` is shown below a row, given its key.
     isOpen: { type: Function, default: () => false },
+    // What opens below a row, for the name of its button, given the row. It makes every row open with a click, for which
+    // the table emits "toggle" with its key.
+    openLabel: { type: Function, default: null },
     // The rest makes it the table of an event page, with an order, pages, and a search if there is a label for it.
     // { search, sort, descending }
     query: { type: Object, default: null },
@@ -28,6 +31,8 @@ const props = defineProps({
     noun: { type: Array, default: null },
     searchLabel: { type: String, default: null },
 });
+
+const emit = defineEmits(['toggle']);
 
 const eventQuery = props.query ? useEventQuery() : null;
 const search = ref(props.query?.search ?? '');
@@ -41,6 +46,8 @@ watch(
         }
     },
 );
+
+const columnCount = computed(() => props.columns.length + (props.openLabel ? 1 : 0));
 
 function isSorted(column) {
     return props.query !== null && column.sortable && props.query.sort === column.key;
@@ -123,11 +130,25 @@ function rangeText() {
                         </button>
                         <template v-else>{{ column.label }}</template>
                     </th>
+                    <th v-if="openLabel" scope="col" class="w-11"><span class="sr-only">Details</span></th>
                 </tr>
             </thead>
             <tbody>
                 <template v-for="row in rows" :key="row[rowKey]">
-                    <tr class="relative border-t border-line" :class="[rowClass, { 'bg-sunken': isOpen(row[rowKey]) }]">
+                    <!-- The click on the button arrives here too. -->
+                    <tr
+                        class="relative border-t border-line"
+                        :class="[
+                            rowClass,
+                            {
+                                'bg-sunken': isOpen(row[rowKey]),
+                                'cursor-pointer': openLabel,
+                                'hover:bg-sunken': openLabel,
+                                'shadow-[inset_2px_0_0_var(--accent)]': openLabel && isOpen(row[rowKey]),
+                            },
+                        ]"
+                        v-on="openLabel ? { click: () => emit('toggle', row[rowKey]) } : {}"
+                    >
                         <td
                             v-for="column in columns"
                             :key="column.key"
@@ -141,13 +162,28 @@ function rangeText() {
                                 <template v-else>{{ column.format ? column.format(row[column.key]) : row[column.key] }}</template>
                             </slot>
                         </td>
+                        <td v-if="openLabel" class="pr-3">
+                            <button
+                                type="button"
+                                class="ml-auto flex size-5 items-center justify-center text-ink-muted hover:text-ink"
+                                :aria-expanded="isOpen(row[rowKey])"
+                                :aria-label="openLabel(row)"
+                            >
+                                <component
+                                    :is="isOpen(row[rowKey]) ? ChevronDown : ChevronRight"
+                                    class="size-[13px]"
+                                    :stroke-width="1.8"
+                                    aria-hidden="true"
+                                />
+                            </button>
+                        </td>
                     </tr>
                     <tr v-if="isOpen(row[rowKey])" class="bg-sunken">
-                        <td :colspan="columns.length" class="p-0"><slot name="detail" :row="row" /></td>
+                        <td :colspan="columnCount" class="p-0"><slot name="detail" :row="row" /></td>
                     </tr>
                 </template>
                 <tr v-if="rows.length === 0" class="h-11 border-t border-line">
-                    <td :colspan="columns.length" class="px-4 text-ink-muted">{{ empty }}</td>
+                    <td :colspan="columnCount" class="px-4 text-ink-muted">{{ empty }}</td>
                 </tr>
             </tbody>
         </table>

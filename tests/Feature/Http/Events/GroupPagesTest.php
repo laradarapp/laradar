@@ -129,3 +129,68 @@ it('refuses a non-member, also when only the figures are asked for', function (s
     $this->get($url)->assertForbidden();
     ($this->partial)($url, 'Events/Group', 'group,summary,chart,table')->assertForbidden();
 })->with('group pages');
+
+describe('an open row', function (): void {
+    beforeEach(function (): void {
+        // What the page of all groups sends for its open row, which the browser asks for by itself.
+        $this->opened = function (string $page, string $group): ?array {
+            $props = [];
+
+            $this->actingAs($this->user)->get(($this->url)($page, "?open={$group}"))->assertOk()->assertInertia(
+                function (AssertableInertia $inertia) use (&$props, $group): void {
+                    $inertia->where('query.open', $group)->missing('opened')->loadDeferredProps(
+                        'opened',
+                        function (AssertableInertia $inertia) use (&$props): void {
+                            $props = $inertia->missing('summary')->missing('table')->toArray()['props'];
+                        },
+                    );
+                },
+            );
+
+            return $props['opened'];
+        };
+    });
+
+    it('has the chart, the number and the latest events of its group', function (string $page, string $type, array $record): void {
+        $group = ($this->store)($type, $record, [0, 1, 2, 3, 4, 5, 6, 30]);
+        $opened = ($this->opened)($page, $group);
+
+        expect(array_keys($opened))->toBe(['id', 'chart', 'rows', 'total'])
+            ->and($opened['id'])->toBe($group)
+            ->and($opened['total'])->toBe(7)
+            ->and($opened['chart']['starts'])->toHaveCount(24)
+            ->and(array_sum(array_map(array_sum(...), $opened['chart']['series'])))->toBe(7)
+            ->and(array_column($opened['rows'], 'time'))
+            ->toBe(array_map(fn (int $hour): string => now()->subHours($hour)->format('Y-m-d\TH:i:s.u\Z'), range(0, 5)));
+    })->with('group pages');
+
+    it('has nothing for a hash without events', function (string $page): void {
+        expect(($this->opened)($page, md5('1')))->toMatchArray(['rows' => [], 'total' => 0]);
+    })->with('group pages');
+
+    it('is unavailable without ClickHouse, and the page still opens', function (string $page): void {
+        config(['laradar.clickhouse.port' => 1]);
+        app()->forgetInstance(ClickHouse::class);
+        Exceptions::fake();
+
+        expect(($this->opened)($page, md5('1')))->toBeNull();
+        Exceptions::assertReportedCount(1);
+    })->with('group pages');
+
+    it('is asked for alone, and by a member only', function (string $page, string $type, array $record): void {
+        $group = ($this->store)($type, $record, [1]);
+        $component = ['requests' => 'Requests', 'queries' => 'Queries', 'outgoing-requests' => 'OutgoingRequests', 'jobs' => 'Jobs'][$page];
+
+        $this->actingAs($this->user);
+        $props = ($this->partial)(($this->url)($page, "?open={$group}"), "Events/{$component}", 'opened,query')->assertOk()->json('props');
+        expect($props)->toHaveKeys(['opened', 'query'])->not->toHaveKeys(['summary'])->and($props['opened']['total'])->toBe(1);
+
+        // Closing it asks for the same, and reads nothing.
+        $props = ($this->partial)(($this->url)($page), "Events/{$component}", 'opened,query')->assertOk()->json('props');
+        expect($props)->not->toHaveKey('opened')->and($props['query']['open'])->toBeNull();
+
+        $this->flushSession();
+        $this->actingAs(User::factory()->create());
+        ($this->partial)(($this->url)($page, "?open={$group}"), "Events/{$component}", 'opened,query')->assertForbidden();
+    })->with('group pages');
+});

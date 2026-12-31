@@ -14,7 +14,7 @@ vi.mock('@inertiajs/vue3', () => ({
             return () => delete listeners[name];
         },
     },
-    usePage: () => ({ url: '/requests?period=7D&search=old&sort=p95&direction=asc&page=3' }),
+    usePage: () => ({ url: '/requests?period=7D&search=old&sort=p95&direction=asc&page=3&open=a1' }),
 }));
 
 let scope, query;
@@ -102,4 +102,31 @@ it('forgets a typed text with the page', () => {
 
     expect(typed.value).toEqual({});
     expect(listeners).toEqual({});
+});
+
+it('opens and closes a row on the same page, and asks for nothing else', () => {
+    query.open('b2');
+    query.open(null);
+
+    expect(router.get.mock.calls).toEqual([
+        [
+            '/requests?period=7D&search=old&sort=p95&direction=asc&page=3&open=b2',
+            {},
+            { only: ['opened', 'query'], preserveState: true, preserveScroll: true },
+        ],
+        [
+            '/requests?period=7D&search=old&sort=p95&direction=asc&page=3',
+            {},
+            { only: ['opened', 'query'], preserveState: true, preserveScroll: true },
+        ],
+    ]);
+});
+
+it('makes a search that still waits when a row opens', () => {
+    query.search('new');
+    query.open('b2');
+    vi.runAllTimers();
+
+    expect(visited()).toEqual(['/requests?period=7D&search=new&sort=p95&direction=asc&open=b2']);
+    expect(router.get.mock.calls[0][2].only).toEqual(['table', 'opened', 'query']);
 });

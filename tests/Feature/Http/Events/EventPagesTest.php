@@ -52,8 +52,8 @@ it('opens at once, and loads its figures afterwards', function (string $page, st
             ->where('environment.uuid', $this->environment->uuid)
             ->where('period', ['value' => '24H', 'width' => 3_600, 'now' => now()->getTimestamp()])
             ->where('periods', ['1H', '24H', '7D', '14D', '30D'])
-            ->where('query', ['search' => '', 'sort' => $sort, 'descending' => true])
-            ->missing('summary')->missing('chart')->missing('table'),
+            ->where('query', ['search' => '', 'sort' => $sort, 'descending' => true, 'open' => null])
+            ->missing('summary')->missing('chart')->missing('table')->missing('opened'),
     );
 
     $props = eventPage($this->user, ($this->url)($page));
@@ -68,14 +68,14 @@ it('opens the same view from a shared address', function (string $page, string $
 
     expect($props['period']['value'])->toBe('7D')
         ->and($props['chart']['starts'])->toHaveCount(28)
-        ->and($props['query'])->toBe(['search' => 'Zoë', 'sort' => $sort, 'descending' => false]);
+        ->and($props['query'])->toBe(['search' => 'Zoë', 'sort' => $sort, 'descending' => false, 'open' => null]);
 })->with('event pages');
 
 it('shows the default for whatever it cannot use', function (string $query): void {
     $props = eventPage($this->user, ($this->url)('requests', $query));
 
     expect($props['period']['value'])->toBe('24H')
-        ->and($props['query'])->toBe(['search' => '', 'sort' => 'total', 'descending' => true])
+        ->and($props['query'])->toBe(['search' => '', 'sort' => 'total', 'descending' => true, 'open' => null])
         ->and($props['table']['page'])->toBe(1);
 })->with([
     'unknown' => '?period=2Y&sort=status;DROP&direction=sideways&page=x',
@@ -84,8 +84,18 @@ it('shows the default for whatever it cannot use', function (string $query): voi
     'lists' => '?period[]=7D&search[]=a&sort[]=p95&direction[]=asc&page[]=2',
     'bytes that are no text' => '?period=%FF&search=%FF&sort=%FF&page=%FF',
     'a page before the first' => '?page=0',
+    'an open row that is a list' => '?open[]='.str_repeat('a', 32),
+    'an open row that is too short' => '?open='.str_repeat('a', 31),
+    'an open row in capitals' => '?open='.str_repeat('A', 32),
+    'an open row that is no text' => '?open=%FF',
     'a page past the last' => '?page=1000001',
 ]);
+
+it('opens no row on a page whose groups have no page of their own', function (): void {
+    $props = eventPage($this->user, ($this->url)('cache', '?open='.str_repeat('a', 32)));
+
+    expect($props['query']['open'])->toBeNull()->and($props)->not->toHaveKey('opened');
+});
 
 it('cuts a search that is too long', function (): void {
     $props = eventPage($this->user, ($this->url)('requests', '?search='.str_repeat('%C3%AB', 201)));
