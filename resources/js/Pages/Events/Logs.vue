@@ -1,10 +1,11 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
+import { Link, usePage } from '@inertiajs/vue3';
 import { ChevronDown, ChevronRight } from '@lucide/vue';
 import AppEventPage from '@/Components/AppEventPage.vue';
 import AppFigureCard from '@/Components/AppFigureCard.vue';
 import AppTable from '@/Components/AppTable.vue';
-import { executionName, shortExecutionName } from '@/composables/execution.js';
+import { executionHref, executionName, shortExecutionName } from '@/composables/execution.js';
 import { formatExactTime } from '@/composables/formatTime.js';
 import { classOfLevel } from '@/composables/logLevels.js';
 import { periods as names } from '@/composables/periods.js';
@@ -19,6 +20,8 @@ const props = defineProps({
     chart: { type: [Object, null], default: undefined },
     table: { type: [Object, null], default: undefined },
 });
+
+const page = usePage();
 
 const series = [
     { key: 'info', label: 'Info and debug', colour: '--chart-bar' },
@@ -128,6 +131,16 @@ const capitalise = (text) => text.charAt(0).toUpperCase() + text.slice(1);
             </template>
             <template #detail="{ row }">
                 <div class="flex flex-col gap-1.5 pr-5 pb-4 pl-13 text-xs leading-[1.2]">
+                    <h3 class="font-medium text-ink-secondary">Written during</h3>
+                    <p class="mb-2 font-mono break-words">
+                        <Link
+                            v-if="row.execution"
+                            :href="executionHref(page.props.environment.uuid, row.execution, period.value)"
+                            class="text-accent-ink hover:underline"
+                            >{{ executionName(row.execution_type, row.execution_name) }}</Link
+                        >
+                        <template v-else>{{ executionName(row.execution_type, row.execution_name) }}</template>
+                    </p>
                     <h3 class="font-medium text-ink-secondary">Context</h3>
                     <p v-if="row.context === null" class="text-ink-muted">This context cannot be read.</p>
                     <p v-else-if="row.context.length === 0" class="text-ink-muted">This line has no context.</p>

@@ -5,9 +5,9 @@ import Logs from './Logs.vue';
 
 vi.mock('@inertiajs/vue3', () => ({
     Head: { render: () => null },
-    Link: { render: () => null },
+    Link: (props, { slots }) => h('a', props, slots.default()),
     router: { on: () => () => {} },
-    usePage: () => ({ url: '/logs' }),
+    usePage: () => ({ url: '/logs', props: { environment: { uuid: 'abc' } } }),
 }));
 vi.mock('@/Components/AppEventChart.vue', () => ({ default: { render: () => null } }));
 // A table with every row open.
@@ -15,17 +15,18 @@ vi.mock('@/Components/AppTable.vue', () => ({
     default: (_, { attrs, slots }) => attrs.rows.flatMap((row) => Object.values(slots).map((slot) => slot({ row }))),
 }));
 
-const render = (context, execution = ['job', 'App\\Jobs\\ChargeCustomer']) => {
+const render = (context, execution = ['job', 'App\\Jobs\\ChargeCustomer'], id = null, period = '24H') => {
     const row = {
         time: '2026-12-29T14:02:11.482000Z',
         level: 'error',
         message: '<img src=x>',
         context,
+        execution: id,
         execution_type: execution[0],
         execution_name: execution[1],
     };
     const props = {
-        period: { value: '24H', width: 3_600, now: 1_798_600_000 },
+        period: { value: period, width: 3_600, now: 1_798_600_000 },
         periods: ['1H', '24H'],
         query: { search: '', sort: 'time', descending: true },
         summary: { events: 1 },
@@ -61,4 +62,15 @@ it.each([
     ['job', '', 'Job', 'Job'],
 ])('names a line of the %s "%s"', async (type, name, text, tooltip) => {
     expect(await render([], [type, name])).toMatch(new RegExp(`title="${RegExp.escape(tooltip)}">\\s*${RegExp.escape(text)}\\s*<`));
+});
+
+it('leads from an open line to its execution, in the same period', async () => {
+    const links = (html) => [...html.matchAll(/<a href="([^"]*)"[^>]*>([^<]*)</g)].map(([, ...parts]) => parts).filter(([href]) => href.includes('executions'));
+
+    expect(links(await render([], undefined, 'e1', '7D'))).toEqual([['/environments/abc/executions/e1?period=7D', 'Job App\\Jobs\\ChargeCustomer']]);
+
+    // The name stays when the id leads nowhere.
+    const html = await render([]);
+    expect(links(html)).toEqual([]);
+    expect(html).toMatch(/Written during<\/h3><p[^>]*>(<!--.*?-->)*Job App\\Jobs\\ChargeCustomer/);
 });

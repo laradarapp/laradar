@@ -44,6 +44,7 @@ final readonly class LogDefinition extends EventDefinition
             'level' => 'r.level',
             'message' => 'r.message',
             'context' => 'r.context',
+            'execution' => 'r.execution_id',
             'execution_type' => 'r.execution_type',
             'execution_name' => 'r.execution_name',
         ];

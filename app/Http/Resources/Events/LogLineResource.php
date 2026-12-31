@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Resources\Events;
 
+use App\DTOs\Events\ExecutionIdDto;
 use Generator;
 use Illuminate\Http\Request;
 use JsonException;
@@ -20,6 +21,8 @@ final class LogLineResource extends EventResource
             'level' => $this->resource['level'],
             'message' => $this->resource['message'],
             'context' => $this->context(),
+            // Null when the id leads nowhere.
+            'execution' => ExecutionIdDto::from($this->resource['execution'])?->id,
             'execution_type' => $this->resource['execution_type'],
             'execution_name' => $this->resource['execution_name'],
         ];

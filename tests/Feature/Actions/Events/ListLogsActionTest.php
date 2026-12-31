@@ -43,6 +43,7 @@ it('shows a line as it was written', function (): void {
         'level' => 'WARNING',
         'message' => "Two\nlines",
         'context' => '{"order":{"id":7}}',
+        'execution' => 'execution',
         'execution_type' => 'request',
         'execution_name' => 'GET /items/{item}',
     ]], 'total' => 1, 'page' => 1]);

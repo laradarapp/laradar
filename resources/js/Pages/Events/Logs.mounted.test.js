@@ -8,7 +8,7 @@ vi.mock('@inertiajs/vue3', () => ({
     Head: { render: () => null },
     Link: { render: () => null },
     router: { on: () => () => {} },
-    usePage: () => ({ url: '/logs' }),
+    usePage: () => ({ url: '/logs', props: { environment: { uuid: 'abc' } } }),
 }));
 vi.mock('@/Components/AppEventChart.vue', () => ({ default: { render: () => null } }));
 
@@ -25,7 +25,7 @@ it('shows both values when two keys read the same', async () => {
         summary: { events: 1 },
         chart: { starts: [], series: {} },
         table: {
-            rows: [{ time: '2026-12-29T14:02:11.482000Z', level: 'info', message: 'x', context, execution_type: 'job', execution_name: 'A' }],
+            rows: [{ time: '2026-12-29T14:02:11.482000Z', level: 'info', message: 'x', context, execution: 'e1', execution_type: 'job', execution_name: 'A' }],
             total: 1,
             page: 1,
             per_page: 25,

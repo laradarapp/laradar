@@ -20,22 +20,23 @@ beforeEach(function (): void {
 });
 
 it('shows each line with its context and what it was written during', function (): void {
+    [$id, $old] = [(string) Str::uuid7(now()), (string) Str::uuid7(now()->subDays(93))];
     storeRecords($this->environment, [
         ($this->line)(2, 'error', 'Payment <b>failed</b>', [
             'context' => (object) [
                 'order_id' => 88_214, 'card.number' => '[redacted]', 'big' => 12_345_678_901_234_567,
                 'payment' => ['amount' => 129.5, 'is_paid' => false, 'note' => null, 'items' => ['<script>', 2], 'none' => []],
             ],
-            'execution_type' => 'request', 'execution_name' => 'POST /checkout',
+            'execution_type' => 'request', 'execution_name' => 'POST /checkout', 'execution_id' => $id,
         ]),
-        ($this->line)(1, 'debug', 'Cache miss', ['context' => (object) []]),
+        ($this->line)(1, 'debug', 'Cache miss', ['context' => (object) [], 'execution_id' => $old]),
     ]);
 
     $props = ($this->show)();
 
     expect($props['summary']['events'])->toBe(2)
         ->and(array_map(array_sum(...), $props['chart']['series']))->toBe(['info' => 1, 'warning' => 0, 'error' => 1])
-        ->and($props['table']['rows'][0])->toMatchArray(['level' => 'debug', 'message' => 'Cache miss', 'context' => []])
+        ->and($props['table']['rows'][0])->toMatchArray(['level' => 'debug', 'message' => 'Cache miss', 'context' => [], 'execution' => null])
         ->and($props['table']['rows'][1])->toBe([
             'time' => now()->subSeconds(2)->format('Y-m-d\TH:i:s.u\Z'),
             'level' => 'error',
@@ -51,6 +52,7 @@ it('shows each line with its context and what it was written during', function (
                 ['key' => 'payment.items.1', 'value' => '2'],
                 ['key' => 'payment.none', 'value' => '[]'],
             ],
+            'execution' => $id,
             'execution_type' => 'request',
             'execution_name' => 'POST /checkout',
         ]);
