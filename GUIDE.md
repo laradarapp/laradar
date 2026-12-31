@@ -609,7 +609,7 @@ A watcher that runs as a service of its own is upgraded by itself: replace its p
 
 This section goes once each point was shown with the released image.
 
-- **[Upgrading](#upgrading), [backups](#backups) and [restoring](#restoring) with the published image.** They were run with images built locally.
+- **[Restoring](#restoring) with the published image.** It was run with images built locally. Upgrading from 0.1.0 and the backup of PostgreSQL were run with the published image on 31 December 2026.
 - **A Linux server with an arm64 processor.** The image was run on arm64 in Docker on a Mac only.
 - **XFS below the volumes.** The server had ext4.
 - **A proxy on a Linux server, outside of Docker,** and the address of the gateway that it seems to come from. This was shown on the Mac.
