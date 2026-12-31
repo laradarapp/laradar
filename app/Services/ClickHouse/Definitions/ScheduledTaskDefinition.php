@@ -7,7 +7,7 @@ namespace App\Services\ClickHouse\Definitions;
 /**
  * Runs of scheduled tasks by name and cron expression. A run in the background counts, but nobody knows how long it took.
  */
-final readonly class ScheduledTaskDefinition extends EventDefinition implements HasGroupPage
+final readonly class ScheduledTaskDefinition extends EventDefinition implements HasGroupPage, RunsWork
 {
     private const string TIMED = "r.outcome IN ('processed', 'failed')";
 
@@ -120,5 +120,15 @@ final readonly class ScheduledTaskDefinition extends EventDefinition implements 
     public function isRunByOther(): bool
     {
         return false;
+    }
+
+    public function executionType(): string
+    {
+        return 'scheduled_task';
+    }
+
+    public function executionName(): string
+    {
+        return 'any(r.labels)[1]';
     }
 }

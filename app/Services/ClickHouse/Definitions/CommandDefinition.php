@@ -7,7 +7,7 @@ namespace App\Services\ClickHouse\Definitions;
 /**
  * Artisan commands by name.
  */
-final readonly class CommandDefinition extends EventDefinition implements HasGroupPage
+final readonly class CommandDefinition extends EventDefinition implements HasGroupPage, RunsWork
 {
     private const string SUCCESSFUL = "r.outcome = 'successful'";
 
@@ -105,5 +105,15 @@ final readonly class CommandDefinition extends EventDefinition implements HasGro
     public function isRunByOther(): bool
     {
         return false;
+    }
+
+    public function executionType(): string
+    {
+        return 'command';
+    }
+
+    public function executionName(): string
+    {
+        return 'any(r.labels)[1]';
     }
 }

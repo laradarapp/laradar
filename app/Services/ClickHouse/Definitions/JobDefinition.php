@@ -7,7 +7,7 @@ namespace App\Services\ClickHouse\Definitions;
 /**
  * Jobs by class and queue: how many were queued, and the attempts to run them. Only an attempt has a duration.
  */
-final readonly class JobDefinition extends EventDefinition implements HasGroupPage
+final readonly class JobDefinition extends EventDefinition implements HasGroupPage, RunsWork
 {
     private const string QUEUED = "r.outcome = 'queued'";
 
@@ -145,5 +145,15 @@ final readonly class JobDefinition extends EventDefinition implements HasGroupPa
     public function isRunByOther(): bool
     {
         return false;
+    }
+
+    public function executionType(): string
+    {
+        return 'job';
+    }
+
+    public function executionName(): string
+    {
+        return 'any(r.labels)[1]';
     }
 }

@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 use App\Actions\Events\ChartEventsAction;
 use App\Actions\Events\FindExecutionsAction;
+use App\Actions\Events\FindFramesAction;
 use App\Actions\Events\FindGroupAction;
 use App\Actions\Events\FindJobAttemptsAction;
 use App\Actions\Events\FindQueuingExecutionAction;
+use App\Actions\Events\ListCallersAction;
 use App\Actions\Events\ListEventGroupsAction;
 use App\Actions\Events\ListExecutionEventsAction;
 use App\Actions\Events\ListGroupEventsAction;
 use App\Actions\Events\ListLogsAction;
+use App\Actions\Events\ListWorkAction;
 use App\Actions\Events\SummariseEventsAction;
 use App\DTOs\Events\ExecutionIdDto;
 use App\DTOs\Events\TableQueryDto;
@@ -19,10 +22,13 @@ use App\Models\Environment;
 use App\Models\Team;
 use App\Models\User;
 use App\Services\ClickHouse\ClickHouse;
+use App\Services\ClickHouse\Definitions\CommandDefinition;
 use App\Services\ClickHouse\Definitions\EventDefinition;
+use App\Services\ClickHouse\Definitions\ExceptionDefinition;
 use App\Services\ClickHouse\Definitions\HasGroupPage;
 use App\Services\ClickHouse\Definitions\LogDefinition;
 use App\Services\ClickHouse\Definitions\QueryDefinition;
+use App\Services\ClickHouse\Definitions\RunsWork;
 use App\Services\ClickHouse\EventScope;
 use App\Services\ClickHouse\TeamEnvironmentsScope;
 use Illuminate\Support\Str;
@@ -159,6 +165,57 @@ it('links a queued job with its attempts within one environment only, also when 
     expect($read($own))->toBe([1, ['id' => $queuing, 'type' => null, 'name' => null]]);
 });
 
+it('says what ran an event, what an execution ran and where an exception came from in one environment only', function (): void {
+    $this->travelTo(now()->setTime(12, 30, 30));
+    [$own, $other] = Environment::factory()->count(2)->create();
+    $execution = (string) Str::uuid7(now());
+    $window = Period::Day->window(30);
+    // The same group, execution, name and moment in both.
+    $store = function (Environment $environment, string $mark, int $count) use ($execution): void {
+        $insert = fn (string $table, array $row, int $count = 1) => app(ClickHouse::class)->insert($table, array_fill(0, $count, [
+            'environment_uuid' => $environment->uuid, 'group_hash' => md5('1'), 'execution_id' => $execution,
+            'timestamp' => now()->format('Y-m-d H:i:s.u'), ...$row,
+        ]), Str::uuid7().":{$table}");
+        $ran = ['execution_type' => 'command', 'execution_name' => 'orders:export', 'duration' => $count];
+        $insert('command_events', ['name' => 'orders:export', 'group_hash' => md5($mark)]);
+        $insert('query_events', [...$ran, 'sql' => $mark], $count);
+        $insert('outgoing_request_events', [...$ran, 'host' => $mark], $count);
+        $insert('exception_events', [...$ran, 'frames' => json_encode([['file' => $mark, 'line' => 1, 'class' => '', 'function' => '']])], $count);
+    };
+    $read = function (Environment $environment, string $mark) use ($execution, $window): array {
+        $scope = EventScope::forEnvironment($environment);
+        $callers = app(ListCallersAction::class);
+        $work = app(ListWorkAction::class);
+
+        return [
+            $callers($scope, new QueryDefinition, md5('1'), $window),
+            $callers($scope, new ExceptionDefinition, md5('1'), $window),
+            $work($scope, new CommandDefinition, md5($mark), $window, ListWorkAction::QUERIES),
+            $work($scope, new CommandDefinition, md5($mark), $window, ListWorkAction::OUTGOING_REQUESTS),
+            app(FindFramesAction::class)($scope, md5('1'), $execution, (int) now()->getPreciseTimestamp(6)),
+        ];
+    };
+    $none = ['rows' => [], 'total' => 0];
+
+    $store($other, 'other', 3);
+    expect($read($own, 'other'))->toBe([$none, $none, $none, $none, []]);
+
+    // The same command, so that its group is known in both.
+    $store($own, 'own', 2);
+    [$queries, $exceptions, $ranQueries, $ranRequests, $frames] = $read($own, 'own');
+
+    expect($queries)->toBe(['rows' => [[
+        'type' => 'command', 'name' => 'orders:export', 'total' => 2, 'total_time' => 4, 'average' => 2, 'group' => md5('own'),
+    ]], 'total' => 1])
+        ->and($exceptions['rows'][0])->toMatchArray(['total' => 2, 'group' => md5('own')])
+        ->and($ranQueries)->toBe(['rows' => [[
+            'group' => md5('1'), 'label' => 'own', 'detail' => '', 'total' => 2, 'total_time' => 4, 'average' => 2,
+        ]], 'total' => 1])
+        ->and($ranRequests['rows'][0])->toMatchArray(['label' => 'own', 'total' => 2])
+        ->and($frames[0]['file'])->toBe('own')
+        ->and($read($other, 'other')[0]['rows'][0])->toMatchArray(['total' => 3, 'group' => md5('other')]);
+});
+
 it('proves this for every definition', function (): void {
     $defined = array_map(
         fn (string $path): string => 'App\\Services\\ClickHouse\\Definitions\\'.basename($path, '.php'),
@@ -166,7 +223,7 @@ it('proves this for every definition', function (): void {
     );
 
     expect(array_map(fn (array $case): string => $case[0]::class, array_values(eventDefinitions())))
-        ->toEqualCanonicalizing(array_values(array_diff($defined, [EventDefinition::class, HasGroupPage::class])));
+        ->toEqualCanonicalizing(array_values(array_diff($defined, [EventDefinition::class, HasGroupPage::class, RunsWork::class])));
 });
 
 it('names a group only from the events of its own environment', function (EventDefinition&HasGroupPage $definition, array $tables): void {

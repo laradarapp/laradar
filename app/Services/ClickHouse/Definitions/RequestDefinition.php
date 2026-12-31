@@ -7,7 +7,7 @@ namespace App\Services\ClickHouse\Definitions;
 /**
  * Requests by method, domain and path.
  */
-final readonly class RequestDefinition extends EventDefinition implements HasGroupPage
+final readonly class RequestDefinition extends EventDefinition implements HasGroupPage, RunsWork
 {
     public function source(): string
     {
@@ -118,5 +118,16 @@ final readonly class RequestDefinition extends EventDefinition implements HasGro
     public function isRunByOther(): bool
     {
         return false;
+    }
+
+    public function executionType(): string
+    {
+        return 'request';
+    }
+
+    public function executionName(): string
+    {
+        // Without a route there is no name.
+        return "if(any(r.labels)[3] = '', '', concat(any(r.labels)[1], ' ', any(r.labels)[3]))";
     }
 }
