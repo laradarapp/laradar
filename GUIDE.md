@@ -185,32 +185,46 @@ docker compose exec app php artisan laradar:user --disable-two-factor   # for a 
 
 ## Connecting an app
 
-An app needs two things: the package **laradar-beacon**, which writes events to a directory of the app, and the program **laradar-watcher**, which
-sends them. Each has a README with all steps. The order matters, because the watcher waits for a directory that the app makes:
+The settings page of an environment has these steps too, with its address and token filled in. The README of **laradar-beacon** explains each.
 
-<!-- ADDRESS-TO-FILL-IN: link both READMEs here. -->
+<!-- ADDRESS-TO-FILL-IN: link the READMEs of laradar-beacon and laradar-watcher here. -->
 
-1. In the app: `composer require laradarapp/laradar-beacon`. README of laradar-beacon, *Installation*.
-2. Prepare the [shared directory](#shared-file-permissions).
-3. In the app's `.env`: `LARADAR_ENABLED=true`. If its configuration is cached, run `php artisan optimize`. Restart its queue workers.
-4. Open a page of the app. A file appears in `storage/laradar/ready`.
-5. Install the watcher as its README says, and give it three settings from the environment's page in Laradar:
+1. In the app:
 
-   | Variable | Value |
-   | --- | --- |
-   | `LARADAR_URL` | The address of Laradar |
-   | `LARADAR_TOKEN` | The token of the environment |
-   | `LARADAR_SPOOL` | The full path of the app's `storage/laradar` |
+   ```bash
+   composer require laradarapp/laradar-beacon
+   ```
 
-6. Run `laradar-watcher check` **as the user of the watcher**. Every line has to begin with `ok:`. Before step 4 it fails, because there is
-   nothing to check yet.
-7. Start the watcher. The page of the environment says when the first events have arrived.
+2. In the app's `.env`, with the token of the environment:
 
-**One watcher for each environment.** If several servers run the same app, each has a watcher of its own with the same token.
+   ```ini
+   LARADAR_URL=https://laradar.example.com
+   LARADAR_TOKEN=the-token-of-the-environment
+   ```
+
+   If its configuration is cached, run `php artisan optimize`. Restart its queue workers.
+3. As the user that the app runs as, and kept running like a queue worker, for example by Supervisor:
+
+   ```bash
+   php artisan laradar:watch
+   ```
+
+Open a page of the app, and then run `php artisan laradar:watch --check`. Every line has to begin with `ok:`. The page of the environment says when the
+first events have arrived.
+
+The package writes the events to the app's directory `storage/laradar`. The command starts the program **laradar-watcher**, called *the watcher* in this
+guide, which sends them. It downloads that program the first time.
+
+- **One watcher for each server of the app.** If several servers run the same app, each has its own, with the same token.
+- **Restart `laradar:watch` after a deploy and after a changed `.env`,** and cache the configuration again before that. It reads its settings only when it starts.
+- **As a service of its own:** the watcher also runs without PHP, under a user of its own. The README of laradar-watcher explains it. The app then needs
+  `LARADAR_ENABLED=true` instead of the address and the token, and the [shared directory](#shared-file-permissions).
 
 ## Shared file permissions
 
-**The likeliest thing to go wrong.** The web server, the queue workers and the watcher often run as different users, and all three write to
+If the web server, the queue workers and `laradar:watch` run as the same user, there is nothing to do here.
+
+**Otherwise this is the likeliest thing to go wrong,** and always with the watcher as a service of its own: all of them write to
 `storage/laradar`. Give them one common group, on Debian and Ubuntu `www-data`. In the directory of the app, with `deploy` as the user of the queue
 workers and the scheduler:
 
@@ -223,8 +237,8 @@ sudo install --directory --group=www-data --mode=2775 storage/laradar
   and in again** before the next `php artisan`. Otherwise that command cannot write to the directory.
 - All of these users must also be able to enter every directory above it.
 - The service of the watcher runs with the group `www-data` already. For another group, change it there.
-- `laradar-watcher check` names what it may not do, such as `cannot create …: Permission denied`. What the *app* may not do stands in the app's
-  log, in a line that begins with `Laradar could not record:`.
+- `php artisan laradar:watch --check`, or `laradar-watcher check` for a service of its own, names what the watcher may not do, such as
+  `cannot create …: Permission denied`. What the *app* may not do stands in the app's log, in a line that begins with `Laradar could not record:`.
 
 ## Apps in containers
 
@@ -232,7 +246,7 @@ sudo install --directory --group=www-data --mode=2775 storage/laradar
 - **Without it, everything not yet sent is lost with the container,** so at every deploy.
 - Run the watcher as the user and group of the app. Once the app has answered a request, `docker compose exec app stat -c %u:%g storage/laradar/ready`,
   typed where your *app* runs, shows them. `id` does not: in many images it says `0`, although another user handles the requests.
-- The README of laradar-watcher has a Compose example.
+- The README of laradar-beacon has a Compose example with `laradar:watch`, that of laradar-watcher one with its own small image.
 - Platforms without a lasting local disk, such as Vapor, are not supported.
 
 ## Measured overhead
@@ -558,7 +572,9 @@ Laradar is away.
    php artisan queue:restart     # and Horizon or Octane, if it uses them
    ```
 
-A watcher is upgraded by itself: replace its program and restart it.
+   Then restart `laradar:watch`. It takes the version of the watcher that belongs to the package.
+
+A watcher that runs as a service of its own is upgraded by itself: replace its program and restart it.
 
 ## Versions
 
@@ -581,6 +597,7 @@ A watcher is upgraded by itself: replace its program and restart it.
 This section goes once each point was shown with the released image.
 
 - **The published files and image:** `curl` for the two files, and `docker compose pull`. Both were run with addresses on the same machine only.
+- **The download of the watcher** by `php artisan laradar:watch`. It was run with an address on the same machine only.
 - **A Linux server with an arm64 processor.** The image was run on arm64 in Docker on a Mac only.
 - **XFS below the volumes.** The server had ext4.
 - **A proxy on a Linux server, outside of Docker,** and the address of the gateway that it seems to come from. This was shown on the Mac.

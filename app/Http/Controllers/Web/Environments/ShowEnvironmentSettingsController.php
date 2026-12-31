@@ -33,7 +33,7 @@ final class ShowEnvironmentSettingsController extends Controller
                 // Null once their account is gone.
                 'by' => $environment->tokenRotator?->name,
             ],
-            // For the watcher. Not the host of this request, which a proxy may have changed.
+            // For the app. Not the host of this request, which a proxy may have changed.
             'server_url' => rtrim(config('app.url'), '/'),
         ]);
     }

@@ -18,7 +18,7 @@ const props = defineProps({
     token: { type: [String, null], required: true },
     // { at, by }, or null for a token that was never rotated. `by` is null once their account is gone.
     rotation: { type: [Object, null], required: true },
-    // where the watcher sends to
+    // where the app sends its events
     server_url: { type: String, required: true },
     // { last_event_at }, which arrives after the page. null when ClickHouse is unavailable.
     receiving: { type: [Object, null], default: undefined },
@@ -56,22 +56,21 @@ const lastBatch = computed(() => {
     return at ? `Last batch received ${formatAgo(new Date(at)).toLowerCase()}.` : null;
 });
 
-// What the watcher needs, on one line.
-const settingsWith = (token) =>
-    `LARADAR_URL=${props.server_url} LARADAR_TOKEN=${token} LARADAR_SPOOL=/path/to/your/app/storage/laradar`;
+// The two lines for the .env file of the app.
+const settingsWith = (token) => `LARADAR_URL=${props.server_url}\nLARADAR_TOKEN=${token}`;
 
-const isLineShown = ref(false);
-const { isCopied: isLineCopied, copy: copyText } = useCopy();
-const line = computed(() => {
+const areSettingsShown = ref(false);
+const { isCopied: areSettingsCopied, copy: copyText } = useCopy();
+const settings = computed(() => {
     if (props.token === null) {
         return settingsWith('…');
     }
 
-    return settingsWith(isLineShown.value ? props.token : `${props.token.slice(0, 8)}…${props.token.slice(-4)}`);
+    return settingsWith(areSettingsShown.value ? props.token : `${props.token.slice(0, 8)}…${props.token.slice(-4)}`);
 });
 
-async function copyLine() {
-    isLineShown.value = !(await copyText(settingsWith(props.token)));
+async function copySettings() {
+    areSettingsShown.value = !(await copyText(settingsWith(props.token)));
 }
 </script>
 
@@ -119,32 +118,33 @@ async function copyLine() {
         <p v-if="lastRotated || lastBatch" class="text-xs text-ink-muted">{{ lastRotated }} {{ lastBatch }}</p>
     </AppCard>
 
-    <AppCard id="connect" title="Connect an app" description="Three steps on the host that runs this environment.">
+    <AppCard id="connect" title="Connect an app" description="Three steps in the app that this environment is for.">
         <p v-if="receiving" class="text-[13px] font-medium">{{ lastBatch ?? 'No batch received yet.' }}</p>
         <ol class="flex flex-col gap-4 text-[13px] leading-[1.3]">
             <li class="flex gap-3">
                 <span class="w-4 font-semibold text-accent-ink" aria-hidden="true">1</span>
                 <div class="flex flex-col gap-1">
-                    <p>Add the package to your app and switch it on.</p>
+                    <p>Add the package.</p>
                     <code class="font-mono text-xs text-ink-muted">composer require laradarapp/laradar-beacon</code>
-                    <code class="font-mono text-xs text-ink-muted">LARADAR_ENABLED=true</code>
                 </div>
             </li>
             <li class="flex gap-3">
                 <span class="w-4 font-semibold text-accent-ink" aria-hidden="true">2</span>
                 <div class="flex min-w-0 flex-1 flex-col gap-1">
-                    <p>Give the watcher this server and token, and the folder where your app keeps its events.</p>
-                    <code class="font-mono text-xs wrap-anywhere text-ink-muted">{{ line }}</code>
+                    <p>Add these two lines to its .env file. If you cache the configuration, run php artisan optimize afterwards.</p>
+                    <code class="font-mono text-xs wrap-anywhere whitespace-pre-line text-ink-muted">{{ settings }}</code>
                 </div>
-                <AppButton v-if="token !== null" variant="secondary" size="small" :icon="Copy" @click="copyLine">
-                    <span aria-live="polite">{{ isLineCopied ? 'Copied' : 'Copy' }}</span>
+                <AppButton v-if="token !== null" variant="secondary" size="small" :icon="Copy" @click="copySettings">
+                    <span aria-live="polite">{{ areSettingsCopied ? 'Copied' : 'Copy' }}</span>
                 </AppButton>
             </li>
             <li class="flex gap-3">
                 <span class="w-4 font-semibold text-accent-ink" aria-hidden="true">3</span>
                 <div class="flex flex-col gap-1">
-                    <p>Check the connection from the app host.</p>
-                    <code class="font-mono text-xs text-ink-muted">laradar-watcher check</code>
+                    <p>Keep this running on every host of the app, like a queue worker.</p>
+                    <code class="font-mono text-xs text-ink-muted">php artisan laradar:watch</code>
+                    <p class="mt-2">Open a page of the app, and then check the connection.</p>
+                    <code class="font-mono text-xs text-ink-muted">php artisan laradar:watch --check</code>
                 </div>
             </li>
         </ol>

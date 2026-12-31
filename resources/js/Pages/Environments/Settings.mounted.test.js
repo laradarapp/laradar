@@ -62,7 +62,7 @@ it('offers a new token when the old one can no longer be read', () => {
 
     expect(page.text()).toContain('This token can no longer be shown. Rotate it to get a new one.');
     expect(page.text()).not.toContain('Copy');
-    expect(page.text()).toContain('LARADAR_TOKEN=… ');
+    expect(page.text()).toContain('LARADAR_TOKEN=…');
     press('Rotate');
 });
 
@@ -105,24 +105,23 @@ it.each([
     expect(open({ receiving }).page.text().match(/(No|Last) batch received[^.]*\./g) ?? []).toEqual(lines);
 });
 
-const lineWith = (token) =>
-    `LARADAR_URL=https://laradar.example LARADAR_TOKEN=${token} LARADAR_SPOOL=/path/to/your/app/storage/laradar`;
+const settingsWith = (token) => `LARADAR_URL=https://laradar.example\nLARADAR_TOKEN=${token}`;
 
-it('masks the token in the settings of the watcher, and copies them with the real one', async () => {
+it('masks the token in the lines for the .env file, and copies them with the real one', async () => {
     const writeText = vi.fn().mockResolvedValue();
     vi.stubGlobal('navigator', { clipboard: { writeText } });
     const { page, press } = open();
-    expect(page.text()).toContain(lineWith('ldr_xxxx…last')).not.toContain(token);
+    expect(page.text()).toContain(settingsWith('ldr_xxxx…last')).not.toContain(token);
 
     await press('Copy', -1);
     await nextTick();
 
-    expect(writeText).toHaveBeenCalledWith(lineWith(token));
+    expect(writeText).toHaveBeenCalledWith(settingsWith(token));
     expect(page.text()).toContain('Copied').not.toContain(token);
 
     writeText.mockRejectedValue(new Error());
     await press('Copied');
     await nextTick();
 
-    expect(page.text()).toContain(lineWith(token));
+    expect(page.text()).toContain(settingsWith(token));
 });
