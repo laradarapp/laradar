@@ -8,6 +8,7 @@ use App\DTOs\Events\EventPageQueryDto;
 use App\DTOs\Events\TableQueryDto;
 use App\DTOs\Events\WindowDto;
 use App\Http\Resources\Events\GroupEventResource;
+use App\Http\Resources\Events\UserEventResource;
 use App\Services\ClickHouse\Definitions\EventDefinition;
 use App\Services\ClickHouse\Definitions\HasGroupPage;
 use App\Services\ClickHouse\Definitions\LogDefinition;
@@ -28,6 +29,8 @@ final readonly class BuildEventPageAction
         private ListEventGroupsAction $listGroups,
         private ListLogsAction $listLogs,
         private ListGroupEventsAction $listEvents,
+        private FindUserAction $findUser,
+        private ListUserEventsAction $listUserEvents,
     ) {}
 
     /**
@@ -61,9 +64,12 @@ final readonly class BuildEventPageAction
                 },
             ]),
             // In a request of its own: the page does not wait for it, and opening another row asks for nothing else.
-            ...($definition instanceof HasGroupPage && $query->group !== null ? ($this->deferFigures)([
-                'opened' => fn (): array => $this->opened($scope, $definition, $table->window, $query->group),
-            ], 'opened') : []),
+            ...($query->group !== null && ($definition instanceof HasGroupPage || $definition instanceof UserDefinition)
+                ? ($this->deferFigures)([
+                    'opened' => fn (): array => $definition instanceof UserDefinition
+                        ? $this->openedUser($scope, $definition, $table->window, $query->group)
+                        : $this->opened($scope, $definition, $table->window, $query->group),
+                ], 'opened') : []),
         ];
     }
 
@@ -85,6 +91,34 @@ final readonly class BuildEventPageAction
             'chart' => ($this->chart)($scope, $definition, $window, group: $group),
             'rows' => GroupEventResource::collection($events['rows'])->resolve(),
             'total' => $events['total'],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed> the same of one user, whose latest events are requests and exceptions together
+     */
+    private function openedUser(EventScope $scope, UserDefinition $definition, WindowDto $window, string $group): array
+    {
+        $user = ($this->findUser)($scope, $group);
+        $rows = [];
+        $total = 0;
+
+        foreach ($user === null ? [] : [ListUserEventsAction::REQUESTS, ListUserEventsAction::EXCEPTIONS] as $table) {
+            $events = ($this->listUserEvents)(
+                $scope, $table, $group, $user['id'], $window, perPage: ListGroupEventsAction::LATEST,
+            );
+            $rows = [...$rows, ...$events['rows']];
+            $total += $events['total'];
+        }
+
+        // As ClickHouse writes them, times have one length and sort as text.
+        usort($rows, fn (array $a, array $b): int => $b['time'] <=> $a['time']);
+
+        return [
+            'id' => $group,
+            'chart' => ($this->chart)($scope, $definition, $window, $definition->seriesOfOne(), $group),
+            'rows' => UserEventResource::collection(array_slice($rows, 0, ListGroupEventsAction::LATEST))->resolve(),
+            'total' => $total,
         ];
     }
 

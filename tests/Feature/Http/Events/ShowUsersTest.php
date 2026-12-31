@@ -26,9 +26,9 @@ it('shows signed-in users by name, and their share of all requests', function ()
     expect($props['summary'])->toBe(['events' => 4, 'users' => 2, 'requests' => 3, 'previous' => 0, 'all_requests' => 4])
         ->and(max($props['chart']['series']['users']))->toBe(2)
         ->and($props['table']['rows'])->toBe([
-            ['id' => '1207', 'name' => 'Zoë Müller', 'username' => 'zoe@example.com', 'total' => 2, 'exceptions' => 1, 'last_seen' => $lastSeen],
+            ['group' => md5('1207'), 'id' => '1207', 'name' => 'Zoë Müller', 'username' => 'zoe@example.com', 'total' => 2, 'exceptions' => 1, 'last_seen' => $lastSeen],
             // Never described, so the id stands in for the name.
-            ['id' => '1301', 'name' => '1301', 'username' => '', 'total' => 1, 'exceptions' => 0, 'last_seen' => $lastSeen],
+            ['group' => md5('1301'), 'id' => '1301', 'name' => '1301', 'username' => '', 'total' => 1, 'exceptions' => 0, 'last_seen' => $lastSeen],
         ]);
 
     $found = eventPage($user, "/environments/{$environment->uuid}/users?search=ZOE@");

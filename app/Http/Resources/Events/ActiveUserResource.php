@@ -14,6 +14,8 @@ final class ActiveUserResource extends EventResource
     public function toArray(Request $request): array
     {
         return [
+            // The hash in the address of the user's page, which also names the open row.
+            'group' => $this->resource['group_hash'],
             'id' => $this->resource['id'],
             'name' => $this->resource['name'],
             'username' => $this->resource['username'],

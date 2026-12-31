@@ -2,12 +2,15 @@
 import { computed } from 'vue';
 import AppEventPage from '@/Components/AppEventPage.vue';
 import AppFigureCard from '@/Components/AppFigureCard.vue';
+import AppOpenedGroup from '@/Components/AppOpenedGroup.vue';
 import AppTable from '@/Components/AppTable.vue';
 import { comparePeriods } from '@/composables/comparePeriods.js';
+import { drillDown } from '@/composables/drillDown.js';
 import { agoColumn, mainColumn, troubleColumn } from '@/composables/eventColumns.js';
 import { formatHeadline } from '@/composables/formatCount.js';
 import { formatShare } from '@/composables/formatPercent.js';
 import { periods as names } from '@/composables/periods.js';
+import { useOpenRow } from '@/composables/useOpenRow.js';
 
 defineOptions({ inheritAttrs: false });
 
@@ -18,7 +21,11 @@ const props = defineProps({
     summary: { type: [Object, null], default: undefined },
     chart: { type: [Object, null], default: undefined },
     table: { type: [Object, null], default: undefined },
+    // of the open row, if there is one
+    opened: { type: [Object, null], default: undefined },
 });
+
+const { isOpen, opened: openedRow, hasFailed, toggle, retry, alsoAsk } = useOpenRow(props);
 
 const figures = computed(() => {
     const { users, previous, requests, all_requests: allRequests } = props.summary;
@@ -55,6 +62,7 @@ const columns = [
         :summary="summary"
         :chart="chart"
         :table="table"
+        :also-ask="alsoAsk"
     >
         <AppFigureCard
             :title="`Active users per ${names[period.value].unit}`"
@@ -66,13 +74,16 @@ const columns = [
         <AppTable
             :columns="columns"
             :rows="table.rows"
-            row-key="id"
+            row-key="group"
             empty="No user matches this search."
             row-class="h-[59px]"
             :query="query"
             :paging="table"
             :noun="['user', 'users']"
             search-label="Search by name or email"
+            :is-open="isOpen"
+            :open-label="(row) => `Latest events of ${drillDown.users.nameOf(row)}`"
+            @toggle="toggle"
         >
             <template #name="{ row }">
                 <span class="block truncate font-medium" :title="row.name">{{ row.name }}</span>
@@ -80,6 +91,17 @@ const columns = [
             </template>
             <template #id="{ row }">
                 <span class="block truncate font-mono text-xs text-ink-muted" :title="row.id">{{ row.id }}</span>
+            </template>
+            <template #detail="{ row }">
+                <!-- The id of the user is a column here, and the address of their page holds its hash. -->
+                <AppOpenedGroup
+                    type="users"
+                    :row="{ ...row, id: row.group }"
+                    :opened="openedRow"
+                    :has-failed="hasFailed"
+                    :period="period"
+                    @retry="retry"
+                />
             </template>
         </AppTable>
     </AppEventPage>

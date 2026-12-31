@@ -164,3 +164,50 @@ describe('the page of one user', function (): void {
         ($this->partial)(($this->url)('1207'), 'Events/User', implode(',', USER_PROPS))->assertForbidden();
     });
 });
+
+describe('the open row of a user', function (): void {
+    beforeEach(function (): void {
+        $this->users = fn (string $id): string => "/environments/{$this->environment->uuid}/users?open=".UserDefinition::hashOf($id);
+    });
+
+    it('shows the latest requests and exceptions together', function (): void {
+        storeRecords($this->environment, [
+            $this->person,
+            ...array_map(fn (int $minute): string => ($this->event)('request', $minute, ['method' => 'GET', 'domain' => '', 'path' => "/{$minute}"]), [1, 3, 5, 8]),
+            ...array_map(fn (int $minute): string => ($this->event)('exception', $minute, ['class' => "Exception{$minute}"]), [2, 4, 6, 7]),
+            ($this->event)('request', 1, ['user' => '1301']),
+            ($this->event)('request', 30 * 60),
+        ]);
+
+        $props = eventPage($this->user, ($this->users)('1207'), 'opened');
+
+        expect(array_keys($props['opened']))->toBe(['id', 'chart', 'rows', 'total'])
+            ->and($props['opened']['id'])->toBe(md5('1207'))
+            ->and($props['query']['open'])->toBe(md5('1207'))
+            ->and(array_column($props['opened']['rows'], 'label'))->toBe(['GET /1', 'Exception2', 'GET /3', 'Exception4', 'GET /5', 'Exception6'])
+            ->and($props['opened']['total'])->toBe(8)
+            ->and(array_keys($props['opened']['chart']['series']))->toBe(['requests'])
+            ->and(array_sum($props['opened']['chart']['series']['requests']))->toBe(4);
+    });
+
+    it('is empty for a user of whom this environment has nothing', function (): void {
+        storeRecords(Environment::factory()->create(), [$this->person, ($this->event)('request', 1)]);
+
+        $opened = eventPage($this->user, ($this->users)('1207'), 'opened')['opened'];
+
+        expect($opened)->toMatchArray(['id' => md5('1207'), 'rows' => [], 'total' => 0])
+            ->and(array_sum($opened['chart']['series']['requests']))->toBe(0);
+    });
+
+    it('is unavailable without ClickHouse', function (): void {
+        ($this->withoutClickHouse)();
+
+        expect(eventPage($this->user, ($this->users)('1207'), 'opened'))->toHaveKey('opened', null);
+    });
+
+    it('is refused to a non-member', function (): void {
+        $this->actingAs(User::factory()->create());
+
+        ($this->partial)(($this->users)('1207'), 'Events/Users', 'opened')->assertForbidden();
+    });
+});

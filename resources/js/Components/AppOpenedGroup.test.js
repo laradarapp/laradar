@@ -154,3 +154,28 @@ it.each([
         expect(await render({ type, row: { ...row, ...names }, opened: loaded })).toMatch(new RegExp(`class="${RegExp.escape(width)} `));
     }
 });
+
+it('mixes the requests and exceptions of a user, and leads to the page of the user', async () => {
+    const html = await render({
+        type: 'users',
+        row: { id: 'a1', name: 'Zoë', username: 'zoe@acme.test' },
+        opened: {
+            id: 'a1',
+            chart: { starts: [], series: {} },
+            rows: [
+                { time, label: 'GET /cart', message: '', outcome: 500, duration: 3_100, execution: { id: 'e1' } },
+                { time, label: 'App\\OutOfStock', message: 'No stock', outcome: 'handled', duration: null, execution: { id: 'e2' } },
+            ],
+            total: 7,
+        },
+    });
+    const shown = html.match(/<tbody>.*<\/tbody>/s)[0].replace(/<[^>]*>/g, '\n').split('\n').map((text) => text.trim()).filter(Boolean);
+
+    expect(html).toContain('Zoë over the last 7 days').toContain('Latest requests and exceptions');
+    expect(html).toMatch(/<a href="\/environments\/abc\/users\/a1\?period=7D"[^>]*>All 7<\/a>/);
+    expect([shown.slice(1, 4), shown.slice(5)]).toEqual([['500', 'GET /cart', '3.1 ms'], ['Handled', 'App\\OutOfStock', '–']]);
+    expect(executionLinks(html)).toEqual([
+        ['e1?period=7D', 'What happened during this request', expect.any(String)],
+        ['e2?period=7D', 'What happened around this exception', expect.any(String)],
+    ]);
+});

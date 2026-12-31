@@ -15,6 +15,7 @@ import OutgoingRequests from '../Pages/Events/OutgoingRequests.vue';
 import Queries from '../Pages/Events/Queries.vue';
 import Requests from '../Pages/Events/Requests.vue';
 import ScheduledTasks from '../Pages/Events/ScheduledTasks.vue';
+import Users from '../Pages/Events/Users.vue';
 
 const listeners = vi.hoisted(() => ({}));
 const page = vi.hoisted(() => ({}));
@@ -226,9 +227,11 @@ it.each([
     ['Mail', Mail, { mailable: '/a', sent: 1, last_sent: lastSeen }],
     ['Notifications', Notifications, { notification: '/a', channel: 'mail', sent: 1, last_sent: lastSeen }],
     ['Cache', Cache, { key: '/a', hits: 1, misses: 0, hit_rate: 1, writes: 0, deletes: 0, failures: 0 }],
-])('opens a row on the page %s too, and asks for it again with the whole page', async (_, component, names) => {
+    // Its rows are known by the hash of the user's id, which is a column.
+    ['Users', Users, { id: '1207', group: 'a1', name: '/a', username: '', exceptions: 0, last_seen: lastSeen }, { users: 1, requests: 1, all_requests: 2 }],
+])('opens a row on the page %s too, and asks for it again with the whole page', async (_, component, names, summary) => {
     const table = { rows: [{ ...rowOf('a1', '/a'), ...names }], total: 1, page: 1, per_page: 25 };
-    await open({}, { table }, component);
+    await open({}, { table, ...(summary && { summary }) }, component);
     await click(line('/a').children[1]);
 
     expect(chevron('/a').props['aria-expanded']).toBe(true);

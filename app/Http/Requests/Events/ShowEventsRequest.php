@@ -10,6 +10,7 @@ use App\DTOs\Events\TableQueryDto;
 use App\Enums\Period;
 use App\Services\ClickHouse\Definitions\EventDefinition;
 use App\Services\ClickHouse\Definitions\HasGroupPage;
+use App\Services\ClickHouse\Definitions\LogDefinition;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
@@ -49,7 +50,7 @@ final class ShowEventsRequest extends FormRequest
             $definition->sorts(),
             $definition->defaultSort(),
             search: mb_substr($this->text('search'), 0, self::LONGEST_SEARCH),
-            group: $definition instanceof HasGroupPage ? $this->openRow() : null,
+            group: $definition instanceof LogDefinition ? null : $this->openRow(),
         );
     }
 
