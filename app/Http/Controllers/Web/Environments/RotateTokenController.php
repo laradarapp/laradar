@@ -24,7 +24,7 @@ final class RotateTokenController extends Controller
     {
         $rotateToken($environment, $user);
 
-        Inertia::flash('notice', 'The token is rotated. Restart the watcher with the new one.');
+        Inertia::flash('notice', 'The token is rotated. Give the app the new one, as described below the token.');
 
         return to_route('environments.settings', $environment);
     }

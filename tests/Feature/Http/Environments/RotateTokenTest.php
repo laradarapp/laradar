@@ -33,7 +33,7 @@ it('gives a member a new token, stores who did it and when, and touches no other
 
     $this->actingAs($this->user)->post("{$this->url}/token")
         ->assertRedirect("{$this->url}/settings")
-        ->assertInertiaFlash('notice', 'The token is rotated. Restart the watcher with the new one.');
+        ->assertInertiaFlash('notice', 'The token is rotated. Give the app the new one, as described below the token.');
 
     $token = $this->environment->fresh()->token;
 

@@ -26,6 +26,8 @@ const lastEvent = computed(() => {
 
     return `Laradar last received events from this environment ${formatAgo(time).toLowerCase()}, on ${formatMoment(time)}.`;
 });
+// the second is for apps that have it as a service of its own
+const worker = 'php artisan laradar:watch, or the laradar-watcher service,';
 const longer = computed(() => props.periods[props.periods.indexOf(props.current) + 1] ?? null);
 </script>
 
@@ -50,9 +52,9 @@ const longer = computed(() => props.periods[props.periods.indexOf(props.current)
         <p class="w-130 text-[13px] text-ink-muted">
             {{ lastEvent }}
             <template v-if="longer">
-                Choose a longer period to see earlier {{ noun }}, or check that the watcher is still running on the app host.
+                Choose a longer period to see earlier {{ noun }}, or check that {{ worker }} is still running on the app host.
             </template>
-            <template v-else>Check that the watcher is still running on the app host.</template>
+            <template v-else>Check that {{ worker }} is still running on the app host.</template>
         </p>
         <div class="flex gap-3">
             <AppButton v-if="longer" :href="changeQuery(page.url, { period: longer, page: null })">

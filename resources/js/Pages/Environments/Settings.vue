@@ -40,6 +40,10 @@ function rotate() {
     router.post(`/environments/${props.environment.uuid}/token`, {}, { preserveScroll: true });
 }
 
+const afterRotating =
+    'After rotating it, change LARADAR_TOKEN in the .env file of the app, run php artisan optimize again if its configuration is cached, ' +
+    'and restart php artisan laradar:watch. If laradar-watcher runs as a service of its own, change the token in its settings instead and restart it.';
+
 const lastRotated = computed(() => {
     if (props.rotation === null) {
         return null;
@@ -98,7 +102,7 @@ async function copySettings() {
 
     <AppCard
         title="Ingest token"
-        description="The watcher sends this with every batch. Rotating it stops the old token working straight away, so restart the watcher with the new token afterwards. It keeps its events until then."
+        description="The app sends this with every batch. Rotating it stops the old token working straight away. The app keeps its events until it has the new one."
     >
         <div class="flex items-center gap-2">
             <template v-if="token !== null">
@@ -115,6 +119,7 @@ async function copySettings() {
             <p v-else class="flex-1 text-[13px]">This token can no longer be shown. Rotate it to get a new one.</p>
             <AppButton variant="secondary" :icon="RefreshCw" @click="isAsking = true">Rotate</AppButton>
         </div>
+        <p class="text-[13px]">{{ afterRotating }}</p>
         <p v-if="lastRotated || lastBatch" class="text-xs text-ink-muted">{{ lastRotated }} {{ lastBatch }}</p>
     </AppCard>
 
@@ -143,7 +148,7 @@ async function copySettings() {
                 <div class="flex flex-col gap-1">
                     <p>Keep this running on every host of the app, like a queue worker.</p>
                     <code class="font-mono text-xs text-ink-muted">php artisan laradar:watch</code>
-                    <p class="mt-2">Open a page of the app, and then check the connection.</p>
+                    <p class="mt-2">Check the connection, now or at any time.</p>
                     <code class="font-mono text-xs text-ink-muted">php artisan laradar:watch --check</code>
                 </div>
             </li>
@@ -161,7 +166,6 @@ async function copySettings() {
     </AppCard>
 
     <AppConfirm :open="isAsking" title="Rotate the ingest token?" action="Rotate token" @confirm="rotate" @close="isAsking = false">
-        The old token stops working straight away. Restart the watcher with the new token afterwards. It keeps its events until
-        then.
+        The old token stops working straight away. The app keeps its events until it has the new one. {{ afterRotating }}
     </AppConfirm>
 </template>

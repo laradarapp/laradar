@@ -34,9 +34,11 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-it('asks before it rotates, and says that the watcher needs the new token', async () => {
+it('asks before it rotates, and says how the app gets the new token', async () => {
     const { page, dialog, press } = open();
-    expect(page.text()).toContain('Restart the watcher with the new token afterwards.');
+    // Below the token, and in the question.
+    expect(page.text().match(/change LARADAR_TOKEN in the \.env file of the app, run php artisan optimize again/g)).toHaveLength(2);
+    expect(page.text().match(/restart php artisan laradar:watch\. If laradar-watcher runs as a service of its own/g)).toHaveLength(2);
 
     press('Rotate');
     await nextTick();

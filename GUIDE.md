@@ -209,8 +209,8 @@ The settings page of an environment has these steps too, with its address and to
    php artisan laradar:watch
    ```
 
-Open a page of the app, and then run `php artisan laradar:watch --check`. Every line has to begin with `ok:`. The page of the environment says when the
-first events have arrived.
+Then run `php artisan laradar:watch --check`. Every line has to begin with `ok:`. Open a page of the app: the page of the environment says when the first
+events have arrived.
 
 The package writes the events to the app's directory `storage/laradar`. The command starts the program **laradar-watcher**, called *the watcher* in this
 guide, which sends them. It downloads that program the first time.
