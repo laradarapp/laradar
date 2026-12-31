@@ -97,7 +97,10 @@ it('asks for 500 jobs in one read', function (): void {
     $jobs = array_map(fn (): string => (string) Str::uuid(), range(1, 500));
     ($this->store)(...array_map(fn (string $job): array => ['job_id' => $job], $jobs));
 
-    expect(array_keys(($this->find)($jobs)))->toEqualCanonicalizing($jobs);
+    $found = ($this->find)($jobs);
+
+    expect(array_keys($found))->toEqualCanonicalizing($jobs)
+        ->and(array_sum(array_column($found, 'total')))->toBe(500);
 });
 
 it('reads through the whole primary key', function (): void {
