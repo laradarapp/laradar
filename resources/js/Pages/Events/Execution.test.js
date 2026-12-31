@@ -45,8 +45,8 @@ it.each([
     ['a request of a guest', { user: null }, 'User\nGuest\n', 'requests/a1', 'All requests to this route'],
     [
         'a job',
-        { type: 'job', name: 'App\\Jobs\\Charge', result: 'released', queue: 'payments', job_id: 'j-1' },
-        'Outcome\nReleased\nDuration\n100 ms\nStarted\n14:02:11.482\n29 December 2026\nQueue\npayments\nJob j-1\n',
+        { type: 'job', name: 'App\\Jobs\\Charge', result: 'released', queue: 'payments', job_id: 'j-1', queued_by: null },
+        'Outcome\nReleased\nDuration\n100 ms\nStarted\n14:02:11.482\n29 December 2026\nQueue\npayments\nJob j-1\nQueued by\n–\nNot recorded\n',
         'jobs/a1',
         'All events of this job',
     ],
@@ -101,6 +101,44 @@ it('shows each kind of event, with a link to its group if it has one', async () 
         '/environments/abc/mail/b2?period=7D',
         '/environments/abc/notifications/b2?period=7D',
     ]);
+});
+
+it('links the attempts of a queued job, the latest first', async () => {
+    const attempt = (id, outcome, second) => ({ id, outcome, moment: Date.UTC(2026, 11, 29, 14, 2, second, 100) * 1_000 + 7 });
+    const job = (attempts) => line({ kind: 'queued_job', label: 'Charge', detail: '', duration: null, attempts });
+    const html = await render(own, [
+        job({ total: 1_202, rows: [attempt('e3', 'failed', 14), attempt(null, 'released', 12)] }),
+        job({ total: 0, rows: [] }),
+        job(null),
+    ]);
+    const table = html.slice(html.indexOf('<tbody>'));
+
+    expect(textOf(table)).toBe(
+        [
+            '', '340 µs', 'Queued job', 'Charge', 'Attempts:', 'Failed', 'Released', 'and 1,200 more', '–',
+            '340 µs', 'Queued job', 'Charge', 'No attempt recorded yet', '–',
+            '340 µs', 'Queued job', 'Charge', '–', '',
+        ].join('\n'),
+    );
+    expect([...table.matchAll(/href="([^"]*executions[^"]*)"/g)].map(([, href]) => href)).toEqual([
+        '/environments/abc/executions/e3?period=7D',
+    ]);
+    expect(table)
+        .toMatch(/title="Attempt that started 29 Dec,? 14:02:14\.100"/)
+        .toContain('title="Looked for in the 30 days after it was queued"');
+});
+
+it.each([
+    ['a job', { id: 'e9', type: 'job', name: 'App\\Jobs\\Import' }, 'Job Import', 'Job App\\Jobs\\Import'],
+    ['something that has no record of its own yet', { id: 'e9', type: null, name: null }, 'Not recorded yet', 'What is known of it'],
+])('leads from an attempt to %s that queued it', async (_, queuedBy, text, title) => {
+    const html = await render({ ...own, type: 'job', name: 'App\\Jobs\\Charge', result: 'processed', queued_by: queuedBy });
+
+    expect(html).toMatch(new RegExp(`title="${RegExp.escape(title)}"[^>]*><a href="/environments/abc/executions/e9\\?period=7D"[^>]*>${text}</a>`));
+});
+
+it('says what queued it for a job only', async () => {
+    expect(await render(own)).not.toContain('Queued by');
 });
 
 it('draws each event in proportion to the execution, with the same in words', async () => {

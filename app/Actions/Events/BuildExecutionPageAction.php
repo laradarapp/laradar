@@ -19,6 +19,7 @@ final readonly class BuildExecutionPageAction
         private DeferFiguresAction $deferFigures,
         private FindExecutionsAction $findExecutions,
         private FindUserNamesAction $findUserNames,
+        private FindQueuingExecutionAction $findQueuing,
         private ListExecutionEventsAction $listEvents,
     ) {}
 
@@ -41,7 +42,9 @@ final readonly class BuildExecutionPageAction
         return [
             'period' => $period->value,
             ...($this->deferFigures)([
-                'execution' => fn (): array => (new ExecutionResource($this->withUserName($scope, $find() ?? ['id' => $execution])))->resolve(),
+                'execution' => fn (): array => (new ExecutionResource(
+                    $this->withQueuing($scope, $this->withUserName($scope, $find() ?? ['id' => $execution])),
+                ))->resolve(),
                 'timeline' => function () use ($scope, $id, $find): array {
                     // Nothing can be stored of an id from another time.
                     $events = $id === null ? ['rows' => [], 'total' => 0] : ($this->listEvents)($scope, $id, $find());
@@ -61,5 +64,17 @@ final readonly class BuildExecutionPageAction
         $id = $execution['user'] ?? '';
 
         return $id === '' ? $execution : [...$execution, 'user' => ($this->findUserNames)($scope, [$id])[$id] ?? $id];
+    }
+
+    /**
+     * @param  array<string, mixed>  $execution
+     * @return array<string, mixed>
+     */
+    private function withQueuing(EventScope $scope, array $execution): array
+    {
+        return ($execution['type'] ?? null) !== 'job' ? $execution : [
+            ...$execution,
+            'queued_by' => ($this->findQueuing)($scope, $execution['job_id'], $execution['group'], $execution['moment']),
+        ];
     }
 }

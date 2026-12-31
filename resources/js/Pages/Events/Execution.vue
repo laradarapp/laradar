@@ -7,7 +7,16 @@ import AppPageHeader from '@/Components/AppPageHeader.vue';
 import AppSummaryStrip from '@/Components/AppSummaryStrip.vue';
 import AppTable from '@/Components/AppTable.vue';
 import { changeQuery } from '@/composables/changeQuery.js';
-import { describeLine, executionFigures, executionTypes, lineDetail, lineKinds, lineLabel, placeLine } from '@/composables/execution.js';
+import {
+    describeAttempts,
+    describeLine,
+    executionFigures,
+    executionTypes,
+    lineDetail,
+    lineKinds,
+    lineLabel,
+    placeLine,
+} from '@/composables/execution.js';
 import { formatCount, formatNumberOf } from '@/composables/formatCount.js';
 import { formatDuration } from '@/composables/formatDuration.js';
 import { useFiguresRequest } from '@/composables/useFiguresRequest.js';
@@ -97,7 +106,7 @@ const barColour = (kind) => (kind === 'exception' ? 'bg-error' : 'bg-chart-bar')
         </p>
     </section>
     <template v-else>
-        <AppSummaryStrip v-if="type" :figures="executionFigures(execution)" />
+        <AppSummaryStrip v-if="type" :figures="executionFigures(execution, hrefOf)" />
         <p v-else class="rounded-lg border border-line bg-surface px-4 py-3 text-[13px] text-ink-muted">
             The record of the execution itself is not here (yet). Times count from the first event below.
         </p>
@@ -116,7 +125,7 @@ const barColour = (kind) => (kind === 'exception' ? 'bg-error' : 'bg-chart-bar')
                 </div>
             </template>
             <template #label="{ row }">
-                <span class="flex items-baseline gap-3">
+                <span class="flex items-baseline gap-3" :class="{ 'pt-2': row.attempts }">
                     <component
                         :is="row.group ? Link : 'span'"
                         :href="row.group ? hrefOf(`${lineKinds[row.kind].path}/${row.group}`) : undefined"
@@ -128,6 +137,25 @@ const barColour = (kind) => (kind === 'exception' ? 'bg-error' : 'bg-chart-bar')
                     <span v-if="row.detail" class="max-w-1/2 shrink-0 truncate text-xs text-ink-muted" :title="lineDetail(row)">{{
                         lineDetail(row)
                     }}</span>
+                </span>
+                <!-- Only a queued job has any. -->
+                <span v-if="row.attempts?.total === 0" class="mt-1 block pb-2 text-xs text-ink-muted" title="Looked for in the 30 days after it was queued">
+                    No attempt recorded yet
+                </span>
+                <span v-else-if="row.attempts" class="mt-1 flex flex-wrap gap-x-2 pb-2 text-xs text-ink-muted">
+                    Attempts:
+                    <component
+                        :is="attempt.id ? Link : 'span'"
+                        v-for="(attempt, index) in describeAttempts(row.attempts)"
+                        :key="index"
+                        :href="attempt.id ? hrefOf(`executions/${attempt.id}`) : undefined"
+                        :class="{ 'text-accent-ink hover:underline': attempt.id }"
+                        :title="attempt.title"
+                        >{{ attempt.text }}</component
+                    >
+                    <span v-if="row.attempts.total > row.attempts.rows.length">
+                        and {{ formatCount(row.attempts.total - row.attempts.rows.length) }} more
+                    </span>
                 </span>
             </template>
             <template #bar="{ row }">

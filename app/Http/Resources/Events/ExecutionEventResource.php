@@ -24,6 +24,8 @@ final class ExecutionEventResource extends EventResource
             'duration' => $this->resource['duration'],
             // Log lines have no groups.
             'group' => $this->resource['group'] === '' ? null : $this->resource['group'],
+            // Of a queued job, unless nobody can know them.
+            'attempts' => $this->resource['attempts'],
         ];
     }
 }

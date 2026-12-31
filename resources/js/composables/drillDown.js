@@ -1,6 +1,6 @@
 import { comparePeriods } from './comparePeriods.js';
 import { durationColumn } from './eventColumns.js';
-import { executionName, shortExecutionName } from './execution.js';
+import { linkedExecution, linkedExecutionTitle } from './execution.js';
 import { formatCount, formatHeadline, formatNumberOf } from './formatCount.js';
 import { formatDuration } from './formatDuration.js';
 import { formatShare } from './formatPercent.js';
@@ -169,15 +169,8 @@ const ranBy = {
     key: 'execution',
     label: 'Ran by',
     cell: 'font-mono text-xs',
-    format: (execution) => {
-        if (execution === null) {
-            return '–';
-        }
-
-        // It may still run, and its record comes last.
-        return execution.type === null ? 'Not recorded yet' : shortExecutionName(execution.type, execution.name);
-    },
-    leadsTo: ({ execution }) => (execution.type === null ? 'What is known of it' : executionName(execution.type, execution.name)),
+    format: linkedExecution,
+    leadsTo: ({ execution }) => linkedExecutionTitle(execution),
 };
 const duration = durationColumn('duration', 'Duration', 'w-[116px]');
 

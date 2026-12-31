@@ -49,6 +49,7 @@ it('finds the attempts of each job, the latest first', function (): void {
             ['id' => $ids[0], 'outcome' => 'released', 'moment' => ($this->moment)($times[0])],
         ]],
         $second => ['total' => 1, 'rows' => [['id' => $ids[1], 'outcome' => 'failed', 'moment' => ($this->moment)($times[1])]]],
+        $third => ['total' => 0, 'rows' => []],
     ]);
 });
 

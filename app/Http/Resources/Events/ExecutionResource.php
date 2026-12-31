@@ -29,6 +29,8 @@ final class ExecutionResource extends EventResource
             'queue' => $this->resource['queue'] ?? null,
             'job_id' => $this->resource['job_id'] ?? null,
             'expression' => $this->resource['expression'] ?? null,
+            // Of a job attempt: the id, type and name of what queued it, if that is known.
+            'queued_by' => $this->resource['queued_by'] ?? null,
         ];
     }
 }

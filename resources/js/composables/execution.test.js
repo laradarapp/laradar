@@ -1,5 +1,6 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import {
+    describeAttempts,
     describeLine,
     executionFigures,
     executionName,
@@ -50,6 +51,17 @@ it.each([
 ])('calls the moment of %j "%s"', (execution, label) => {
     expect(momentLabel(execution)).toBe(label);
     expect(executionFigures({ moment: 1_798_600_000_000_000, ...execution })[2].label).toBe(label);
+});
+
+it('words each attempt by its outcome, and says when it started', () => {
+    vi.stubEnv('TZ', 'UTC');
+    const moment = Date.UTC(2026, 11, 29, 14, 2, 12, 100) * 1_000 + 999;
+
+    expect(describeAttempts({ total: 9, rows: [{ id: 'e1', outcome: 'released', moment }, { id: null, outcome: 'failed', moment }] })).toEqual([
+        { id: 'e1', text: 'Released', title: expect.stringMatching(/^Attempt that started 29 Dec 14:02:12\.100$/) },
+        { id: null, text: 'Failed', title: expect.any(String) },
+    ]);
+    vi.unstubAllEnvs();
 });
 
 it('words the parts of a line', () => {

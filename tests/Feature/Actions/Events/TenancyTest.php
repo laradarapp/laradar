@@ -141,7 +141,7 @@ it('links a queued job with its attempts within one environment only, also when 
     $read = fn (Environment $environment): array => [
         app(FindJobAttemptsAction::class)(
             EventScope::forEnvironment($environment), [['job_id' => $job, 'group' => md5('1'), 'moment' => $moment]],
-        )[$job]['total'] ?? 0,
+        )[$job]['total'],
         app(FindQueuingExecutionAction::class)(EventScope::forEnvironment($environment), $job, md5('1'), $moment),
     ];
 

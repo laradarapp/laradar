@@ -45,11 +45,14 @@ final readonly class FindJobAttemptsAction
      *                                                                         microseconds since the epoch
      * @return array<string, array{total: int, rows: list<array{id: string|null, outcome: string, moment: int}>}> by job id, the
      *                                                                                                            latest attempt
-     *                                                                                                            first. A job
-     *                                                                                                            without any is
-     *                                                                                                            absent. An id is
-     *                                                                                                            null if it leads
-     *                                                                                                            nowhere
+     *                                                                                                            first. A job is
+     *                                                                                                            absent if its
+     *                                                                                                            id is no UUID,
+     *                                                                                                            so that nobody
+     *                                                                                                            can know. The
+     *                                                                                                            id of an attempt
+     *                                                                                                            is null if it
+     *                                                                                                            leads nowhere
      */
     public function __invoke(EventScope $scope, array $jobs): array
     {
@@ -60,6 +63,7 @@ final readonly class FindJobAttemptsAction
             return [];
         }
 
+        $ids = array_values(array_unique(array_column($jobs, 'job_id')));
         $moments = array_column($jobs, 'moment');
 
         $rows = $this->clickHouse->select(
@@ -72,7 +76,7 @@ final readonly class FindJobAttemptsAction
             ],
             'GROUP BY r.job_id',
             [
-                'jobs' => array_values(array_unique(array_column($jobs, 'job_id'))),
+                'jobs' => $ids,
                 'groups' => array_values(array_unique(array_column($jobs, 'group'))),
                 // Clocks can disagree.
                 'from' => intdiv(min($moments), 1_000_000) - self::DAY,
@@ -80,7 +84,7 @@ final readonly class FindJobAttemptsAction
             ],
         );
 
-        return array_map(fn (array $row): array => [
+        $found = array_map(fn (array $row): array => [
             'total' => (int) $row['total'],
             'rows' => array_map(fn (array $attempt): array => [
                 'id' => ExecutionIdDto::from($attempt[1])?->id,
@@ -88,5 +92,7 @@ final readonly class FindJobAttemptsAction
                 'moment' => -$attempt[0],
             ], $row['attempts']),
         ], array_column($rows, null, 'job_id'));
+
+        return [...array_fill_keys($ids, ['total' => 0, 'rows' => []]), ...$found];
     }
 }

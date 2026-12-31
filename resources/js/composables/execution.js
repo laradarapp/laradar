@@ -27,6 +27,23 @@ export function shortExecutionName(type, name) {
     return executionName(type, type === 'job' ? shortClassName(name) : name);
 }
 
+/**
+ * What to call an execution that another page leads to.
+ *
+ * @param {{type: string|null, name: string|null}|null} execution without a type when it has no record of its own: it may
+ *     still run, and its record comes last
+ */
+export function linkedExecution(execution) {
+    if (execution === null) {
+        return '–';
+    }
+
+    return execution.type === null ? 'Not recorded yet' : shortExecutionName(execution.type, execution.name);
+}
+
+/** The tooltip of that link. */
+export const linkedExecutionTitle = ({ type, name }) => (type === null ? 'What is known of it' : executionName(type, name));
+
 /** The address of its page, over the same period as this one. */
 export const executionHref = (environment, id, period) => changeQuery(`/environments/${environment}/executions/${id}`, { period });
 
@@ -50,10 +67,22 @@ function durationFigure({ result, duration }) {
     return { label: 'Duration', value: '–', note: result === 'skipped' ? 'It did not run' : 'Ran in the background' };
 }
 
+/** What queued the job of an attempt. None is stored for a job that ran synchronously. */
+function queuedByFigure(queuedBy, hrefOf) {
+    const figure = { label: 'Queued by', value: linkedExecution(queuedBy) };
+
+    return queuedBy === null
+        ? { ...figure, note: 'Not recorded' }
+        : { ...figure, href: hrefOf(`executions/${queuedBy.id}`), title: linkedExecutionTitle(queuedBy) };
+}
+
 /**
  * The figures of an execution that has a record of its own, for AppSummaryStrip.
+ *
+ * @param {object} execution
+ * @param {(path: string) => string} hrefOf the address of a page of the environment, such as "jobs"
  */
-export function executionFigures(execution) {
+export function executionFigures(execution, hrefOf) {
     // Only for reading. A time holds no microseconds, so nothing is computed from it.
     const moment = new Date(execution.moment / 1_000);
 
@@ -63,7 +92,10 @@ export function executionFigures(execution) {
         { label: momentLabel(execution), value: formatExactTime(moment, moment), note: formatDate(moment) },
         ...{
             request: () => [{ label: 'User', value: execution.user ?? 'Guest' }],
-            job: () => [{ label: 'Queue', value: execution.queue || '–', note: execution.job_id ? `Job ${execution.job_id}` : undefined }],
+            job: () => [
+                { label: 'Queue', value: execution.queue || '–', note: execution.job_id ? `Job ${execution.job_id}` : undefined },
+                queuedByFigure(execution.queued_by, hrefOf),
+            ],
             command: () => [],
             scheduled_task: () => [{ label: 'Schedule', value: execution.expression || '–' }],
         }[execution.type](),
@@ -93,6 +125,20 @@ export function lineDetail({ kind, detail }) {
 
     return ['cache_event', 'log'].includes(kind) ? capitalise(detail.replaceAll('_', ' ')) : detail;
 }
+
+/**
+ * The attempts to run a queued job, the latest first.
+ *
+ * @param {{total: number, rows: {id: string|null, outcome: string, moment: number}[]}} attempts moments in microseconds
+ * @returns {{id: string|null, text: string, title: string}[]} they have no numbers, because an earlier one may be missing
+ */
+export const describeAttempts = ({ rows }) =>
+    rows.map(({ id, outcome, moment }) => ({
+        id,
+        text: capitalise(outcome),
+        // Only for reading, as above.
+        title: `Attempt that started ${formatExactTime(new Date(moment / 1_000))}`,
+    }));
 
 /**
  * Where to draw a line on a track as long as the execution, in percent.

@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Actions\Events\FindExecutionsAction;
+use App\Actions\Events\FindQueuingExecutionAction;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\Environment;
 use App\Models\Team;
@@ -23,7 +25,7 @@ beforeEach(function (): void {
     $this->nothing = fn (string $id): array => [
         'execution' => [
             'id' => $id, 'type' => null, 'name' => null, 'group' => null, 'result' => null, 'moment' => null, 'duration' => null,
-            'user' => null, 'queue' => null, 'job_id' => null, 'expression' => null,
+            'user' => null, 'queue' => null, 'job_id' => null, 'expression' => null, 'queued_by' => null,
         ],
         'timeline' => ['rows' => [], 'total' => 0],
     ];
@@ -60,13 +62,13 @@ it('shows what an execution was, and what was recorded during it', function (str
 
     ['execution' => $execution, 'timeline' => $timeline] = ($this->show)($id);
 
-    expect($execution)->toMatchArray(['id' => $id, 'moment' => $start, 'duration' => 48_213, ...$shown])
+    expect($execution)->toMatchArray(['id' => $id, 'moment' => $start, 'duration' => 48_213, 'queued_by' => null, ...$shown])
         ->and($execution['group'])->toMatch('/^[0-9a-f]{32}$/')
         ->and($timeline['total'])->toBe(2)
         ->and($timeline['rows'][0]['group'])->toMatch('/^[0-9a-f]{32}$/')
         ->and(array_map(fn (array $row): array => array_diff_key($row, ['group' => 0]), $timeline['rows']))->toBe([
-            ['offset' => 340, 'kind' => 'query', 'label' => 'select 1', 'detail' => 'pgsql', 'duration' => 90],
-            ['offset' => 341, 'kind' => 'log', 'label' => 'Done', 'detail' => 'info', 'duration' => null],
+            ['offset' => 340, 'kind' => 'query', 'label' => 'select 1', 'detail' => 'pgsql', 'duration' => 90, 'attempts' => null],
+            ['offset' => 341, 'kind' => 'log', 'label' => 'Done', 'detail' => 'info', 'duration' => null, 'attempts' => null],
         ])
         ->and($timeline['rows'][1]['group'])->toBeNull();
 })->with([
@@ -85,6 +87,43 @@ it('shows what an execution was, and what was recorded during it', function (str
         ['type' => 'scheduled_task', 'name' => 'orders:export', 'expression' => '0 3 * * *'],
     ],
 ]);
+
+it('links a queued job with its attempts, in both directions', function (): void {
+    [$request, $first, $last] = [($this->id)(), ($this->id)(), ($this->id)()];
+    [$job, $waiting] = [(string) Str::uuid(), (string) Str::uuid()];
+    $start = (int) now()->getPreciseTimestamp(6);
+    $of = fn (string $id, int $after, array $record = []): array => [
+        'execution_id' => $id, 'timestamp' => $start + $after, 'job_id' => $job, 'class' => 'App\Jobs\Charge', 'queue' => 'payments', ...$record,
+    ];
+    storeRecords($this->environment, [
+        eventRecord('request', ['execution_id' => $request, 'timestamp' => $start, 'method' => 'POST', 'domain' => '', 'path' => '/checkout']),
+        eventRecord('queued_job', $of($request, 10)),
+        eventRecord('queued_job', $of($request, 20, ['job_id' => $waiting])),
+        eventRecord('job_attempt', $of($first, 1_000, ['outcome' => 'released'])),
+        eventRecord('job_attempt', $of($last, 2_000, ['outcome' => 'processed'])),
+    ]);
+
+    expect(array_column(($this->show)($request)['timeline']['rows'], 'attempts'))->toBe([
+        ['total' => 2, 'rows' => [
+            ['id' => $last, 'outcome' => 'processed', 'moment' => $start + 2_000],
+            ['id' => $first, 'outcome' => 'released', 'moment' => $start + 1_000],
+        ]],
+        ['total' => 0, 'rows' => []],
+    ])->and(($this->show)($last)['execution']['queued_by'])->toBe(['id' => $request, 'type' => 'request', 'name' => 'POST /checkout']);
+});
+
+it('is unavailable when only what queued an attempt cannot be read, after one report', function (): void {
+    $id = ($this->id)();
+    storeRecords($this->environment, [eventRecord('job_attempt', ['execution_id' => $id, 'job_id' => (string) Str::uuid()])]);
+    Exceptions::fake();
+    $unreachable = new ClickHouse('127.0.0.1', 1, 'none', 'none', '');
+    app()->bind(FindQueuingExecutionAction::class, fn (): FindQueuingExecutionAction => new FindQueuingExecutionAction(
+        $unreachable, app(FindExecutionsAction::class),
+    ));
+
+    expect(($this->show)($id))->toBe(['execution' => null, 'timeline' => null]);
+    Exceptions::assertReportedCount(1);
+});
 
 it('shows the events of an execution whose own record is missing', function (): void {
     $id = ($this->id)();

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Actions\Events\FindExecutionsAction;
+use App\Actions\Events\FindJobAttemptsAction;
 use App\Actions\Events\ListExecutionEventsAction;
 use App\DTOs\Events\ExecutionIdDto;
 use App\Models\Environment;
@@ -50,7 +51,7 @@ it('lists every kind of event in the order of time', function (): void {
     ($this->store)('query_events', [['at' => 340, 'sql' => 'select 1', 'connection' => 'pgsql', 'duration' => 0]]);
 
     $line = fn (int $offset, string $kind, ?int $duration, string $label, string $detail, bool $hasGroup = true): array => [
-        'offset' => $offset, 'kind' => $kind, 'duration' => $duration, 'label' => $label, 'detail' => $detail, 'group' => $hasGroup ? md5('1') : '',
+        'offset' => $offset, 'kind' => $kind, 'duration' => $duration, 'label' => $label, 'detail' => $detail, 'group' => $hasGroup ? md5('1') : '', 'attempts' => null,
     ];
 
     expect(($this->list)())->toBe(['rows' => [
@@ -65,6 +66,36 @@ it('lists every kind of event in the order of time', function (): void {
         $line(8_000, 'exception', null, 'RuntimeException', 'Unhandled: No stock'),
         $line(300_000, 'mail', 21, 'App\Mail\Receipt', ''),
     ], 'total' => 10]);
+});
+
+it('has the attempts of each queued job, unless its id is unusable', function (): void {
+    [$ran, $waiting] = [(string) Str::uuid(), (string) Str::uuid()];
+    ($this->store)('queued_job_events', [
+        ['at' => 1, 'class' => 'A', 'job_id' => $ran], ['at' => 2, 'class' => 'B', 'job_id' => $waiting], ['at' => 3, 'class' => 'C', 'job_id' => ''],
+    ]);
+    ($this->store)('job_attempt_events', [['at' => 9, 'class' => 'A', 'job_id' => $ran, 'outcome' => 'failed']], $attempt = (string) Str::uuid7(now()));
+
+    $rows = ($this->list)()['rows'];
+
+    expect(array_column($rows, 'attempts', 'label'))->toBe([
+        'A' => ['total' => 1, 'rows' => [
+            ['id' => $attempt, 'outcome' => 'failed', 'moment' => (int) now()->addMicroseconds(9)->getPreciseTimestamp(6)],
+        ]],
+        'B' => ['total' => 0, 'rows' => []],
+        'C' => null,
+    ])->and($rows[0])->not->toHaveKey('job_id');
+});
+
+it('reads no attempts without a queued job', function (): void {
+    ($this->store)('query_events', [['at' => 0, 'sql' => 'select 1']]);
+    // Whose attempts cannot be read.
+    $unreachable = new ClickHouse('127.0.0.1', 1, 'none', 'none', '');
+    app()->bind(FindJobAttemptsAction::class, fn (): FindJobAttemptsAction => new FindJobAttemptsAction($unreachable));
+
+    expect(($this->list)()['total'])->toBe(1);
+
+    ($this->store)('queued_job_events', [['at' => 1, 'job_id' => (string) Str::uuid()]]);
+    expect(fn (): array => ($this->list)())->toThrow(ClickHouseException::class);
 });
 
 it('counts from the first event when nobody knows the start', function (?string $outcome): void {
