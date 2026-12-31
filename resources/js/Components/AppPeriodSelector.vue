@@ -13,7 +13,7 @@ const page = usePage();
 </script>
 
 <template>
-    <nav class="flex gap-0.5 rounded-[7px] border border-line bg-page p-[3px]" aria-label="Period">
+    <nav class="flex gap-0.5 rounded-[7px] border border-line bg-segment p-[3px]" aria-label="Period">
         <Link
             v-for="period in periods"
             :key="period"
@@ -23,7 +23,7 @@ const page = usePage();
             class="flex h-[26px] items-center rounded-[5px] px-3 text-xs"
             :class="
                 period === current
-                    ? 'bg-surface font-semibold text-ink dark:bg-line'
+                    ? 'bg-surface font-semibold text-ink ring-1 ring-line'
                     : 'font-medium text-ink-muted hover:text-ink'
             "
         >
