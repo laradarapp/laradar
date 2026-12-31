@@ -40,10 +40,14 @@ const MEMBER_ROUTES = [
     'DELETE teams/{team}/membership',
     'GET environments/{environment}/overview',
     'GET environments/{environment}/requests',
+    'GET environments/{environment}/requests/{group}',
     'GET environments/{environment}/queries',
+    'GET environments/{environment}/queries/{group}',
     'GET environments/{environment}/outgoing-requests',
+    'GET environments/{environment}/outgoing-requests/{group}',
     'GET environments/{environment}/cache',
     'GET environments/{environment}/jobs',
+    'GET environments/{environment}/jobs/{group}',
     'GET environments/{environment}/commands',
     'GET environments/{environment}/scheduled-tasks',
     'GET environments/{environment}/mail',
@@ -80,6 +84,7 @@ function requestsFor(callable $filter, ?Environment $environment = null): array
             '{user}' => $member->id,
             '{invitation}' => $invitation->id,
             '{token}' => $invitation->token,
+            '{group}' => str_repeat('a', 32),
         ]);
 
         expect(str_contains($uri, '{'))->toBeFalse("This test cannot fill in the parameters of {$route->uri()}.");

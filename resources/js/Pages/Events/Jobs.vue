@@ -1,18 +1,13 @@
 <script setup>
-import { computed } from 'vue';
 import AppEventPage from '@/Components/AppEventPage.vue';
 import AppFigureCard from '@/Components/AppFigureCard.vue';
 import AppTable from '@/Components/AppTable.vue';
-import { comparePeriods } from '@/composables/comparePeriods.js';
+import { drillDown } from '@/composables/drillDown.js';
 import { countColumn, durationColumn, mainColumn, troubleColumn } from '@/composables/eventColumns.js';
-import { formatHeadline, formatNumberOf } from '@/composables/formatCount.js';
-import { formatDuration } from '@/composables/formatDuration.js';
-import { formatShare } from '@/composables/formatPercent.js';
-import { periods as names } from '@/composables/periods.js';
 
 defineOptions({ inheritAttrs: false });
 
-const props = defineProps({
+defineProps({
     period: { type: Object, required: true },
     periods: { type: Array, required: true },
     query: { type: Object, required: true },
@@ -21,35 +16,7 @@ const props = defineProps({
     table: { type: [Object, null], default: undefined },
 });
 
-const figures = computed(() => {
-    const { queued, previous, attempts, processed, released, failed, average, p95 } = props.summary;
-    // A job that was queued and never tried has taken no time that is known.
-    const duration = (microseconds) => (attempts === 0 ? '–' : formatDuration(microseconds));
-
-    return [
-        { label: 'Queued', value: formatHeadline(queued), note: comparePeriods(queued, previous, props.period.value) },
-        { label: 'Processed', value: formatHeadline(processed), note: `of ${formatNumberOf(attempts, ['attempt', 'attempts'])}` },
-        {
-            label: 'Released',
-            value: formatHeadline(released),
-            note: 'Put back to retry',
-            tone: released > 0 ? 'warning' : undefined,
-        },
-        {
-            label: 'Failed',
-            value: formatHeadline(failed),
-            note: `${formatShare(failed, attempts)} of attempts`,
-            tone: failed > 0 ? 'error' : undefined,
-        },
-        { label: 'Average duration', value: duration(average), note: `p95 ${duration(p95)}` },
-    ];
-});
-
-const series = [
-    { key: 'processed', label: 'Processed', colour: '--chart-bar' },
-    { key: 'released', label: 'Released', colour: '--warning' },
-    { key: 'failed', label: 'Failed', colour: '--error' },
-];
+const definition = drillDown.jobs;
 
 const columns = [
     { key: 'job', label: 'Job', sortable: true },
@@ -76,11 +43,11 @@ const columns = [
         :table="table"
     >
         <AppFigureCard
-            :title="`Job attempts per ${names[period.value].unit}`"
-            :figures="figures"
+            :title="definition.chartTitle(period.value)"
+            :figures="definition.figures(summary, period.value)"
             :chart="chart"
             :width="period.width"
-            :series="series"
+            :series="definition.series"
         />
         <AppTable
             :columns="columns"

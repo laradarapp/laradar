@@ -1,0 +1,131 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Http\Middleware\HandleInertiaRequests;
+use App\Models\Environment;
+use App\Models\Team;
+use App\Models\User;
+use App\Services\ClickHouse\ClickHouse;
+use App\Services\ClickHouse\ClickHouseException;
+use Illuminate\Support\Facades\Exceptions;
+use Inertia\Testing\AssertableInertia;
+
+/*
+ * What the pages of one group have in common. Each adds its path, a record of the type, and what names its group.
+ */
+dataset('group pages', [
+    'requests' => ['requests', 'request', ['domain' => '', 'path' => '/checkout', 'method' => 'POST'], ['method' => 'POST', 'route' => '/checkout']],
+    'queries' => ['queries', 'query', ['sql' => 'select 1', 'connection' => 'pgsql'], ['query' => 'select 1', 'connection' => 'pgsql']],
+    'outgoing requests' => ['outgoing-requests', 'outgoing_request', ['host' => 'api.example.com'], ['host' => 'api.example.com']],
+    'jobs' => ['jobs', 'job_attempt', ['class' => 'App\Jobs\Charge', 'queue' => 'default'], ['job' => 'App\Jobs\Charge', 'queue' => 'default']],
+]);
+
+beforeEach(function (): void {
+    $this->travelTo(now()->setTime(12, 30, 30));
+    $this->user = User::factory()->create();
+    $this->environment = Environment::factory()->for(Team::factory()->withMember($this->user))->create();
+    $this->url = fn (string $page, string $rest = ''): string => "/environments/{$this->environment->uuid}/{$page}{$rest}";
+    // Stores events of one group, each so many hours old, and gives the hash of the group.
+    $this->store = function (string $type, array $record, array $hours): string {
+        storeRecords($this->environment, array_map(fn (int $hour): string => eventRecord($type, [
+            ...$record, 'timestamp' => (int) now()->subHours($hour)->getPreciseTimestamp(6),
+        ]), $hours));
+        $source = str_replace('job_attempt', 'job', $type);
+
+        return $this->clickHouseRows(
+            "SELECT DISTINCT toString(group_hash) AS hash FROM event_rollups WHERE environment_uuid = '{$this->environment->uuid}' AND source = '{$source}'",
+        )[0]['hash'];
+    };
+    $this->partial = fn (string $url, string $component, string $only) => $this->get($url, [
+        'X-Inertia' => 'true',
+        'X-Inertia-Version' => app(HandleInertiaRequests::class)->version(request()),
+        'X-Inertia-Partial-Component' => $component,
+        'X-Inertia-Partial-Data' => $only,
+    ]);
+});
+
+it('opens at once, and loads its figures afterwards', function (string $page, string $type, array $record, array $name): void {
+    $group = ($this->store)($type, $record, [1, 2, 30]);
+    $url = ($this->url)($page, "/{$group}");
+
+    $this->actingAs($this->user)->get($url)->assertOk()->assertInertia(
+        fn (AssertableInertia $inertia): AssertableInertia => $inertia
+            ->component('Events/Group')
+            ->where('team.id', $this->environment->team->id)
+            ->where('environment.uuid', $this->environment->uuid)
+            ->where('type', $page)
+            ->where('period', ['value' => '24H', 'width' => 3_600, 'now' => now()->getTimestamp()])
+            ->where('periods', ['1H', '24H', '7D', '14D', '30D'])
+            ->where('query', ['sort' => 'time', 'descending' => true])
+            ->missing('group')->missing('summary')->missing('chart')->missing('table'),
+    );
+
+    $props = eventPage($this->user, $url);
+
+    expect($props['group'])->toBe($name)
+        ->and($props['summary'])->toMatchArray(['events' => 2])
+        ->and(array_sum(array_map(array_sum(...), $props['chart']['series'])))->toBe(2)
+        ->and($props['table'])->toMatchArray(['total' => 2, 'page' => 1, 'last_page' => 1, 'per_page' => 50])
+        ->and(array_column($props['table']['rows'], 'time'))
+        ->toBe(array_map(fn (int $hour): string => now()->subHours($hour)->format('Y-m-d\TH:i:s.u\Z'), [1, 2]));
+})->with('group pages');
+
+it('opens the same view from a shared address', function (string $page): void {
+    $props = eventPage($this->user, ($this->url)($page, '/'.md5('1').'?period=7D&sort=duration&direction=asc&page=2'));
+
+    expect($props['period']['value'])->toBe('7D')
+        ->and($props['chart']['starts'])->toHaveCount(28)
+        ->and($props['query'])->toBe(['sort' => 'duration', 'descending' => false]);
+})->with('group pages');
+
+it('shows the default for whatever it cannot use', function (string $query): void {
+    $props = eventPage($this->user, ($this->url)('requests', '/'.md5('1').$query));
+
+    expect($props['period']['value'])->toBe('24H')
+        ->and($props['query'])->toBe(['sort' => 'time', 'descending' => true])
+        ->and($props['table']['page'])->toBe(1);
+})->with([
+    'unknown' => '?period=2Y&sort=status&direction=asc&page=x',
+    'lists' => '?period[]=7D&sort[]=duration&direction[]=asc&page[]=2',
+    'bytes that are no text' => '?period=%FF&sort=%FF&page=%FF',
+]);
+
+it('has no page for what is not a hash', function (string $group): void {
+    $this->actingAs($this->user)->get(($this->url)('requests', "/{$group}"))->assertNotFound();
+})->with([str_repeat('a', 31), str_repeat('a', 33), str_repeat('A', 32), str_repeat('g', 32), str_repeat('a', 31).'%0A']);
+
+it('knows nothing of a group of which nothing is stored', function (string $page): void {
+    expect(eventPage($this->user, ($this->url)($page, '/'.md5('1'))))->toMatchArray([
+        'group' => null, 'table' => ['rows' => [], 'total' => 0, 'page' => 1, 'last_page' => 1, 'per_page' => 50],
+    ]);
+})->with('group pages');
+
+it('keeps its name in a period without events', function (string $page, string $type, array $record, array $name): void {
+    $group = ($this->store)($type, $record, [30]);
+
+    $props = eventPage($this->user, ($this->url)($page, "/{$group}?period=1H"));
+
+    expect($props['group'])->toBe($name)->and($props['summary']['events'])->toBe(0);
+})->with('group pages');
+
+it('says that there are no figures when ClickHouse is unreachable, after asking once', function (string $page): void {
+    config(['laradar.clickhouse.port' => 1]);
+    app()->forgetInstance(ClickHouse::class);
+    Exceptions::fake();
+
+    $props = eventPage($this->user, ($this->url)($page, '/'.md5('1')));
+
+    expect(array_intersect_key($props, ['group' => 0, 'summary' => 0, 'chart' => 0, 'table' => 0]))
+        ->toBe(['group' => null, 'summary' => null, 'chart' => null, 'table' => null]);
+    Exceptions::assertReported(ClickHouseException::class);
+    Exceptions::assertReportedCount(1);
+})->with('group pages');
+
+it('refuses a non-member, also when only the figures are asked for', function (string $page): void {
+    $this->actingAs(User::factory()->create());
+    $url = ($this->url)($page, '/'.md5('1'));
+
+    $this->get($url)->assertForbidden();
+    ($this->partial)($url, 'Events/Group', 'group,summary,chart,table')->assertForbidden();
+})->with('group pages');

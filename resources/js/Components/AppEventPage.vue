@@ -24,11 +24,23 @@ const props = defineProps({
     summary: { type: [Object, null], default: undefined },
     chart: { type: [Object, null], default: undefined },
     table: { type: [Object, null], default: undefined },
+    // The next three are for the page of one group. { href, label } of the page with all groups
+    back: { type: Object, default: null },
+    // what else to say beside the period
+    addition: { type: String, default: null },
+    // the names of further props that arrive with the figures
+    alsoAsk: { type: Array, default: () => [] },
 });
 
 const hasFailed = useFiguresRequest('summary', () => [props.summary, props.chart, props.table].includes(undefined));
 // What "Try again" asks for.
-const parts = ['period', 'summary', 'chart', 'table', 'query'];
+const parts = computed(() => ['period', 'summary', 'chart', 'table', 'query', ...props.alsoAsk]);
+
+const subtitle = computed(() => {
+    const period = `Last ${names[props.period.value].name}, to ${formatClock(new Date(props.period.now * 1_000))} today`;
+
+    return props.addition ? `${period} · ${props.addition}` : period;
+});
 
 const state = computed(() => {
     const figures = [props.summary, props.chart, props.table];
@@ -47,10 +59,7 @@ const state = computed(() => {
 </script>
 
 <template>
-    <AppPageHeader
-        :title="title"
-        :subtitle="`Last ${names[period.value].name}, to ${formatClock(new Date(period.now * 1_000))} today`"
-    >
+    <AppPageHeader :title="title" :subtitle="subtitle" :back="back">
         <AppPeriodSelector :periods="periods" :current="period.value" />
     </AppPageHeader>
 
@@ -63,6 +72,8 @@ const state = computed(() => {
         Laradar server says why.
     </AppFiguresError>
     <AppEventSkeleton v-else-if="state === 'loading'" :figures="figures" />
-    <AppEmptyPeriod v-else-if="state === 'empty'" :noun="noun" :periods="periods" :current="period.value" />
+    <slot v-else-if="state === 'empty'" name="empty">
+        <AppEmptyPeriod :noun="noun" :periods="periods" :current="period.value" />
+    </slot>
     <slot v-else />
 </template>

@@ -8,6 +8,7 @@ use App\DTOs\Events\EventPageQueryDto;
 use App\DTOs\Events\TableQueryDto;
 use App\Enums\Period;
 use App\Services\ClickHouse\Definitions\EventDefinition;
+use App\Services\ClickHouse\Definitions\HasGroupPage;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
@@ -35,24 +36,47 @@ final class ShowEventsRequest extends FormRequest
 
     public function toDto(EventDefinition $definition): EventPageQueryDto
     {
+        return $this->pageQuery(
+            $definition->sorts(),
+            $definition->defaultSort(),
+            search: mb_substr($this->text('search'), 0, self::LONGEST_SEARCH),
+        );
+    }
+
+    /**
+     * What the page of one group shows: its events, the newest first unless the address says otherwise.
+     *
+     * @param  string  $group  its hash
+     */
+    public function toGroupDto(string $group): EventPageQueryDto
+    {
+        return $this->pageQuery(HasGroupPage::EVENT_SORTS, 'time', group: $group);
+    }
+
+    /**
+     * @param  list<string>  $sorts
+     */
+    private function pageQuery(array $sorts, string $defaultSort, string $search = '', ?string $group = null): EventPageQueryDto
+    {
         // AppServiceProvider has refused anything but a whole number.
         $retentionDays = (int) config('laradar.retention_days');
         $period = Period::fromQuery($this->text('period'), $retentionDays);
         $sort = $this->text('sort');
-        $isKnown = in_array($sort, $definition->sorts(), true);
+        $isKnown = in_array($sort, $sorts, true);
 
         return new EventPageQueryDto(
             period: $period,
             periods: Period::offered($retentionDays),
             table: new TableQueryDto(
                 window: $period->window($retentionDays),
-                search: mb_substr($this->text('search'), 0, self::LONGEST_SEARCH),
-                sort: $isKnown ? $sort : $definition->defaultSort(),
+                search: $search,
+                sort: $isKnown ? $sort : $defaultSort,
                 descending: ! $isKnown || $this->text('direction') !== 'asc',
                 page: filter_var($this->text('page'), FILTER_VALIDATE_INT, [
                     'options' => ['min_range' => 1, 'max_range' => self::LAST_PAGE, 'default' => 1],
                 ]),
             ),
+            group: $group,
         );
     }
 

@@ -1,10 +1,13 @@
 <script setup>
 import { inject } from 'vue';
-import { Head } from '@inertiajs/vue3';
+import { Head, Link } from '@inertiajs/vue3';
+import { ArrowLeft } from '@lucide/vue';
 
 defineProps({
     title: { type: String, required: true },
     subtitle: { type: String, default: null },
+    // { href, label } of the page that this one belongs to (optional)
+    back: { type: Object, default: null },
 });
 
 // { dot, text } on a page of an environment, once it is known. The layout watches it.
@@ -18,8 +21,18 @@ const receiving = inject('receiving', null);
         class="sticky top-0 z-10 order-first -mx-6 mb-2 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-line bg-topbar px-6"
     >
         <div class="flex min-w-0 items-baseline gap-3">
+            <Link
+                v-if="back"
+                :href="back.href"
+                :aria-label="back.label"
+                :title="back.label"
+                class="-ml-1.5 flex size-7 shrink-0 items-center justify-center self-center rounded-md text-ink-muted hover:bg-nav-active hover:text-ink"
+            >
+                <ArrowLeft class="size-4" :stroke-width="1.8" aria-hidden="true" />
+            </Link>
             <h1 class="truncate text-lg font-semibold tracking-[-0.01em]" :title="title">{{ title }}</h1>
-            <p v-if="subtitle" class="truncate text-xs text-ink-muted" :title="subtitle">{{ subtitle }}</p>
+            <!-- A long title gives way first, because the page often has it again. -->
+            <p v-if="subtitle" class="max-w-90 shrink-0 truncate text-xs text-ink-muted" :title="subtitle">{{ subtitle }}</p>
         </div>
         <div class="flex shrink-0 items-center gap-4">
             <p v-if="receiving" class="flex items-center gap-2 text-xs text-ink-muted">

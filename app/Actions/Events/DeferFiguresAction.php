@@ -15,7 +15,7 @@ use Inertia\Inertia;
 final readonly class DeferFiguresAction
 {
     /**
-     * @param  array<string, Closure(): array<string, mixed>>  $reads  by prop
+     * @param  array<string, Closure(): (array<string, mixed>|null)>  $reads  by prop
      * @param  string  $group  of props that the browser asks for in one request
      * @return array<string, DeferProp> each is null when ClickHouse is unavailable
      */

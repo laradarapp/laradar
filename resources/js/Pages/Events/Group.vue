@@ -1,0 +1,104 @@
+<script setup>
+import { computed } from 'vue';
+import { usePage } from '@inertiajs/vue3';
+import AppEventPage from '@/Components/AppEventPage.vue';
+import AppFigureCard from '@/Components/AppFigureCard.vue';
+import AppTable from '@/Components/AppTable.vue';
+import { changeQuery } from '@/composables/changeQuery.js';
+import { drillDown } from '@/composables/drillDown.js';
+import { formatCount, formatNumberOf } from '@/composables/formatCount.js';
+
+defineOptions({ inheritAttrs: false });
+
+const props = defineProps({
+    // one of those in drillDown.js
+    type: { type: String, required: true },
+    period: { type: Object, required: true },
+    periods: { type: Array, required: true },
+    query: { type: Object, required: true },
+    summary: { type: [Object, null], default: undefined },
+    chart: { type: [Object, null], default: undefined },
+    table: { type: [Object, null], default: undefined },
+    // The columns that name it. null when nothing is stored of it, or nothing can be read.
+    group: { type: [Object, null], default: undefined },
+});
+
+const page = usePage();
+const definition = computed(() => drillDown[props.type]);
+
+const title = computed(() => (props.group ? definition.value.nameOf(props.group) : definition.value.group));
+const back = computed(() => ({
+    href: changeQuery(`/environments/${page.props.environment.uuid}/${props.type}`, { period: props.period.value }),
+    label: `All ${definition.value.title.toLowerCase()}`,
+}));
+
+// Two events can be equal in every column, so each is known by its place on the page.
+const rows = computed(() => props.table.rows.map((row, id) => ({ id, ...row })));
+
+const count = computed(() => {
+    const { total, last_page: lastPage, per_page: perPage } = props.table;
+    const reachable = lastPage * perPage;
+
+    return total > reachable
+        ? `Showing the first ${formatCount(reachable)} of ${formatCount(total)}`
+        : formatNumberOf(total, definition.value.lines);
+});
+</script>
+
+<template>
+    <AppEventPage
+        :title="title"
+        :noun="definition.noun"
+        :source="definition.source"
+        :figures="type === 'queries' ? 4 : 5"
+        :period="period"
+        :periods="periods"
+        :summary="summary"
+        :chart="chart"
+        :table="table"
+        :back="back"
+        :addition="group ? definition.additionOf(group) : null"
+        :also-ask="['group']"
+    >
+        <!-- The title cuts it off. -->
+        <pre
+            v-if="type === 'queries' && group"
+            class="max-h-60 shrink-0 overflow-y-auto rounded-lg border border-line bg-surface p-4 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap"
+            tabindex="0"
+            aria-label="Statement"
+            >{{ group.query }}</pre
+        >
+        <AppFigureCard
+            :title="definition.chartTitle(period.value)"
+            :figures="definition.figures(summary, period.value, true)"
+            :chart="chart"
+            :width="period.width"
+            :series="definition.series"
+        />
+        <AppTable
+            :columns="definition.columns"
+            :rows="rows"
+            row-key="id"
+            empty="These events are no longer stored."
+            :query="query"
+            :paging="table"
+            :noun="definition.lines"
+        >
+            <template #heading>
+                <div class="flex h-11 items-center justify-between border-b border-line px-4">
+                    <h2 class="text-sm font-semibold">All {{ definition.lines[1] }}</h2>
+                    <p class="text-xs text-ink-muted" aria-live="polite">{{ count }}</p>
+                </div>
+            </template>
+        </AppTable>
+
+        <template v-if="group === null" #empty>
+            <section class="flex h-140 flex-col items-center justify-center gap-4 rounded-lg border border-line bg-surface text-center">
+                <h2 class="text-lg font-semibold">Nothing is stored for this {{ definition.group.toLowerCase() }}</h2>
+                <p class="w-130 text-[13px] text-ink-muted">
+                    Its events may be older than Laradar keeps them, or the address belongs to another environment.
+                </p>
+            </section>
+        </template>
+    </AppEventPage>
+</template>

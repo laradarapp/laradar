@@ -116,3 +116,27 @@ it('stays a plain table without a query', async () => {
     expect(html).toContain('None yet.');
     expect(html).not.toMatch(/<(input|button)/);
 });
+
+it('has no search without a label for it, but an order and pages', async () => {
+    const html = await render(AppTable, {
+        columns: [{ key: 'time', label: 'Time', sortable: true }],
+        rows: [{ id: 0, time: 'x' }],
+        rowKey: 'id',
+        empty: 'None.',
+        query: { sort: 'time', descending: true },
+        paging: { total: 1, page: 1, last_page: 1, per_page: 50 },
+        noun: ['request', 'requests'],
+    });
+
+    expect(html).toContain('aria-sort="descending"').toContain('1 to 1 of 1 request').not.toContain('<input');
+});
+
+it('leads back, and says more than the period, only where it is told to', async () => {
+    const plain = await render(AppEventPage, page);
+    const link = 'aria-label="All requests"';
+    expect(plain).toMatch(/Last 7 days, to \d\d:\d\d today<\/p>/).not.toContain(link);
+
+    const ofGroup = await render(AppEventPage, { ...page, back: { href: '/back', label: 'All requests' }, addition: 'pgsql' });
+    expect(ofGroup).toMatch(/Last 7 days, to \d\d:\d\d today · pgsql<\/p>/);
+    expect(ofGroup.match(/<a[^>]*href="\/back"[^>]*>/)[0]).toContain(link);
+});

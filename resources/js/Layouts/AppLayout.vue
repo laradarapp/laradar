@@ -59,11 +59,15 @@ function hrefOf({ path, component }) {
     return changeQuery(`/environments/${environment.value.uuid}/${path}`, { period: isEventPage ? period.value : null });
 }
 
+// A page about one group belongs to the page with all groups, whose path is its type.
+const isActive = ({ path, component, leadsTo }) =>
+    [component, leadsTo].includes(page.component) || (page.component === 'Events/Group' && page.props.type === path);
+
 const isTeamPage = computed(() => ['Teams/Members', 'Teams/Delete'].includes(page.component));
 
-const tile = (isActive) => [
+const tile = (isCurrent) => [
     'flex size-9 items-center justify-center rounded-md',
-    isActive ? 'bg-rail-active text-rail-ink' : 'text-rail-muted hover:text-rail-ink',
+    isCurrent ? 'bg-rail-active text-rail-ink' : 'text-rail-muted hover:text-rail-ink',
 ];
 
 const groups = [
@@ -185,7 +189,7 @@ const groups = [
                         :key="item.path"
                         :href="hrefOf(item)"
                         :icon="item.icon"
-                        :active="[item.component, item.leadsTo].includes(page.component)"
+                        :active="isActive(item)"
                     >
                         {{ item.label }}
                     </AppNavItem>

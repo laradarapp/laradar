@@ -28,6 +28,7 @@ it('says that the figures could not be loaded when their request ends without th
         source: 'Request',
         period: { value: '7D', width: 21_600, now: 1_798_600_000 },
         periods: ['1H', '24H', '7D', '14D'],
+        alsoAsk: ['group'],
     });
     const mounted = mount(AppEventPage, props, { default: () => 'the figures' });
     const finish = async (visit) => {
@@ -46,7 +47,7 @@ it('says that the figures could not be loaded when their request ends without th
 
     mounted.all('button')[0].props.onClick();
     expect(router.visit.mock.calls[0][0]).toBe('/environments/1/requests');
-    expect(router.visit.mock.calls[0][1].only).toContain('summary');
+    expect(router.visit.mock.calls[0][1].only).toEqual(['period', 'summary', 'chart', 'table', 'query', 'group']);
     await finish({});
     expect(mounted.text()).toContain('Request data could not be loaded');
 

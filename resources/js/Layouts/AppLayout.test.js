@@ -67,6 +67,14 @@ it('marks Settings on the page that deletes the environment', async () => {
     expect(html.match(/<a[^>]*aria-current="page"[^>]*>/g)).toEqual([expect.stringContaining('/environments/abc/settings')]);
 });
 
+it('marks the page with all groups on the page of one, and keeps the period there', async () => {
+    await links('/environments/abc/queries/123?period=7D&page=2', 'Events/Group');
+    current.props.type = 'queries';
+    const html = await render();
+
+    expect(html.match(/<a[^>]*aria-current="page"[^>]*>/g)).toEqual([expect.stringContaining('/environments/abc/queries?period=7D"')]);
+});
+
 it('marks Members on the page that deletes the team', async () => {
     Object.assign(current, {
         url: '/teams/1/delete',

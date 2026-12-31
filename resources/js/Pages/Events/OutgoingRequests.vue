@@ -1,15 +1,13 @@
 <script setup>
-import { computed } from 'vue';
 import AppEventPage from '@/Components/AppEventPage.vue';
 import AppFigureCard from '@/Components/AppFigureCard.vue';
 import AppTable from '@/Components/AppTable.vue';
+import { drillDown } from '@/composables/drillDown.js';
 import { countColumn, durationColumn, mainColumn, troubleColumn } from '@/composables/eventColumns.js';
-import { periods as names } from '@/composables/periods.js';
-import { responseFigures, responseSeries } from '@/composables/responses.js';
 
 defineOptions({ inheritAttrs: false });
 
-const props = defineProps({
+defineProps({
     period: { type: Object, required: true },
     periods: { type: Array, required: true },
     query: { type: Object, required: true },
@@ -18,7 +16,7 @@ const props = defineProps({
     table: { type: [Object, null], default: undefined },
 });
 
-const figures = computed(() => responseFigures('Outgoing requests', props.summary, props.period.value));
+const definition = drillDown['outgoing-requests'];
 
 const columns = [
     { key: 'host', label: 'Host', sortable: true },
@@ -45,11 +43,11 @@ const columns = [
         :table="table"
     >
         <AppFigureCard
-            :title="`Outgoing requests by response per ${names[period.value].unit}`"
-            :figures="figures"
+            :title="definition.chartTitle(period.value)"
+            :figures="definition.figures(summary, period.value)"
             :chart="chart"
             :width="period.width"
-            :series="responseSeries"
+            :series="definition.series"
         />
         <AppTable
             :columns="columns"
