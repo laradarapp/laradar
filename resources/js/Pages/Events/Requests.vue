@@ -1,8 +1,7 @@
 <script setup>
 import { computed } from 'vue';
-import AppEventChart from '@/Components/AppEventChart.vue';
 import AppEventPage from '@/Components/AppEventPage.vue';
-import AppSummaryStrip from '@/Components/AppSummaryStrip.vue';
+import AppFigureCard from '@/Components/AppFigureCard.vue';
 import AppTable from '@/Components/AppTable.vue';
 import { countColumn, durationColumn, mainColumn, troubleColumn } from '@/composables/eventColumns.js';
 import { periods as names } from '@/composables/periods.js';
@@ -22,7 +21,7 @@ const props = defineProps({
 const figures = computed(() => responseFigures('Requests', props.summary, props.period.value));
 
 const columns = [
-    { key: 'method', label: 'Method', class: 'w-[90px]', cell: 'text-xs text-ink-muted', sortable: true },
+    { key: 'method', label: 'Method', class: 'w-[90px]', cell: 'font-mono text-[11px] font-medium text-ink-muted', sortable: true },
     { key: 'route', label: 'Route', sortable: true },
     countColumn('success', '1/2/3xx', 'w-28'),
     countColumn('client_errors', '4xx', 'w-[102px]'),
@@ -44,9 +43,9 @@ const columns = [
         :chart="chart"
         :table="table"
     >
-        <AppSummaryStrip :figures="figures" />
-        <AppEventChart
+        <AppFigureCard
             :title="`Requests by response per ${names[period.value].unit}`"
+            :figures="figures"
             :chart="chart"
             :width="period.width"
             :series="responseSeries"

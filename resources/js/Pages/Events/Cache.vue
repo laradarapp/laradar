@@ -1,8 +1,7 @@
 <script setup>
 import { computed } from 'vue';
-import AppEventChart from '@/Components/AppEventChart.vue';
 import AppEventPage from '@/Components/AppEventPage.vue';
-import AppSummaryStrip from '@/Components/AppSummaryStrip.vue';
+import AppFigureCard from '@/Components/AppFigureCard.vue';
 import AppTable from '@/Components/AppTable.vue';
 import { comparePeriods } from '@/composables/comparePeriods.js';
 import { countColumn, troubleColumn } from '@/composables/eventColumns.js';
@@ -72,9 +71,9 @@ const columns = [
         :chart="chart"
         :table="table"
     >
-        <AppSummaryStrip :figures="figures" />
-        <AppEventChart
+        <AppFigureCard
             :title="`Cache reads per ${names[period.value].unit}`"
+            :figures="figures"
             :chart="chart"
             :width="period.width"
             :series="series"

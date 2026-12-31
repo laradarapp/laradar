@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue';
-import AppEventChart from '@/Components/AppEventChart.vue';
 import AppEventPage from '@/Components/AppEventPage.vue';
+import AppFigureCard from '@/Components/AppFigureCard.vue';
 import AppOverviewCard from '@/Components/AppOverviewCard.vue';
 import AppSummaryStrip from '@/Components/AppSummaryStrip.vue';
 import { changeQuery } from '@/composables/changeQuery.js';
@@ -100,7 +100,7 @@ const exceptionsLink = computed(() => {
         :table="table"
     >
         <AppSummaryStrip :figures="figures" />
-        <AppEventChart
+        <AppFigureCard
             title="Requests and p95 duration"
             :chart="chart"
             :width="period.width"

@@ -1,8 +1,8 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
 import { ChevronDown, ChevronRight } from '@lucide/vue';
-import AppEventChart from '@/Components/AppEventChart.vue';
 import AppEventPage from '@/Components/AppEventPage.vue';
+import AppFigureCard from '@/Components/AppFigureCard.vue';
 import AppTable from '@/Components/AppTable.vue';
 import { formatExactTime } from '@/composables/formatTime.js';
 import { classOfLevel } from '@/composables/logLevels.js';
@@ -78,7 +78,7 @@ function shortExecutionName(row) {
         :chart="chart"
         :table="table"
     >
-        <AppEventChart
+        <AppFigureCard
             :title="`Log lines by level per ${names[period.value].unit}`"
             :chart="chart"
             :width="period.width"

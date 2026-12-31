@@ -15,7 +15,7 @@ const props = defineProps({
     noun: { type: String, required: true },
     // whose data is unavailable, such as "Request"
     source: { type: String, required: true },
-    // the number of figures above the chart, for the skeleton
+    // the number of figures beside the chart, for the skeleton
     figures: { type: Number, default: 5 },
     // { value, width, now }
     period: { type: Object, required: true },

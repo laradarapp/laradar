@@ -14,7 +14,7 @@ const props = defineProps({
     rows: { type: Array, required: true },
     rowKey: { type: String, required: true },
     empty: { type: String, required: true },
-    rowClass: { type: String, default: 'h-[45px]' },
+    rowClass: { type: String, default: 'h-11' },
     // Whether the slot `detail` is shown below a row, given its key.
     isOpen: { type: Function, default: () => false },
     // The rest makes it the table of an event page, with a search, an order and pages.
@@ -72,7 +72,7 @@ function rangeText() {
 <template>
     <div class="overflow-hidden rounded-lg border border-line bg-surface">
         <slot name="heading" />
-        <div v-if="query" class="flex h-14 items-center justify-between border-b border-line px-5">
+        <div v-if="query" class="flex h-13 items-center justify-between border-b border-line px-4">
             <div class="relative">
                 <Search
                     class="pointer-events-none absolute top-[9px] left-3 size-3.5 text-ink-faint"
@@ -85,7 +85,7 @@ function rangeText() {
                     :placeholder="searchLabel"
                     :aria-label="searchLabel"
                     maxlength="200"
-                    class="h-8 w-75 rounded-md border border-line bg-sunken pr-3 pl-[34px] text-[13px] text-ink placeholder:text-ink-faint"
+                    class="h-8 w-75 rounded-md border border-line bg-page pr-3 pl-[34px] text-[13px] text-ink placeholder:text-ink-faint"
                     @input="type"
                 />
             </div>
@@ -98,7 +98,7 @@ function rangeText() {
                         v-for="column in columns"
                         :key="column.key"
                         scope="col"
-                        class="px-1.5 font-normal first:pl-5 last:pr-5"
+                        class="px-1.5 font-medium first:pl-4 last:pr-4"
                         :class="[column.align === 'right' ? 'text-right' : 'text-left', column.class]"
                         :aria-sort="ariaSort(column)"
                     >
@@ -128,7 +128,7 @@ function rangeText() {
                         <td
                             v-for="column in columns"
                             :key="column.key"
-                            class="px-1.5 first:pl-5 last:pr-5"
+                            class="px-1.5 first:pl-4 last:pr-4"
                             :class="[column.align === 'right' ? 'text-right tabular-nums' : 'text-left', cellClass(column, row)]"
                         >
                             <slot :name="column.key" :row="row">
@@ -140,12 +140,12 @@ function rangeText() {
                         <td :colspan="columns.length" class="p-0"><slot name="detail" :row="row" /></td>
                     </tr>
                 </template>
-                <tr v-if="rows.length === 0" class="h-[45px] border-t border-line">
-                    <td :colspan="columns.length" class="px-5 text-ink-muted">{{ empty }}</td>
+                <tr v-if="rows.length === 0" class="h-11 border-t border-line">
+                    <td :colspan="columns.length" class="px-4 text-ink-muted">{{ empty }}</td>
                 </tr>
             </tbody>
         </table>
-        <div v-if="query && rows.length > 0" class="flex h-12 items-center justify-between border-t border-line px-5">
+        <div v-if="query && rows.length > 0" class="flex h-12 items-center justify-between border-t border-line px-4">
             <p class="text-xs text-ink-muted">{{ rangeText() }}</p>
             <div class="flex gap-2">
                 <AppButton variant="secondary" size="small" :disabled="paging.page === 1" @click="eventQuery.goTo(paging.page - 1)">

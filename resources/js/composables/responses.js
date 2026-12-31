@@ -25,6 +25,7 @@ export function responseFigures(label, summary, period) {
             label: '4xx responses',
             value: formatHeadline(summary.client_errors),
             note: `${formatShare(summary.client_errors, summary.events)} of requests`,
+            tone: summary.client_errors > 0 ? 'warning' : undefined,
         },
         {
             label: '5xx responses',

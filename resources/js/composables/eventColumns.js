@@ -17,7 +17,7 @@ export const countColumn = (key, label, width) => ({
 });
 
 /** The number that a table is about. */
-export const mainColumn = (key, label, width) => ({ ...countColumn(key, label, width), cell: 'font-medium' });
+export const mainColumn = (key, label, width) => ({ ...countColumn(key, label, width), cell: 'font-semibold' });
 
 /** A number that is trouble unless it is zero. */
 export const troubleColumn = (key, label, width) => ({

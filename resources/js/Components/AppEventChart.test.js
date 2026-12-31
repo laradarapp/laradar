@@ -34,7 +34,9 @@ it('draws only bars without a line', async () => {
 
     expect(option.series.map(({ type }) => type)).toEqual(['bar', 'bar']);
     expect(option.grid).toEqual({ top: 4, right: 0, bottom: 0, left: 0 });
-    expect(html).toContain('h-[110px]').not.toContain('p95');
+    expect(html).toContain('h-[180px]').not.toContain('p95');
+    // The card around it has both.
+    expect(html).not.toMatch(/<(h2|ul)/);
 });
 
 it('draws a line on axes of its own, below the bars', async () => {
@@ -46,5 +48,5 @@ it('draws a line on axes of its own, below the bars', async () => {
     expect(option.xAxis[1].gridIndex).toBe(1);
     expect(option.yAxis[1]).toMatchObject({ gridIndex: 1, min: 0 });
     expect(line.data).toEqual([{ value: 62_000, symbol: 'circle' }, null]);
-    expect(html).toContain('p95 duration').toContain('Highest p95 duration 62 ms.');
+    expect(html).toContain('h-[232px]').toContain('Highest p95 duration 62 ms.');
 });

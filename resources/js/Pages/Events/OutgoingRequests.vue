@@ -1,8 +1,7 @@
 <script setup>
 import { computed } from 'vue';
-import AppEventChart from '@/Components/AppEventChart.vue';
 import AppEventPage from '@/Components/AppEventPage.vue';
-import AppSummaryStrip from '@/Components/AppSummaryStrip.vue';
+import AppFigureCard from '@/Components/AppFigureCard.vue';
 import AppTable from '@/Components/AppTable.vue';
 import { countColumn, durationColumn, mainColumn, troubleColumn } from '@/composables/eventColumns.js';
 import { periods as names } from '@/composables/periods.js';
@@ -45,9 +44,9 @@ const columns = [
         :chart="chart"
         :table="table"
     >
-        <AppSummaryStrip :figures="figures" />
-        <AppEventChart
+        <AppFigureCard
             :title="`Outgoing requests by response per ${names[period.value].unit}`"
+            :figures="figures"
             :chart="chart"
             :width="period.width"
             :series="responseSeries"

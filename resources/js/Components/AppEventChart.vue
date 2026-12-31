@@ -10,11 +10,11 @@ import { watchColours } from '@/composables/watchColours.js';
 
 use([BarChart, LineChart, GridComponent, CanvasRenderer]);
 
-// Of the boxes below, without the margin at their top. Bars above a line are taller.
-const PLOT_HEIGHT = 106;
-const PLOT_HEIGHT_ABOVE_LINE = 176;
+// Of the bars, without the margin above them. The boxes below follow from it.
+const PLOT_HEIGHT = 176;
 
 const props = defineProps({
+    // what it shows, for those who cannot see it
     title: { type: String, required: true },
     // { starts: the start of each bar in seconds, series: { name: a number for each bar } }
     chart: { type: Object, required: true },
@@ -31,20 +31,18 @@ let stopWatching;
 
 onMounted(() => {
     stopWatching = watchColours(
-        legend.value.map(({ colour }) => colour),
+        [...props.series, ...(props.line ? [props.line] : [])].map(({ colour }) => colour),
         (current) => (colours.value = current),
     );
 });
 onUnmounted(() => stopWatching());
-
-const legend = computed(() => (props.line ? [...props.series, props.line] : props.series));
 
 const labels = computed(() => chartLabels(props.chart.starts, props.width));
 
 const lengths = computed(() =>
     barLengths(
         props.series.map(({ key }) => props.chart.series[key]),
-        props.line ? PLOT_HEIGHT_ABOVE_LINE : PLOT_HEIGHT,
+        PLOT_HEIGHT,
     ),
 );
 
@@ -56,7 +54,7 @@ const bars = computed(() => ({
     series: props.series.map((series, index) => ({
         type: 'bar',
         stack: 'all',
-        barCategoryGap: '10%',
+        barCategoryGap: '30%',
         silent: true,
         itemStyle: { color: colours.value[series.colour] },
         data: lengths.value[index],
@@ -74,7 +72,7 @@ const option = computed(() => {
     return {
         animation: false,
         grid: [
-            { ...grid, bottom: 'auto', height: PLOT_HEIGHT_ABOVE_LINE },
+            { ...grid, bottom: 'auto', height: PLOT_HEIGHT },
             { top: 192, right: 0, bottom: 0, left: 0 },
         ],
         // The same axis below, so that each point is under the middle of its bar.
@@ -99,26 +97,15 @@ const option = computed(() => {
 </script>
 
 <template>
-    <section class="rounded-lg border border-line bg-surface">
-        <div class="flex h-[46px] items-center justify-between px-5">
-            <h2 class="text-sm font-semibold">{{ title }}</h2>
-            <ul v-if="legend.length > 1" class="flex gap-4 text-xs text-ink-muted">
-                <li v-for="{ key, label, colour } in legend" :key="key" class="flex items-center gap-1.5">
-                    <span class="size-2 rounded-full" :style="{ backgroundColor: `var(${colour})` }" aria-hidden="true" />
-                    {{ label }}
-                </li>
-            </ul>
+    <div class="flex flex-col gap-2">
+        <div :class="line ? 'h-[232px]' : 'h-[180px]'" role="img" :aria-label="describeChart(title, series, chart.series, line)">
+            <VChart :option="option" autoresize />
         </div>
-        <div class="flex flex-col gap-2 px-5 pb-4">
-            <div :class="line ? 'h-[232px]' : 'h-[110px]'" role="img" :aria-label="describeChart(title, series, chart.series, line)">
-                <VChart :option="option" autoresize />
-            </div>
-            <div class="relative h-3.5 text-[11px] leading-[1.2] text-ink-faint" aria-hidden="true">
-                <span v-for="label in labels" :key="label.left" class="absolute" :style="{ left: `${label.left}%` }">
-                    {{ label.text }}
-                </span>
-                <span class="absolute right-0">now</span>
-            </div>
+        <div class="relative h-3.5 text-[11px] leading-[1.2] text-ink-faint" aria-hidden="true">
+            <span v-for="label in labels" :key="label.left" class="absolute" :style="{ left: `${label.left}%` }">
+                {{ label.text }}
+            </span>
+            <span class="absolute right-0">now</span>
         </div>
-    </section>
+    </div>
 </template>

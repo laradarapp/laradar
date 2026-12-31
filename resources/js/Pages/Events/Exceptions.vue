@@ -1,8 +1,7 @@
 <script setup>
 import { computed } from 'vue';
-import AppEventChart from '@/Components/AppEventChart.vue';
 import AppEventPage from '@/Components/AppEventPage.vue';
-import AppSummaryStrip from '@/Components/AppSummaryStrip.vue';
+import AppFigureCard from '@/Components/AppFigureCard.vue';
 import AppTable from '@/Components/AppTable.vue';
 import { comparePeriods } from '@/composables/comparePeriods.js';
 import { agoColumn, countColumn, mainColumn } from '@/composables/eventColumns.js';
@@ -71,9 +70,9 @@ const fileName = (location) => location.split('/').pop();
         :chart="chart"
         :table="table"
     >
-        <AppSummaryStrip :figures="figures" />
-        <AppEventChart
+        <AppFigureCard
             :title="`Exceptions per ${names[period.value].unit}`"
+            :figures="figures"
             :chart="chart"
             :width="period.width"
             :series="series"
