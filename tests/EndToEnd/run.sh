@@ -2,8 +2,9 @@
 #
 # Proves that the server, laradar-beacon and laradar-watcher work together: from empty databases to a
 # request on the Requests page, then while each part is stopped in turn, for a request that goes wrong, for work of
-# every kind (a queue worker, the scheduler, mail and a signed-in user), while the token is replaced, with a full spool,
-# and for a second person, from the invitation to the deletion of an environment. It covers only what no other test
+# every kind (a queue worker, the scheduler, mail and a signed-in user), for the previous release of the server, while the
+# token is replaced, with a full spool, and for a second person, from the invitation to the deletion of an environment, with
+# records of the previous beacon. It covers only what no other test
 # does, and is run by hand:
 #
 #   bash tests/EndToEnd/run.sh
@@ -25,6 +26,8 @@ WATCHER=${WATCHER_DIR:-$HOME/Code/laradar/laradar-watcher}
 COMPOSER=${COMPOSER_PHAR:-$HOME/Library/Application Support/io.yerd.Yerd/tools/composer/composer.phar}
 
 CLICKHOUSE_OUTAGE_SECONDS=${CLICKHOUSE_OUTAGE_SECONDS:-20}
+
+OLDER_RELEASE=v0.2.0
 
 LARADAR_PORT=8791
 APP_PORT=8792
@@ -150,16 +153,19 @@ web() {
     curl "${arguments[@]}" "$@" "http://127.0.0.1:$LARADAR_PORT$path"
 }
 
+# ask <path below the environment> <component> <props>: prints props of a page that the browser asks for afterwards
+ask() {
+    web "/environments/$ENVIRONMENT/$1" '' --header "X-Inertia-Partial-Component: Events/$2" \
+        --header "X-Inertia-Partial-Data: $3" | jq --exit-status .props
+}
+
 DELETE=(--header 'X-HTTP-Method-Override: DELETE')
 
 # status <arguments of web...>: prints the HTTP status that a refused request got
 status() { web "$@" --output /dev/null --write-out '%{http_code}' 2>/dev/null || true; }
 
 # figures <page> <component>: prints the props of an event page, with the figures that a browser asks for afterwards
-figures() {
-    web "/environments/$ENVIRONMENT/$1" '' --header "X-Inertia-Partial-Component: Events/$2" \
-        --header 'X-Inertia-Partial-Data: summary,chart,table' | jq --exit-status .props
-}
+figures() { ask "$1" "$2" summary,chart,table; }
 
 # shows <page> <component> <jq condition on the rows of its table>
 shows() { figures "$1" "$2" | jq --exit-status ".table.rows | $3"; }
@@ -295,8 +301,7 @@ Route::get('/trouble', function () {
     }
 
     Illuminate\Support\Facades\Log::warning('Payment is late', ['order' => 7, 'password' => $secrets['password']]);
-
-    throw new RuntimeException('Order 7 failed');
+    (new App\Orders)->pay($secrets['card']);
 });
 // Signs in a user, and leaves three jobs for a worker.
 Route::get('/checkout', function () {
@@ -316,6 +321,19 @@ Route::get('/checkout', function () {
     return 'placed';
 });
 PHP
+cat >"$APP/app/Orders.php" <<'PHP'
+<?php
+
+namespace App;
+
+class Orders
+{
+    public function pay(string $card): void
+    {
+        throw new \RuntimeException('Order 7 failed');
+    }
+}
+PHP
 mkdir -p "$APP/app/Jobs" "$APP/app/Mail" "$APP/app/Notifications"
 cat >"$APP/app/Jobs/ShipOrder.php" <<'PHP'
 <?php
@@ -331,6 +349,7 @@ class ShipOrder implements \Illuminate\Contracts\Queue\ShouldQueue
     public function handle(): void
     {
         \Illuminate\Support\Facades\Log::info('Order shipped');
+        \Illuminate\Support\Facades\DB::select('select 1 as shipped');
     }
 }
 PHP
@@ -373,7 +392,11 @@ class OrderShipped extends \Illuminate\Notifications\Notification implements \Il
 PHP
 cat >>"$APP/routes/console.php" <<'PHP'
 
-Artisan::command('orders:export', fn (): int => 0);
+Artisan::command('orders:export', function (): int {
+    Illuminate\Support\Facades\DB::select('select 1 as exported');
+
+    return 0;
+});
 Artisan::command('orders:refund {customer} {--token=}', fn (): int => 3);
 Artisan::command('orders:prune', fn (): int => 0);
 Artisan::command('orders:archive', fn (): int => 0);
@@ -384,9 +407,11 @@ Illuminate\Support\Facades\Schedule::command('orders:refund', [
 ])->everyMinute();
 Illuminate\Support\Facades\Schedule::command('orders:prune')->everyMinute()->when(false);
 Illuminate\Support\Facades\Schedule::command('orders:archive')->everyMinute()->runInBackground();
+Illuminate\Support\Facades\Schedule::call(fn () => Illuminate\Support\Facades\DB::select('select 1 as counted'))
+    ->name('orders:count')->everyMinute();
 PHP
 SECRETS=$WORK/secrets
-SECRET_NAMES=(bound refused path query password job address subject argument option)
+SECRET_NAMES=(bound refused path query password job address subject argument option card)
 for _ in "${SECRET_NAMES[@]}"; do php8.4 -r 'echo "secret", bin2hex(random_bytes(12)), "\n";'; done >"$SECRETS"
 databases laravel "$DATABASE" >"$APP/config/shop.php"
 php8.4 -r '
@@ -396,7 +421,7 @@ php8.4 -r '
 rm "$APP/config/shop.php"
 # With its default, the log, the application itself would write every address and subject into a log line.
 php8.4 -r 'file_put_contents($argv[1], preg_replace("/^MAIL_MAILER=.*$/m", "MAIL_MAILER=array", file_get_contents($argv[1])));' "$APP/.env"
-printf '\nLARADAR_ENABLED=true\n' >>"$APP/.env"
+printf '\nLARADAR_ENABLED=true\nLARADAR_SERVER_NAME=e2e-app\n' >>"$APP/.env"
 # The beacon keeps its log markers in the temporary directory. From here on it records these commands too.
 app_artisan() { (cd "$APP" && TMPDIR=$WORK php8.4 artisan "$@"); }
 app_artisan optimize >>"$WORK/app-install.log" 2>&1 || fail 'optimize'
@@ -663,10 +688,11 @@ every_table() {
 }
 
 # follow_through <text that must be there>: takes what waits in ready/ through each spool into ClickHouse, and
-# searches every stop for secrets. The watcher is stopped, and nothing may be served meanwhile.
+# searches every stop for secrets. It keeps a copy of the records in $WORK/written. The watcher is stopped, and nothing may be served meanwhile.
 follow_through() {
     local expected
     without_secrets "$1" "the app's spool" contents "$APP/storage/laradar"
+    cat "$READY"/*.ndjson >>"$WORK/written"
     kill_drainer
     stop_web
     start_watcher
@@ -697,6 +723,14 @@ on_page() {
     }
     ok "$1 is on its page"
 }
+# id_of <page> <component> <jq condition on a row>: prints the id of the first such row of its table
+id_of() { figures "$1" "$2" | jq --exit-status --raw-output "first(.table.rows[] | select($3)).id"; }
+# on_detail <description> <path> <component> <props> <jq condition on them>
+on_detail() {
+    ask "$2" "$3" "$4" >"$WORK/page.json" || fail "the page of $1 has no figures"
+    jq --exit-status "$5" "$WORK/page.json" >/dev/null || fail "$1 is not on its page; see $WORK/page.json"
+    ok "$1 is on its page"
+}
 on_page 'the request' requests Requests 'any(.route == "/trouble" and .server_errors == 1 and .total == 1)'
 on_page 'the slow query' queries Queries \
     'any(.connection == "shop" and .query == "select pg_sleep(0.3), cast(? as text)" and .total == 1 and .average >= 300000)'
@@ -708,6 +742,23 @@ on_page 'the failed query' exceptions Exceptions \
 on_page 'the log line' logs Logs \
     'any(.message == "Payment is late" and .level == "warning" and .execution_name == "GET /trouble" and .context == [{"key":"order","value":"7"},{"key":"password","value":"[redacted]"}])'
 [[ $(stored 'count()' user_details) == 0 ]] || fail 'somebody signed in to the app'
+
+route=$(id_of requests Requests '.route == "/trouble"')
+query=$(id_of queries Queries '.connection == "shop" and (.query | startswith("select pg_sleep"))')
+host=$(id_of outgoing-requests OutgoingRequests '.host == "127.0.0.1"')
+exception=$(id_of exceptions Exceptions '.message == "Order 7 failed"')
+on_detail 'the route that ran the slow query' "queries/$query" Group callers \
+    ".callers.rows | length == 1 and (.[0] | .type == \"request\" and .name == \"GET /trouble\" and .group == \"$route\" and .total == 1 and .average >= 300000)"
+on_detail 'the slow query of the route' "requests/$route" Group queries,outgoing_requests \
+    ".queries.rows[0] | .group == \"$query\" and .detail == \"shop\" and .total == 1"
+on_detail 'the failed call of the route' "requests/$route" Group queries,outgoing_requests \
+    ".outgoing_requests.rows == [.outgoing_requests.rows[0]] and .outgoing_requests.rows[0].group == \"$host\""
+line=$(figures "exceptions/$exception" Group | jq --exit-status --raw-output '.table.rows | select(length == 1) | .[0].open') ||
+    fail 'the exception cannot be opened'
+on_detail 'the stack trace of the exception' "exceptions/$exception?open=$line" Group opened '.opened.frames
+    | (.[0] | .file == "app/Orders.php" and .line > 0 and .class == "App\\Orders" and .function == "pay")
+    and any(.file | startswith("vendor/laravel/framework/")) and all(keys == ["class", "file", "function", "line"])
+    and (map(.file) | any(startswith("/")) | not)'
 
 stage 'Every kind of work'
 stop_watcher
@@ -725,7 +776,7 @@ in_ready() {
     [[ $(grep -c . <<<"$found") == "$records" ]]
 }
 # The task in the background is over last.
-wait_for 15 'four scheduled tasks are recorded' in_ready 4 '"type":"scheduled_task"'
+wait_for 15 'five scheduled tasks are recorded' in_ready 5 '"type":"scheduled_task"'
 wait_for 15 'and the commands of three of them' in_ready 3 '"type":"command"' '"name":"orders:'
 follow_through 'orders:refund'
 
@@ -747,11 +798,37 @@ on_page 'each command, and neither the worker nor the scheduler,' commands Comma
         == [["orders:archive", 1, 0], ["orders:export", 1, 0], ["orders:refund", 0, 1]]'
 on_page 'each scheduled task, two of them without a duration,' scheduled-tasks ScheduledTasks \
     'map([.task, .processed, .skipped, .failed, .average != null]) | sort == [
-        ["orders:archive", 1, 0, 0, false], ["orders:export", 1, 0, 0, true],
+        ["orders:archive", 1, 0, 0, false], ["orders:count", 1, 0, 0, true], ["orders:export", 1, 0, 0, true],
         ["orders:prune", 0, 1, 0, false], ["orders:refund", 0, 0, 1, true]]'
 
 on_page 'the failure of a task' exceptions Exceptions \
     'map(select(.message == "Scheduled command [orders:refund] failed with exit code [3].")) | length == 1 and (.[0] | .is_unhandled and .total == 1)'
+
+# ran_by <description> <page> <component> <jq condition on the row> <type and name of the only one that ran it>
+ran_by() {
+    on_detail "$1" "$2/$(id_of "$2" "$3" "$4")" Group callers \
+        ".callers.rows | length == 1 and (.[0] | [.type, .name] == $5 and .total == 1 and .group != null)"
+}
+ran_by 'the job that ran a query' queries Queries '.query == "select 1 as shipped"' '["job", "App\\Jobs\\ShipOrder"]'
+ran_by 'the command that ran a query' queries Queries '.query == "select 1 as exported"' '["command", "orders:export"]'
+ran_by 'the task that ran a query' queries Queries '.query == "select 1 as counted"' '["scheduled_task", "orders:count"]'
+ran_by 'the job that sent a message' mail Mail '.mailable == "App\\Mail\\OrderPlaced"' '["job", "App\\Mail\\OrderPlaced"]'
+ran_by 'the job that sent the notification' notifications Notifications true '["job", "App\\Notifications\\OrderShipped"]'
+
+# execution_of <page> <component> <jq condition on the row of its group> <jq condition on its event>: prints the execution's id
+execution_of() {
+    figures "$1/$(id_of "$1" "$2" "$3")" Group | jq --exit-status --raw-output "first(.table.rows[] | select($4)).execution.id"
+}
+job=$(execution_of jobs Jobs '.job == "App\\Jobs\\ShipOrder"' '.outcome == "processed" and .attempt == 1') || fail 'the job has no first attempt'
+on_detail 'the attempt, with its number and server,' "executions/$job" Execution execution,timeline \
+    '.execution | .type == "job" and .attempt == 1 and .server == "e2e-app"'
+for kind in 'requests Requests .route=="/checkout" request' 'commands Commands .command=="orders:export" command' \
+    'scheduled-tasks ScheduledTasks .task=="orders:count" scheduled_task'; do
+    read -r path component condition type <<<"$kind"
+    id=$(execution_of "$path" "$component" "$condition" true) || fail "the $type is not on the page of its group"
+    on_detail "the $type, with its server," "executions/$id" Execution execution,timeline \
+        ".execution | .type == \"$type\" and .server == \"e2e-app\" and .attempt == null"
+done
 
 overview_agrees() {
     jq --exit-status --null-input \
@@ -778,6 +855,15 @@ grep -q 'Order placed' "$APP/storage/logs/laravel.log" && grep -q 'Order shipped
     fail "the app's log does not hold the lines of the request and its job"
 ! grep -qF "$trace" "$APP/storage/logs/laravel.log" || fail "the trace id is in the app's log"
 ok "that id is not in the app's log"
+
+stage 'An older server'
+# The release before this one, with what the app wrote in the two stages above.
+git -C "$SERVER" rev-parse --quiet --verify "refs/tags/$OLDER_RELEASE" >/dev/null || fail "the tag $OLDER_RELEASE is missing"
+mkdir "$WORK/older"
+git -C "$SERVER" archive "$OLDER_RELEASE" app | tar -x -C "$WORK/older"
+types=$(php8.4 "$SERVER/tests/EndToEnd/decode.php" "$WORK/older" "$WORK/written") || fail "$OLDER_RELEASE refuses a record of this beacon"
+[[ $types == 13 ]] || fail "the app wrote only $types types of records"
+ok "$OLDER_RELEASE would store all $(wc -l <"$WORK/written" | tr -d ' ') records that the app wrote, of all 13 types"
 
 stage 'A new ingest token'
 rejected() { grep -q 'LARADAR_TOKEN is wrong, or was replaced in Laradar' "$WORK/watcher.log"; }
@@ -855,7 +941,14 @@ second=$(jq --exit-status --raw-output .props.environment.uuid <<<"$page") || fa
 second_token=$(web "/environments/$second/settings" | jq --exit-status --raw-output .props.token) || fail 'no second token'
 [[ $second != "$ENVIRONMENT" && $second_token != "$TOKEN" ]] || fail 'the second environment is the first'
 cat "$SERVER"/tests/Formats/fixtures/chunk-{all-types,background}.ndjson |
-    jq --compact-output '.timestamp = (now * 1000000 | floor)' | gzip >"$WORK/second.gz"
+    jq --compact-output '.timestamp = (now * 1000000 | floor)' >"$WORK/second"
+# What the beacon of the release before this one writes, with executions of its own that began just now.
+php8.4 -r '
+    $id = substr_replace(sprintf("%012x", (int) (microtime(true) * 1000)), "-", 8, 0);
+    echo preg_replace(["/\"01a2c1[0-9a-f]{2}-[0-9a-f]{4}-/", "/\"timestamp\":\d+/"],
+        ["\"{$id}-", "\"timestamp\":".(int) (microtime(true) * 1000000)], file_get_contents($argv[1]));
+' "$SERVER/tests/Releases/${OLDER_RELEASE#v}/written.ndjson" >>"$WORK/second"
+gzip -c "$WORK/second" >"$WORK/second.gz"
 answer=$(curl --silent --output /dev/null --write-out '%{http_code}' --data-binary "@$WORK/second.gz" \
     --header "Authorization: Bearer $second_token" --header 'Content-Type: application/gzip' \
     --header "Laradar-Batch-Id: $(php8.4 -r 'require $argv[1]; echo Illuminate\Support\Str::uuid7();' "$SERVER/vendor/autoload.php")" \
@@ -863,6 +956,23 @@ answer=$(curl --silent --output /dev/null --write-out '%{http_code}' --data-bina
     "http://127.0.0.1:$LARADAR_PORT/api/v1/ingest")
 [[ $answer == 202 ]] || fail "the batch of the second environment was answered with $answer"
 wait_for 30 'a second environment has rows in all fifteen tables' in_every_table "$second"
+
+# Records of the older beacon beside those of this one, in the same groups.
+of_second() { ENVIRONMENT=$second "$@"; }
+query=$(of_second id_of queries Queries '.query | startswith("select * from \"products\"")')
+of_second on_detail 'a query of an older beacon, whose caller is not recorded,' "queries/$query" Group callers \
+    '.callers.rows | length == 2 and any(.type == null and .group == null and .total == 1) and any(.type == "request")'
+older_attempts=$(of_second figures "jobs/$(of_second id_of jobs Jobs '.job == "App\\Jobs\\ChargeCustomer"')" Group |
+    jq --raw-output '.table.rows[] | select(.outcome != "queued" and .attempt == null).execution.id')
+[[ $(wc -l <<<"$older_attempts" | tr -d ' ') == 2 ]] || fail 'the two attempts of the older beacon are not on the page of their job'
+of_second on_detail 'an attempt of an older beacon, without a number and server,' "executions/$(head -n 1 <<<"$older_attempts")" \
+    Execution execution,timeline '.execution | .type == "job" and .attempt == null and .server == null'
+exception=$(of_second id_of exceptions Exceptions '.exception | endswith("TimeoutExceededException")')
+lines=$(of_second figures "exceptions/$exception" Group | jq --raw-output '.table.rows[].open')
+[[ $(for line in $lines; do
+    of_second ask "exceptions/$exception?open=$line" Group opened | jq '.opened.frames | length > 0'
+done | sort | xargs) == 'false true' ]] || fail 'an exception of an older beacon does not open without a stack trace'
+ok 'its exception opens without a stack trace, and the same of this beacon with one'
 
 page=$(web "/teams/$team/invitations" '{"email":"second@example.com","role":"member"}')
 link=$(jq --exit-status --raw-output '.props.invitations | select(length == 1) | .[0].link' <<<"$page") || fail 'no link to copy'
