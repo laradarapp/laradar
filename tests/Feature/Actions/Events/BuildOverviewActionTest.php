@@ -62,9 +62,13 @@ it('shows the figures of the pages it leads to, and of no other environment', fu
             'jobs' => $jobs['summary'],
         ])
         ->and($overview['summary']['requests']['events'])->toBeGreaterThan(0)
-        ->and($overview['chart']['starts'])->toBe($requests['chart']['starts'])
-        ->and(array_diff_key($overview['chart']['series'], ['p95' => 0]))->toBe($requests['chart']['series'])
-        ->and(max($overview['chart']['series']['p95']))->toBeGreaterThan(0)
+        ->and($overview['chart']['requests']['starts'])->toBe($requests['chart']['starts'])
+        ->and(array_diff_key($overview['chart']['requests']['series'], ['p95' => 0]))->toBe($requests['chart']['series'])
+        ->and(max($overview['chart']['requests']['series']['p95']))->toBeGreaterThan(0)
+        ->and($overview['chart']['exceptions'])->toBe($exceptions['chart'])
+        ->and(max(array_merge(...array_values($overview['chart']['exceptions']['series']))))->toBeGreaterThan(0)
+        ->and($overview['chart']['jobs'])->toBe($jobs['chart'])
+        ->and(max(array_merge(...array_values($overview['chart']['jobs']['series']))))->toBeGreaterThan(0)
         ->and($overview['table'])->toBe([
             'exceptions' => array_slice($exceptions['table']['rows'], 0, 5),
             'jobs' => array_slice($jobs['table']['rows'], 0, 5),

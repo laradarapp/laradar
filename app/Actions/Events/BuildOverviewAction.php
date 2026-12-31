@@ -53,7 +53,11 @@ final readonly class BuildOverviewAction
 
                     return ['events' => array_sum(array_column($figures, 'events')), ...$figures];
                 },
-                'chart' => fn (): array => ($this->chart)($scope, $this->requests, $window, $this->requests->seriesWithP95()),
+                'chart' => fn (): array => [
+                    'requests' => ($this->chart)($scope, $this->requests, $window, $this->requests->seriesWithP95()),
+                    'exceptions' => ($this->chart)($scope, $this->exceptions, $window),
+                    'jobs' => ($this->chart)($scope, $this->jobs, $window),
+                ],
                 'table' => fn (): array => [
                     'exceptions' => $this->first($scope, $this->exceptions, $window, ExceptionGroupResource::class),
                     'jobs' => $this->first($scope, $this->jobs, $window, JobResource::class),

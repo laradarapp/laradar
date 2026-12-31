@@ -28,7 +28,8 @@ it('opens at once, and loads its figures afterwards', function (): void {
     $props = eventPage($this->user, $this->url);
 
     expect($props['summary']['events'])->toBe(0)
-        ->and($props['chart']['starts'])->toHaveCount(24)
+        ->and(array_map(fn (array $chart): int => count($chart['starts']), $props['chart']))
+        ->toBe(['requests' => 24, 'exceptions' => 24, 'jobs' => 24])
         ->and($props['table'])->toBe(['exceptions' => [], 'jobs' => []]);
 });
 

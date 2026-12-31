@@ -3,13 +3,13 @@ import { computed } from 'vue';
 import AppEventPage from '@/Components/AppEventPage.vue';
 import AppFigureCard from '@/Components/AppFigureCard.vue';
 import AppOverviewCard from '@/Components/AppOverviewCard.vue';
-import AppSummaryStrip from '@/Components/AppSummaryStrip.vue';
 import { changeQuery } from '@/composables/changeQuery.js';
 import { comparePeriods } from '@/composables/comparePeriods.js';
 import { formatCount, formatHeadline, formatNumberOf } from '@/composables/formatCount.js';
 import { formatDuration } from '@/composables/formatDuration.js';
 import { formatShare } from '@/composables/formatPercent.js';
 import { formatAgo } from '@/composables/formatTime.js';
+import { periods as names } from '@/composables/periods.js';
 import { responseSeries } from '@/composables/responses.js';
 import { shortClassName } from '@/composables/shortClassName.js';
 
@@ -20,52 +20,103 @@ const props = defineProps({
     period: { type: Object, required: true },
     periods: { type: Array, required: true },
     summary: { type: [Object, null], default: undefined },
+    // { requests, exceptions, jobs }: the chart of each page
     chart: { type: [Object, null], default: undefined },
     // { exceptions, jobs }: the first rows of each page
     table: { type: [Object, null], default: undefined },
 });
 
-const figures = computed(() => {
-    const { requests, exceptions, jobs } = props.summary;
+const linkTo = (path, text) => ({
+    text,
+    href: changeQuery(`/environments/${props.environment.uuid}/${path}`, { period: props.period.value }),
+});
+
+/** What is wrong in the period, such as "3 failed jobs", with the way to it. */
+const alertOf = (count, noun, path) =>
+    count === 0 ? null : linkTo(path, `${formatNumberOf(count, noun)} over the last ${names[props.period.value].name}`);
+
+const activity = computed(() => {
+    const { events, previous, success, client_errors: clientErrors, server_errors: serverErrors, average, p95 } = props.summary.requests;
+    const share = (count) => `${formatShare(count, events)} of requests`;
+
+    return {
+        figures: [
+            { label: 'Requests', value: formatHeadline(events), note: comparePeriods(events, previous, props.period.value) },
+            { label: '1/2/3xx', value: formatHeadline(success), note: share(success) },
+            {
+                label: '4xx',
+                value: formatHeadline(clientErrors),
+                note: share(clientErrors),
+                tone: clientErrors > 0 ? 'warning' : undefined,
+            },
+            {
+                label: '5xx',
+                value: formatHeadline(serverErrors),
+                note: share(serverErrors),
+                tone: serverErrors > 0 ? 'error' : undefined,
+            },
+            // Without requests nothing was measured.
+            events === 0
+                ? { label: 'Average duration', value: '–', note: 'p95 –' }
+                : { label: 'Average duration', value: formatDuration(average), note: `p95 ${formatDuration(p95)}` },
+        ],
+        alert: alertOf(serverErrors, ['server error', 'server errors'], 'requests'),
+    };
+});
+
+const exceptionFigures = computed(() => {
+    const { events, groups, unhandled, unhandled_groups: unhandledGroups, users } = props.summary.exceptions;
 
     return [
-        {
-            label: 'Requests',
-            value: formatHeadline(requests.events),
-            note: comparePeriods(requests.events, requests.previous, props.period.value),
-        },
-        {
-            label: 'Server errors',
-            value: formatHeadline(requests.server_errors),
-            note: `${formatShare(requests.server_errors, requests.events)} of requests`,
-            tone: requests.server_errors > 0 ? 'error' : undefined,
-        },
-        // Without requests nothing was measured.
-        requests.events === 0
-            ? { label: 'Average duration', value: '–', note: 'p95 –' }
-            : { label: 'Average duration', value: formatDuration(requests.average), note: `p95 ${formatDuration(requests.p95)}` },
-        {
-            label: 'Exceptions',
-            value: formatHeadline(exceptions.events),
-            note: `${formatNumberOf(exceptions.groups, ['group', 'groups'])}, ${formatCount(exceptions.unhandled_groups)} unhandled`,
-            tone: exceptions.events > 0 ? 'warning' : undefined,
-        },
-        {
-            label: 'Failed jobs',
-            value: formatHeadline(jobs.failed),
-            note: `of ${formatNumberOf(jobs.attempts, ['attempt', 'attempts'])}`,
-            tone: jobs.failed > 0 ? 'error' : undefined,
-        },
+        { label: 'Occurrences', value: formatHeadline(events) },
+        { label: 'Groups', value: formatHeadline(groups), note: `${formatCount(unhandledGroups)} unhandled` },
+        { label: 'Unhandled', value: formatHeadline(unhandled), tone: unhandled > 0 ? 'error' : undefined },
+        { label: 'Users affected', value: formatHeadline(users) },
     ];
 });
 
-const line = { key: 'p95', label: 'p95 duration', colour: '--accent' };
+const jobs = computed(() => {
+    const { attempts, processed, released, failed } = props.summary.jobs;
+    const share = (count) => `${formatShare(count, attempts)} of attempts`;
+
+    return {
+        figures: [
+            { label: 'Attempts', value: formatHeadline(attempts) },
+            { label: 'Processed', value: formatHeadline(processed), note: share(processed) },
+            {
+                label: 'Released',
+                value: formatHeadline(released),
+                note: share(released),
+                tone: released > 0 ? 'warning' : undefined,
+            },
+            { label: 'Failed', value: formatHeadline(failed), note: share(failed), tone: failed > 0 ? 'error' : undefined },
+        ],
+        alert: alertOf(failed, ['failed job', 'failed jobs'], 'jobs'),
+    };
+});
+
+// Grey, because a second blue could not be told apart from the bars.
+const line = { key: 'p95', label: 'p95 duration', colour: '--ink-muted' };
+
+/** Handled and unhandled exceptions as one. */
+const occurrences = computed(() => {
+    const { starts, series } = props.chart.exceptions;
+
+    return { starts, series: { total: series.handled.map((handled, bar) => handled + series.unhandled[bar]) } };
+});
+const occurrenceSeries = [{ key: 'total', label: 'Occurrences', colour: '--error' }];
+
+const jobSeries = [
+    { key: 'processed', label: 'Processed', colour: '--chart-bar' },
+    { key: 'released', label: 'Released', colour: '--warning' },
+    { key: 'failed', label: 'Failed', colour: '--error' },
+];
 
 // From the left of a job's bar to its right.
 const outcomes = [
     { key: 'failed', colour: 'bg-error' },
     { key: 'released', colour: 'bg-warning' },
-    { key: 'processed', colour: 'bg-ok' },
+    { key: 'processed', colour: 'bg-chart-bar' },
 ];
 
 const outcomesOf = (job) => outcomes.filter(({ key }) => job[key] > 0);
@@ -75,11 +126,6 @@ const describeOutcomes = (job) =>
     outcomesOf(job)
         .map(({ key }) => `${formatCount(job[key])} ${key}`)
         .join(', ') || 'Never tried';
-
-const linkTo = (path, text) => ({
-    text,
-    href: changeQuery(`/environments/${props.environment.uuid}/${path}`, { period: props.period.value }),
-});
 
 const exceptionsLink = computed(() => {
     const { groups } = props.summary.exceptions;
@@ -99,13 +145,29 @@ const exceptionsLink = computed(() => {
         :chart="chart"
         :table="table"
     >
-        <AppSummaryStrip :figures="figures" />
         <AppFigureCard
-            title="Requests and p95 duration"
-            :chart="chart"
+            title="Activity"
+            :figures="activity.figures"
+            :chart="chart.requests"
             :width="period.width"
             :series="responseSeries"
             :line="line"
+            :alert="activity.alert"
+        />
+        <AppFigureCard
+            title="Exceptions"
+            :figures="exceptionFigures"
+            :chart="occurrences"
+            :width="period.width"
+            :series="occurrenceSeries"
+        />
+        <AppFigureCard
+            title="Jobs"
+            :figures="jobs.figures"
+            :chart="chart.jobs"
+            :width="period.width"
+            :series="jobSeries"
+            :alert="jobs.alert"
         />
         <div class="flex items-start gap-4">
             <AppOverviewCard
