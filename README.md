@@ -3,7 +3,7 @@
 A self-hostable monitoring backend and dashboard for Laravel applications: see what your Laravel
 apps are doing, on your own server, without losing an event because something was down.
 
-Laradar is under development and not ready for use.
+0.1.0 is the first release. The guide names its [limits](GUIDE.md#limits).
 
 [GUIDE.md](GUIDE.md) explains how to install it on a server with Docker Compose, and how to run it.
 
@@ -53,27 +53,29 @@ Run `php artisan laradar:user` once: it creates a user and a team they own.
 
 ## Releasing
 
-Laradar, laradar-beacon and laradar-watcher have versions of their own, all beginning with 0.1.0. Nothing here is automatic. On the commit
-to be released, in this order:
+Laradar, laradar-beacon and laradar-watcher have versions of their own, all beginning with 0.1.0. Only the image is built by itself,
+once a version is tagged. In this order:
 
 1. `composer pre-commit` with PHP 8.4.
 2. `bash tests/EndToEnd/run.sh`, with exactly the commits of all three repositories that belong together. It has to end with `PASSED`.
 3. Add a directory to `tests/Releases/` and its name to `EarlierReleasesTest`: what this version writes, tolerates and sets aside, and the rows it makes.
    **Never edit that of a published version:** it shows that an upgrade can still read what the older one accepted.
-4. Set the version of the image in `compose.yaml`, and in `GUIDE.md`. `grep -rn ADDRESS-TO-FILL-IN compose.yaml GUIDE.md` finds
-   the places that wait for an address.
-5. Build the image from the committed files alone, never from a working directory:
+4. Set the version in `compose.yaml` and at the top of `GUIDE.md`, without a suffix. `ReleaseFilesTest` compares the two.
+5. Tag the commit for a trial, and push the tag:
 
    ```bash
-   SOURCE=$(mktemp -d)
-   git archive HEAD | tar -x -C "$SOURCE"
-   docker build --tag laradar:0.1.0 "$SOURCE"
+   git tag -a v0.1.0-rc.1 -m 'Laradar 0.1.0-rc.1'
+   git push origin v0.1.0-rc.1
    ```
 
-6. Follow the guide with that image, on a server that has never seen Laradar, and upgrade an install of the version before. Then
-   remove from the guide what it says is [not shown yet](GUIDE.md#not-shown-yet).
+   `.github/workflows/release.yml` compares the tag with `compose.yaml`, builds the image on a machine of each processor, and publishes both as
+   `ghcr.io/laradarapp/laradar:0.1.0-rc.1`. There is no tag `latest`. The two files that people fetch are read from the git tag itself.
+6. Follow the guide on a server that has never seen Laradar, with `VERSION=0.1.0-rc.1` and with that image in the `compose.yaml` that it fetches. Upgrade an
+   install of the version before as well. Then remove from the guide what it says is [not shown yet](GUIDE.md#not-shown-yet).
+7. Tag `v0.1.0` in the same way, on the same commit, or on a later one that changed only words. **Never move a tag.** What turns out wrong after a trial gets
+   the next `-rc`, and after a release the next version.
 
-Only laradar-beacon needs a load test before its release. Its README has the steps, as that of laradar-watcher has for its own. Publishing comes after all of these.
+Only laradar-beacon needs a load test before its release. Its README has the steps, as that of laradar-watcher has for its own.
 
 ## Licence
 
