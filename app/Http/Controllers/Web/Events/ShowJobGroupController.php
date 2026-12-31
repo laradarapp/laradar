@@ -34,7 +34,7 @@ final class ShowJobGroupController extends Controller
             'team' => new TeamResource($environment->team),
             'environment' => new EnvironmentResource($environment),
             'type' => 'jobs',
-            ...$buildGroupPage(EventScope::forEnvironment($environment), $definition, $request->toGroupDto($group)),
+            ...$buildGroupPage(EventScope::forEnvironment($environment), $definition, $request->toGroupDto($definition, $group)),
         ]);
     }
 }

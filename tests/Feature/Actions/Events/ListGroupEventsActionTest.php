@@ -8,12 +8,18 @@ use App\Enums\Period;
 use App\Models\Environment;
 use App\Services\ClickHouse\ClickHouse;
 use App\Services\ClickHouse\ClickHouseException;
+use App\Services\ClickHouse\Definitions\CacheDefinition;
+use App\Services\ClickHouse\Definitions\CommandDefinition;
 use App\Services\ClickHouse\Definitions\EventDefinition;
+use App\Services\ClickHouse\Definitions\ExceptionDefinition;
 use App\Services\ClickHouse\Definitions\HasGroupPage;
 use App\Services\ClickHouse\Definitions\JobDefinition;
+use App\Services\ClickHouse\Definitions\MailDefinition;
+use App\Services\ClickHouse\Definitions\NotificationDefinition;
 use App\Services\ClickHouse\Definitions\OutgoingRequestDefinition;
 use App\Services\ClickHouse\Definitions\QueryDefinition;
 use App\Services\ClickHouse\Definitions\RequestDefinition;
+use App\Services\ClickHouse\Definitions\ScheduledTaskDefinition;
 use App\Services\ClickHouse\EventScope;
 use Illuminate\Support\Str;
 
@@ -36,10 +42,12 @@ beforeEach(function (): void {
         'timestamp' => now()->format('Y-m-d H:i:s.u'),
         ...$row,
     ], $rows), Str::uuid7().":{$table}");
+    // What a request may sort by, of those the type has.
+    $this->sorts = fn (HasGroupPage $definition): array => array_values(array_intersect(['time', 'duration'], array_keys($definition->eventColumns())));
     $this->ago = fn (int $seconds): string => now()->subSeconds($seconds)->format('Y-m-d H:i:s.u');
 });
 
-it('lists the events of one group as they were stored, by time and by duration', function (
+it('lists the events of one group as they were stored, by time and by any duration', function (
     EventDefinition&HasGroupPage $definition,
     array $events,
     array $columns,
@@ -61,9 +69,11 @@ it('lists the events of one group as they were stored, by time and by duration',
     $rowsBy = fn (string $sort, bool $descending): array => ($this->list)($definition, ['sort' => $sort, 'descending' => $descending])['rows'];
 
     expect(($this->list)($definition))->toBe(['rows' => $rows, 'total' => count($rows), 'page' => 1, 'last_page' => 1])
-        ->and($rowsBy('time', false))->toBe(array_reverse($rows))
-        ->and($rowsBy('duration', true))->toBe($byDuration(-1))
-        ->and($rowsBy('duration', false))->toBe($byDuration(1));
+        ->and($rowsBy('time', false))->toBe(array_reverse($rows));
+
+    if (in_array('duration', $columns, true)) {
+        expect($rowsBy('duration', true))->toBe($byDuration(-1))->and($rowsBy('duration', false))->toBe($byDuration(1));
+    }
 })->with([
     'requests' => fn (): array => [new RequestDefinition, [
         ['request_events', ['status' => 200, 'user' => '', 'duration' => 300], [200, null, 300]],
@@ -87,6 +97,38 @@ it('lists the events of one group as they were stored, by time and by duration',
         ['queued_job_events', ['queue' => 'a'], ['queued', 'a', null]],
         ['job_attempt_events', ['outcome' => 'released', 'queue' => 'a', 'duration' => 200], ['released', 'a', 200]],
     ], ['time', 'outcome', 'queue', 'duration']],
+    'exceptions' => fn (): array => [new ExceptionDefinition, [
+        ['exception_events', ['message' => 'No stock', 'handled' => 0, 'user' => ''], ['No stock', 0, null]],
+        ['exception_events', ['message' => '', 'handled' => 1, 'user' => '7'], ['', 1, '7']],
+    ], ['time', 'message', 'handled', 'user']],
+    'commands' => fn (): array => [new CommandDefinition, [
+        ['command_events', ['outcome' => 'successful', 'duration' => 300], ['successful', 300]],
+        ['command_events', ['outcome' => 'failed', 'duration' => 100], ['failed', 100]],
+        ['command_events', ['outcome' => 'successful', 'duration' => 200], ['successful', 200]],
+    ], ['time', 'outcome', 'duration']],
+    // One that ran in the background, or not at all, comes last by duration, whatever the direction.
+    'scheduled tasks' => fn (): array => [new ScheduledTaskDefinition, [
+        ['scheduled_task_events', ['outcome' => 'processed', 'is_timed' => 1, 'duration' => 300], ['processed', 300]],
+        ['scheduled_task_events', ['outcome' => 'processed', 'is_timed' => 0], ['processed_untimed', null]],
+        ['scheduled_task_events', ['outcome' => 'failed', 'is_timed' => 1, 'duration' => 0], ['failed', 0]],
+        ['scheduled_task_events', ['outcome' => 'skipped', 'is_timed' => 0], ['skipped', null]],
+        ['scheduled_task_events', ['outcome' => 'failed', 'is_timed' => 0], ['failed_untimed', null]],
+        ['scheduled_task_events', ['outcome' => 'failed', 'is_timed' => 1, 'duration' => 200], ['failed', 200]],
+    ], ['time', 'outcome', 'duration']],
+    'mail' => fn (): array => [new MailDefinition, [
+        ['mail_events', ['duration' => 300], [300]],
+        ['mail_events', ['duration' => 100], [100]],
+        ['mail_events', ['duration' => 200], [200]],
+    ], ['time', 'duration']],
+    'notifications' => fn (): array => [new NotificationDefinition, [
+        ['notification_events', ['duration' => 300], [300]],
+        ['notification_events', ['duration' => 100], [100]],
+        ['notification_events', ['duration' => 200], [200]],
+    ], ['time', 'duration']],
+    'cache' => fn (): array => [new CacheDefinition, [
+        ['cache_events', ['event' => 'hit'], ['hit']],
+        ['cache_events', ['event' => 'write_failed'], ['write_failed']],
+    ], ['time', 'event']],
 ]);
 
 it('shows each of many equal events once over the pages', function (EventDefinition&HasGroupPage $definition, array $tables): void {
@@ -94,7 +136,7 @@ it('shows each of many equal events once over the pages', function (EventDefinit
     storeEventGroups($this->environment->uuid, $tables, [1 => 51], fn (int $number): DateTimeInterface => now()->subSeconds($number % 3));
     $total = 51 * count($tables);
 
-    foreach (['time', 'duration'] as $sort) {
+    foreach (($this->sorts)($definition) as $sort) {
         foreach ([true, false] as $descending) {
             $pages = array_map(
                 fn (int $page): array => ($this->list)($definition, ['page' => $page, 'sort' => $sort, 'descending' => $descending]),
@@ -162,7 +204,24 @@ it('calls a user by username, name or id, and a guest nothing', function (): voi
     expect(array_column(($this->list)(new RequestDefinition)['rows'], 'user'))->toBe(['zoe@acme.test', 'Tom', '3', null, 'zoe@acme.test']);
 });
 
-it('names what ran a query or an outgoing request, and asks for all of them at once', function (
+it('shows both of two exceptions that differ only in their message', function (): void {
+    ($this->insert)('exception_events', [['message' => 'First'], ['message' => 'Second']]);
+
+    expect(array_column(($this->list)(new ExceptionDefinition)['rows'], 'message'))->toEqualCanonicalizing(['First', 'Second']);
+});
+
+it('names the user of an exception, where there is one', function (): void {
+    ($this->insert)('exception_events', [
+        ['user' => '', 'timestamp' => ($this->ago)(0)], ['user' => '1', 'timestamp' => ($this->ago)(1)],
+    ]);
+    app(ClickHouse::class)->insert('user_details', [[
+        'environment_uuid' => $this->environment->uuid, 'timestamp' => ($this->ago)(0), 'user_id' => '1', 'name' => 'Zoë', 'username' => 'zoe@acme.test',
+    ]], Str::uuid7().':user_details');
+
+    expect(array_column(($this->list)(new ExceptionDefinition)['rows'], 'user'))->toBe([null, 'zoe@acme.test']);
+});
+
+it('names what ran an event that is no execution itself, and asks for all of them at once', function (
     EventDefinition&HasGroupPage $definition,
     string $table,
 ): void {
@@ -186,14 +245,20 @@ it('names what ran a query or an outgoing request, and asks for all of them at o
 })->with([
     'queries' => fn (): array => [new QueryDefinition, 'query_events'],
     'outgoing requests' => fn (): array => [new OutgoingRequestDefinition, 'outgoing_request_events'],
+    'exceptions' => fn (): array => [new ExceptionDefinition, 'exception_events'],
+    'mail' => fn (): array => [new MailDefinition, 'mail_events'],
+    'notifications' => fn (): array => [new NotificationDefinition, 'notification_events'],
+    'cache' => fn (): array => [new CacheDefinition, 'cache_events'],
 ]);
 
-it('leads from a request or a job to its execution without looking it up', function (): void {
+it('leads from a request, job, command or task to its execution without looking it up', function (): void {
     $id = (string) Str::uuid7(now());
     ($this->insert)('request_events', [['execution_id' => $id, 'method' => 'GET', 'path' => '/orders']]);
     ($this->insert)('queued_job_events', [['execution_id' => $id]]);
+    ($this->insert)('command_events', [['execution_id' => $id, 'name' => 'orders:export']]);
+    ($this->insert)('scheduled_task_events', [['execution_id' => $id, 'name' => 'orders:export']]);
 
-    foreach ([new RequestDefinition, new JobDefinition] as $definition) {
+    foreach ([new RequestDefinition, new JobDefinition, new CommandDefinition, new ScheduledTaskDefinition] as $definition) {
         expect(($this->list)($definition)['rows'][0]['execution'])->toBe(['id' => $id, 'type' => null, 'name' => null]);
     }
 });
@@ -202,9 +267,12 @@ it('has nothing for a group without events', function (): void {
     expect(($this->list)(new JobDefinition, ['page' => 3]))->toBe(['rows' => [], 'total' => 0, 'page' => 1, 'last_page' => 1]);
 });
 
-it('refuses to sort by anything else', function (): void {
-    ($this->list)(new RequestDefinition, ['sort' => 'status']);
-})->throws(InvalidArgumentException::class);
+it('refuses to sort by anything else', function (EventDefinition&HasGroupPage $definition, string $sort): void {
+    ($this->list)($definition, ['sort' => $sort]);
+})->with([
+    'another column' => fn (): array => [new RequestDefinition, 'status'],
+    'a duration that the type does not have' => fn (): array => [new ExceptionDefinition, 'duration'],
+])->throws(InvalidArgumentException::class);
 
 it('fails instead of returning nothing when ClickHouse is unreachable', function (): void {
     config(['laradar.clickhouse.port' => 1]);

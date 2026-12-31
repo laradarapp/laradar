@@ -149,6 +149,9 @@ it('summarises one group alone, also in the comparison', function (EventDefiniti
         EventScope::forEnvironment($environment), $definition, $window, $group,
     );
 
-    expect($summarise($this->environment, md5('1')))->toBe($summarise($other, null))->toMatchArray(['previous' => 8])
+    // The headline of the cache counts reads only, which three of the eight events before are.
+    $previous = $definition instanceof CacheDefinition ? 3 : 8;
+
+    expect($summarise($this->environment, md5('1')))->toBe($summarise($other, null))->toMatchArray(['previous' => $previous])
         ->and(array_unique($summarise($this->environment, md5('3'))))->toBe(['events' => 0]);
 })->with('definitions with a group page')->with([Period::Hour, Period::Day]);

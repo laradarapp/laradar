@@ -7,7 +7,7 @@ namespace App\Services\ClickHouse\Definitions;
 /**
  * Runs of scheduled tasks by name and cron expression. A run in the background counts, but nobody knows how long it took.
  */
-final readonly class ScheduledTaskDefinition extends EventDefinition
+final readonly class ScheduledTaskDefinition extends EventDefinition implements HasGroupPage
 {
     private const string TIMED = "r.outcome IN ('processed', 'failed')";
 
@@ -94,5 +94,31 @@ final readonly class ScheduledTaskDefinition extends EventDefinition
             'skipped' => $this->events(self::SKIPPED),
             'failed' => $this->events(self::FAILED),
         ];
+    }
+
+    public function groupName(): array
+    {
+        return ['task', 'schedule'];
+    }
+
+    public function eventTable(): string
+    {
+        return 'scheduled_task_events AS r';
+    }
+
+    public function eventColumns(): array
+    {
+        return [
+            'time' => 'r.timestamp',
+            // As in the summary.
+            'outcome' => "if(r.outcome = 'skipped' OR r.is_timed = 1, toString(r.outcome), concat(r.outcome, '_untimed'))",
+            'duration' => 'if(r.is_timed = 1, r.duration, NULL)',
+            'execution' => 'r.execution_id',
+        ];
+    }
+
+    public function isRunByOther(): bool
+    {
+        return false;
     }
 }

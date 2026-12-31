@@ -87,5 +87,8 @@ it('reads the events of a group through the whole primary key', function (EventD
 
 it('names a group and sorts its events by what it lists', function (EventDefinition&HasGroupPage $definition): void {
     expect(array_diff($definition->groupName(), array_keys($definition->columns())))->toBe([])
-        ->and(array_diff([...HasGroupPage::EVENT_SORTS, 'execution'], array_keys($definition->eventColumns())))->toBe([]);
+        ->and($definition->eventColumns())->toHaveKeys(['time', 'execution'])
+        // Exceptions and cache events have no duration, although their tables have a column for it.
+        ->and(array_key_exists('duration', $definition->eventColumns()))
+        ->toBe(! in_array($definition->source(), ['exception', 'cache_event'], true));
 })->with('definitions with a group page');

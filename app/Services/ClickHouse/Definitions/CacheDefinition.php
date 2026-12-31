@@ -7,7 +7,7 @@ namespace App\Services\ClickHouse\Definitions;
 /**
  * Cache operations by key.
  */
-final readonly class CacheDefinition extends EventDefinition
+final readonly class CacheDefinition extends EventDefinition implements HasGroupPage
 {
     private const string HIT = "r.outcome = 'hit'";
 
@@ -91,5 +91,25 @@ final readonly class CacheDefinition extends EventDefinition
     public function series(): array
     {
         return ['hits' => $this->events(self::HIT), 'misses' => $this->events(self::MISS)];
+    }
+
+    public function groupName(): array
+    {
+        return ['key'];
+    }
+
+    public function eventTable(): string
+    {
+        return 'cache_events AS r';
+    }
+
+    public function eventColumns(): array
+    {
+        return ['time' => 'r.timestamp', 'event' => 'r.event', 'execution' => 'r.execution_id'];
+    }
+
+    public function isRunByOther(): bool
+    {
+        return true;
     }
 }

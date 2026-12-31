@@ -7,7 +7,7 @@ namespace App\Services\ClickHouse\Definitions;
 /**
  * Sent mail by mailable. The class is empty for mail that was sent without one.
  */
-final readonly class MailDefinition extends EventDefinition
+final readonly class MailDefinition extends EventDefinition implements HasGroupPage
 {
     public function source(): string
     {
@@ -80,5 +80,25 @@ final readonly class MailDefinition extends EventDefinition
     public function series(): array
     {
         return ['sent' => $this->events()];
+    }
+
+    public function groupName(): array
+    {
+        return ['mailable'];
+    }
+
+    public function eventTable(): string
+    {
+        return 'mail_events AS r';
+    }
+
+    public function eventColumns(): array
+    {
+        return ['time' => 'r.timestamp', 'duration' => 'r.duration', 'execution' => 'r.execution_id'];
+    }
+
+    public function isRunByOther(): bool
+    {
+        return true;
     }
 }

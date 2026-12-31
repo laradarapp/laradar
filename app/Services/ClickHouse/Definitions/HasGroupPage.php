@@ -11,7 +11,7 @@ namespace App\Services\ClickHouse\Definitions;
 interface HasGroupPage
 {
     /**
-     * What a request may sort the events by. Each type has both.
+     * What a request may sort the events by, as far as the type has such a column.
      */
     public const array EVENT_SORTS = ['time', 'duration'];
 

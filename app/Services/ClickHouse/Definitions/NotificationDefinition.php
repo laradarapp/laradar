@@ -7,7 +7,7 @@ namespace App\Services\ClickHouse\Definitions;
 /**
  * Sent notifications by class and channel.
  */
-final readonly class NotificationDefinition extends EventDefinition
+final readonly class NotificationDefinition extends EventDefinition implements HasGroupPage
 {
     public function source(): string
     {
@@ -81,5 +81,25 @@ final readonly class NotificationDefinition extends EventDefinition
     public function series(): array
     {
         return ['sent' => $this->events()];
+    }
+
+    public function groupName(): array
+    {
+        return ['notification', 'channel'];
+    }
+
+    public function eventTable(): string
+    {
+        return 'notification_events AS r';
+    }
+
+    public function eventColumns(): array
+    {
+        return ['time' => 'r.timestamp', 'duration' => 'r.duration', 'execution' => 'r.execution_id'];
+    }
+
+    public function isRunByOther(): bool
+    {
+        return true;
     }
 }

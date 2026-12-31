@@ -7,7 +7,7 @@ namespace App\Services\ClickHouse\Definitions;
 /**
  * Artisan commands by name.
  */
-final readonly class CommandDefinition extends EventDefinition
+final readonly class CommandDefinition extends EventDefinition implements HasGroupPage
 {
     private const string SUCCESSFUL = "r.outcome = 'successful'";
 
@@ -85,5 +85,25 @@ final readonly class CommandDefinition extends EventDefinition
     public function series(): array
     {
         return ['successful' => $this->events(self::SUCCESSFUL), 'failed' => $this->events(self::FAILED)];
+    }
+
+    public function groupName(): array
+    {
+        return ['command'];
+    }
+
+    public function eventTable(): string
+    {
+        return 'command_events AS r';
+    }
+
+    public function eventColumns(): array
+    {
+        return ['time' => 'r.timestamp', 'outcome' => 'r.outcome', 'duration' => 'r.duration', 'execution' => 'r.execution_id'];
+    }
+
+    public function isRunByOther(): bool
+    {
+        return false;
     }
 }

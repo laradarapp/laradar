@@ -60,6 +60,8 @@ function eventDefinitions(): array
             'line' => $group,
             'handled' => (int) ($number % 3 !== 0),
             'user' => (string) ($number % 4 ?: ''),
+            // Two exceptions that differ in nothing but their message have no fixed order.
+            'execution_id' => (string) $number,
         ]]],
         'users' => [new UserDefinition, [
             'request_events' => fn (int $group, int $number): array => [

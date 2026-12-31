@@ -34,7 +34,7 @@ final class ShowQueryGroupController extends Controller
             'team' => new TeamResource($environment->team),
             'environment' => new EnvironmentResource($environment),
             'type' => 'queries',
-            ...$buildGroupPage(EventScope::forEnvironment($environment), $definition, $request->toGroupDto($group)),
+            ...$buildGroupPage(EventScope::forEnvironment($environment), $definition, $request->toGroupDto($definition, $group)),
         ]);
     }
 }

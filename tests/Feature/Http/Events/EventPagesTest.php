@@ -91,11 +91,11 @@ it('shows the default for whatever it cannot use', function (string $query): voi
     'a page past the last' => '?page=1000001',
 ]);
 
-it('opens no row on a page whose groups have no page of their own', function (): void {
-    $props = eventPage($this->user, ($this->url)('cache', '?open='.str_repeat('a', 32)));
+it('opens no row on a page whose groups have no page of their own', function (string $page): void {
+    $props = eventPage($this->user, ($this->url)($page, '?open='.str_repeat('a', 32)));
 
     expect($props['query']['open'])->toBeNull()->and($props)->not->toHaveKey('opened');
-});
+})->with(['users', 'logs']);
 
 it('cuts a search that is too long', function (): void {
     $props = eventPage($this->user, ($this->url)('requests', '?search='.str_repeat('%C3%AB', 201)));

@@ -7,7 +7,7 @@ namespace App\Services\ClickHouse\Definitions;
 /**
  * Exceptions by class and location.
  */
-final readonly class ExceptionDefinition extends EventDefinition
+final readonly class ExceptionDefinition extends EventDefinition implements HasGroupPage
 {
     private const string HANDLED = "r.outcome = 'handled'";
 
@@ -85,5 +85,27 @@ final readonly class ExceptionDefinition extends EventDefinition
     public function series(): array
     {
         return ['handled' => $this->events(self::HANDLED), 'unhandled' => $this->events(self::UNHANDLED)];
+    }
+
+    public function groupName(): array
+    {
+        return ['exception', 'location'];
+    }
+
+    public function eventTable(): string
+    {
+        return 'exception_events AS r';
+    }
+
+    public function eventColumns(): array
+    {
+        return [
+            'time' => 'r.timestamp', 'message' => 'r.message', 'handled' => 'r.handled', 'user' => 'r.user', 'execution' => 'r.execution_id',
+        ];
+    }
+
+    public function isRunByOther(): bool
+    {
+        return true;
     }
 }

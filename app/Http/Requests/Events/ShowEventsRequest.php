@@ -57,9 +57,11 @@ final class ShowEventsRequest extends FormRequest
      *
      * @param  string  $group  its hash
      */
-    public function toGroupDto(string $group): EventPageQueryDto
+    public function toGroupDto(EventDefinition&HasGroupPage $definition, string $group): EventPageQueryDto
     {
-        return $this->pageQuery(HasGroupPage::EVENT_SORTS, 'time', group: $group);
+        $sorts = array_values(array_intersect(HasGroupPage::EVENT_SORTS, array_keys($definition->eventColumns())));
+
+        return $this->pageQuery($sorts, 'time', group: $group);
     }
 
     /**
