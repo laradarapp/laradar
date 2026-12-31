@@ -9,6 +9,8 @@ defineProps({
     label: { type: String, required: true },
     // { href, label, badge (optional), active }
     items: { type: Array, required: true },
+    // A tile on the rail that opens to the right. Otherwise it fills the head of the sidebar and opens below.
+    onRail: { type: Boolean, default: false },
 });
 
 const { isOpen, close, toggle } = useMenu();
@@ -16,14 +18,26 @@ const { isOpen, close, toggle } = useMenu();
 
 <template>
     <div ref="root" class="relative" @keydown.esc="close">
-        <button type="button" class="flex items-center gap-2" :aria-expanded="isOpen" :aria-label="label" @click="toggle">
+        <button
+            type="button"
+            :class="
+                onRail
+                    ? 'flex size-9 items-center justify-center rounded-md border border-rail-active text-[13px] font-semibold text-rail-muted hover:text-rail-ink'
+                    : 'flex size-full items-center justify-between gap-2 px-3.5 text-left -outline-offset-2'
+            "
+            :aria-expanded="isOpen"
+            :aria-label="label"
+            :title="onRail ? label : undefined"
+            @click="toggle"
+        >
             <slot />
-            <ChevronsUpDown class="size-3.5 text-topbar-muted" :stroke-width="1.8" aria-hidden="true" />
+            <ChevronsUpDown v-if="!onRail" class="size-3.5 shrink-0 text-ink-muted" :stroke-width="1.8" aria-hidden="true" />
         </button>
         <!-- The layout stays when a link opens the next page, so the menu has to close itself. -->
         <div
             v-if="isOpen"
-            class="absolute top-full left-0 z-10 mt-2 max-h-96 min-w-60 overflow-y-auto rounded-md border border-line bg-surface py-1 text-[13px] whitespace-nowrap text-ink shadow-lg"
+            class="absolute z-10 max-h-96 min-w-56 overflow-y-auto rounded-md border border-line bg-surface py-1 text-[13px] whitespace-nowrap text-ink shadow-lg"
+            :class="onRail ? 'top-0 left-full ml-4.5' : 'top-full left-2 mt-1'"
             @click="close"
         >
             <Link

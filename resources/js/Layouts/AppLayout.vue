@@ -1,8 +1,7 @@
 <script setup>
-import { computed } from 'vue';
+import { computed, provide } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
-import { Activity, Archive, Bell, Bug, Clock, Database, ExternalLink, Layers, LayoutDashboard, Mail, Plus, ScrollText, Server, Settings, Terminal, User, Users } from '@lucide/vue';
-import AppBadge from '@/Components/AppBadge.vue';
+import { Activity, Archive, Bell, Bug, Clock, Database, ExternalLink, House, Layers, LayoutDashboard, Mail, Plus, ScrollText, Settings, Terminal, Users } from '@lucide/vue';
 import AppLogo from '@/Components/AppLogo.vue';
 import AppMenu from '@/Components/AppMenu.vue';
 import AppNavItem from '@/Components/AppNavItem.vue';
@@ -33,9 +32,12 @@ const receiving = computed(() => {
 
     return { dot: receivingDots[state], text: state === 'receiving' ? 'Receiving events' : text };
 });
+// For the top bar, which each page fills with its own title and actions.
+provide('receiving', receiving);
 // Its failure must not cover the page.
 useFiguresRequest('receiving', () => page.props.receiving === undefined);
 
+const teamInitial = computed(() => [...team.value.name.trim()][0]?.toUpperCase());
 const teams = computed(() =>
     switcher.value.teams.map(({ id, name }) => ({ href: `/teams/${id}/members`, label: name, active: id === team.value.id })),
 );
@@ -56,6 +58,13 @@ function hrefOf({ path, component }) {
 
     return changeQuery(`/environments/${environment.value.uuid}/${path}`, { period: isEventPage ? period.value : null });
 }
+
+const isTeamPage = computed(() => ['Teams/Members', 'Teams/Delete'].includes(page.component));
+
+const tile = (isActive) => [
+    'flex size-9 items-center justify-center rounded-md',
+    isActive ? 'bg-rail-active text-rail-ink' : 'text-rail-muted hover:text-rail-ink',
+];
 
 const groups = [
     { heading: null, items: [{ label: 'Overview', path: 'overview', component: 'Events/Overview', icon: LayoutDashboard }] },
@@ -101,79 +110,94 @@ const groups = [
 </script>
 
 <template>
-    <div class="flex min-h-screen flex-col">
-        <header class="flex h-13 items-center justify-between bg-topbar px-5 text-[13px] text-topbar-ink">
-            <div class="flex items-center gap-4">
-                <AppLogo class="[--logo-beam:var(--topbar-accent)]" />
-                <span v-if="team" class="h-5 w-px bg-topbar-line" />
-                <div v-if="team" class="flex items-center gap-2">
-                    <template v-if="environment">
-                        <Link href="/" class="text-topbar-muted hover:text-topbar-ink">{{ team.name }}</Link>
-                        <span class="text-topbar-line" aria-hidden="true">/</span>
-                        <AppMenu :label="`${environment.name} ${environment.classification}, change environment`" :items="environments">
-                            <span class="font-medium">{{ environment.name }}</span>
-                            <AppBadge on-top-bar>{{ environment.classification }}</AppBadge>
-                        </AppMenu>
+    <div class="flex min-h-screen">
+        <!-- Above the content, which its menus cover. -->
+        <nav
+            class="sticky top-0 z-30 flex h-screen w-14 shrink-0 flex-col items-center gap-1.5 border-r border-rail-active bg-rail py-3"
+            aria-label="Main"
+        >
+            <AppLogo mark-only class="my-1.5 text-rail-accent [--logo-beam:var(--rail-accent)]" />
+            <template v-if="team">
+                <Link
+                    href="/"
+                    :class="tile(page.component === 'Environments/Index')"
+                    :aria-current="page.component === 'Environments/Index' ? 'page' : undefined"
+                    aria-label="Home"
+                    title="Home"
+                >
+                    <House class="size-[18px]" :stroke-width="1.8" aria-hidden="true" />
+                </Link>
+                <AppMenu on-rail :label="`${team.name}, change team`" :items="teams">
+                    {{ teamInitial }}
+                    <template #footer>
+                        <Link
+                            href="/teams/create"
+                            class="mt-1 flex items-center gap-2 border-t border-line px-3 pt-2.5 pb-1.5 -outline-offset-2 hover:bg-nav-active"
+                        >
+                            <Plus class="size-3.5 text-ink-muted" :stroke-width="1.8" aria-hidden="true" />
+                            Create a team
+                        </Link>
                     </template>
-                    <AppMenu v-else :label="`${team.name}, change team`" :items="teams">
-                        <span class="font-medium">{{ team.name }}</span>
-                        <template #footer>
-                            <Link
-                                href="/teams/create"
-                                class="mt-1 flex items-center gap-2 border-t border-line px-3 pt-2.5 pb-1.5 -outline-offset-2 hover:bg-nav-active"
-                            >
-                                <Plus class="size-3.5 text-ink-muted" :stroke-width="1.8" aria-hidden="true" />
-                                Create a team
-                            </Link>
-                        </template>
-                    </AppMenu>
-                </div>
-            </div>
-            <div class="flex items-center gap-3">
-                <p v-if="receiving" class="flex items-center gap-3 text-xs text-topbar-muted">
-                    {{ receiving.text }}
-                    <span class="size-[7px] rounded-full" :class="receiving.dot" aria-hidden="true" />
-                </p>
-                <AppUserMenu :name="page.props.user.name" />
-            </div>
-        </header>
+                </AppMenu>
+                <Link
+                    v-if="environment"
+                    :href="hrefOf(groups[0].items[0])"
+                    :class="tile(true)"
+                    aria-current="true"
+                    :aria-label="`${environment.name} ${environment.classification}`"
+                    :title="`${environment.name} ${environment.classification}`"
+                >
+                    <LayoutDashboard class="size-[18px]" :stroke-width="1.8" aria-hidden="true" />
+                </Link>
+                <Link
+                    :href="`/teams/${team.id}/members`"
+                    :class="tile(isTeamPage)"
+                    :aria-current="isTeamPage ? 'page' : undefined"
+                    aria-label="Team members"
+                    title="Team members"
+                >
+                    <Users class="size-[18px]" :stroke-width="1.8" aria-hidden="true" />
+                </Link>
+            </template>
+            <AppUserMenu class="mt-auto" :name="page.props.user.name" :email="page.props.user.email" />
+        </nav>
 
-        <div class="flex flex-1">
-            <nav class="w-56 shrink-0 border-r border-line bg-sidebar" aria-label="Main">
-                <template v-if="environment">
-                    <template v-for="{ heading, items } in groups" :key="heading">
-                        <h2 v-if="heading" class="px-4 pt-4 pb-1.5 text-[11px] font-medium text-ink-faint">{{ heading }}</h2>
-                        <AppNavItem
-                            v-for="item in items"
-                            :key="item.path"
-                            :href="hrefOf(item)"
-                            :icon="item.icon"
-                            :active="[item.component, item.leadsTo].includes(page.component)"
-                        >
-                            {{ item.label }}
-                        </AppNavItem>
-                    </template>
-                </template>
-                <template v-else>
-                    <template v-if="team">
-                        <AppNavItem href="/" :icon="Server" :active="page.component === 'Environments/Index'">Environments</AppNavItem>
-                        <AppNavItem
-                            :href="`/teams/${team.id}/members`"
-                            :icon="Users"
-                            :active="['Teams/Members', 'Teams/Delete'].includes(page.component)"
-                        >
-                            Members
-                        </AppNavItem>
-                    </template>
-                    <h2 class="px-4 pt-4 pb-1.5 text-[11px] font-medium text-ink-faint">Account</h2>
-                    <AppNavItem href="/profile" :icon="User" :active="page.component === 'Profile/Show'">Profile</AppNavItem>
+        <!-- Only the navigation scrolls, or it would cut off the menu above it. -->
+        <div v-if="environment" class="sticky top-0 z-20 flex h-screen w-60 shrink-0 flex-col border-r border-line bg-sidebar text-[13px]">
+            <AppMenu
+                class="h-14 shrink-0 border-b border-line"
+                :label="`${environment.name} ${environment.classification}, change environment`"
+                :items="environments"
+            >
+                <span class="min-w-0 leading-tight">
+                    <span class="block truncate font-semibold" :title="environment.name">{{ environment.name }}</span>
+                    <span class="mt-0.5 flex items-center gap-1.5 text-xs text-ink-muted">
+                        <span class="size-1.5 shrink-0 rounded-full" :class="receiving?.dot ?? 'invisible'" aria-hidden="true" />
+                        <span class="truncate">{{ environment.classification }}</span>
+                    </span>
+                </span>
+            </AppMenu>
+            <nav class="flex flex-1 flex-col gap-px overflow-y-auto p-2" aria-label="Environment">
+                <template v-for="{ heading, items } in groups" :key="heading">
+                    <h2 v-if="heading" class="px-2 pt-3.5 pb-1 text-[11px] font-medium text-ink-faint">{{ heading }}</h2>
+                    <AppNavItem
+                        v-for="item in items"
+                        :key="item.path"
+                        :href="hrefOf(item)"
+                        :icon="item.icon"
+                        :active="[item.component, item.leadsTo].includes(page.component)"
+                    >
+                        {{ item.label }}
+                    </AppNavItem>
                 </template>
             </nav>
-            <main class="flex min-w-0 flex-1 flex-col gap-4 px-8 py-6">
-                <AppPipelineBanner v-if="pipeline" :behind="pipeline.behind" :quarantined="pipeline.quarantined" />
-                <slot />
-            </main>
         </div>
+
+        <!-- AppPageHeader puts itself at the top. -->
+        <main class="flex min-w-0 flex-1 flex-col gap-4 px-6 pb-6">
+            <AppPipelineBanner v-if="pipeline" :behind="pipeline.behind" :quarantined="pipeline.quarantined" />
+            <slot />
+        </main>
         <AppToast />
     </div>
 </template>

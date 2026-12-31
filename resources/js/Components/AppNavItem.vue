@@ -12,17 +12,13 @@ defineProps({
     <Link
         :href="href"
         :aria-current="active ? 'page' : undefined"
-        class="flex h-[30px] items-center gap-2.5 border-l-3 px-3 text-[13px] -outline-offset-2"
-        :class="
-            active
-                ? 'border-accent bg-nav-active font-semibold text-ink'
-                : 'border-transparent text-ink-secondary hover:bg-nav-active'
-        "
+        class="flex h-8 shrink-0 items-center gap-2.5 rounded-[7px] px-2 text-[13px] text-ink -outline-offset-2"
+        :class="active ? 'bg-nav-active font-semibold' : 'hover:bg-nav-active'"
     >
         <component
             :is="icon"
-            class="size-[15px]"
-            :class="active ? 'text-accent-ink' : 'text-ink-muted'"
+            class="size-4"
+            :class="active ? 'text-accent' : 'text-ink-muted'"
             :stroke-width="1.8"
             aria-hidden="true"
         />

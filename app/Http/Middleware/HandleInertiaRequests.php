@@ -55,7 +55,7 @@ final class HandleInertiaRequests extends Middleware
     {
         return [
             ...parent::share($request),
-            'user' => fn (): ?array => $request->user()?->only('name'),
+            'user' => fn (): ?array => $request->user()?->only('name', 'email'),
             'switcher' => fn (): ?array => $request->user() === null ? null : $this->switcher($request),
             'pipeline' => fn (): ?array => $request->user() === null ? null : $this->pipelineWarning(),
             ...($request->route()?->hasParameter('environment') ? $this->receiving($request) : []),
@@ -82,7 +82,7 @@ final class HandleInertiaRequests extends Middleware
     }
 
     /**
-     * What the menus of the top bar lead to: the user's teams and, on a page of an environment, those of the same team.
+     * What the menus of the rail and the sidebar lead to: the user's teams and, on a page of an environment, those of the same team.
      *
      * @return array{teams: ResourceCollection, environments: ResourceCollection|null}
      */

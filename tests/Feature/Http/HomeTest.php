@@ -57,6 +57,12 @@ it('lists the environments of all teams of the user and of no other, without the
         ->where('environments', [$row($shop, 'Acme')]));
 });
 
+it('shares only the name and email address of the user', function (): void {
+    $this->actingAs($this->user)->get('/')
+        ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
+            ->where('user', ['name' => $this->user->name, 'email' => $this->user->email]));
+});
+
 it('creates new environments in the team that was opened last', function (): void {
     $newer = Team::factory()->withMember($this->user)->create();
 

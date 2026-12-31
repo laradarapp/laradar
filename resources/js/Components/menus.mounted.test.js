@@ -24,7 +24,8 @@ const items = [
 
 describe.each([
     ['AppMenu', () => mount(AppMenu, { label: 'Acme, change team', items })],
-    ['AppUserMenu', () => mount(AppUserMenu, { name: 'Maya Okonkwo' })],
+    ['AppMenu on the rail', () => mount(AppMenu, { label: 'Acme, change team', items, onRail: true })],
+    ['AppUserMenu', () => mount(AppUserMenu, { name: 'Maya Okonkwo', email: 'maya@acme.test' })],
 ])('%s', (_, open) => {
     let menu;
     let button;
@@ -88,6 +89,21 @@ it('marks the current entry, and closes when one is chosen', async () => {
     expect(menu.text()).toContain('Create a team');
 
     menu.all('div')[1].props.onClick();
+    await nextTick();
+    expect(menu.all('a')).toHaveLength(0);
+});
+
+it('says who is signed in, and leads to their settings and out', async () => {
+    const menu = mount(AppUserMenu, { name: 'maya Okonkwo', email: 'maya@acme.test' });
+    expect(menu.text().trim()).toBe('M');
+
+    menu.all('button')[0].props.onClick();
+    await nextTick();
+    expect(menu.text()).toContain('maya Okonkwo').toContain('maya@acme.test');
+    const [settings, logOut] = menu.all('a');
+    expect([settings.props.href, logOut.props.href, logOut.props.method]).toEqual(['/profile', '/logout', 'post']);
+
+    settings.props.onClick();
     await nextTick();
     expect(menu.all('a')).toHaveLength(0);
 });

@@ -24,15 +24,17 @@ const environments = [
     { uuid: 'def', name: 'Admin', classification: 'Production' },
 ];
 
-async function openedMenu(props) {
-    Object.assign(current, { url: '/', component: '', props: { team: teams[1], user: { name: 'Zoë' }, ...props } });
+async function openedMenu(name, props) {
+    Object.assign(current, { url: '/', component: '', props: { team: teams[1], user: { name: 'Zoë', email: 'zoe@acme.test' }, ...props } });
     const layout = mount(AppLayout);
     const linksBefore = layout.all('a');
-    layout.all('button')[0].props.onClick();
+    const button = layout.all('button').find((each) => each.props['aria-label'].startsWith(name));
+    button.props.onClick();
     await nextTick();
 
     return {
-        label: layout.all('button')[0].props['aria-label'],
+        label: button.props['aria-label'],
+        text: button.children.map(({ text }) => text).join('').trim(),
         entries: layout
             .all('a')
             .filter((link) => !linksBefore.includes(link))
@@ -41,20 +43,28 @@ async function openedMenu(props) {
     };
 }
 
-it('leads to the members of each team', async () => {
-    const menu = await openedMenu({ switcher: { teams, environments: null } });
+it.each([
+    ['outside an environment', { switcher: { teams, environments: null } }, ['/', '/teams/2/members']],
+    [
+        'inside an environment',
+        { environment: environments[0], switcher: { teams, environments } },
+        ['/', '/environments/abc/overview', '/teams/2/members'],
+    ],
+])('leads to the members of each team %s', async (_, props, tiles) => {
+    const menu = await openedMenu('Billing', props);
 
     expect(menu.label).toBe('Billing, change team');
+    expect(menu.text).toBe('B');
     expect(menu.entries).toEqual([
         ['/teams/1/members', undefined],
         ['/teams/2/members', 'true'],
         ['/teams/create', undefined],
     ]);
-    expect(menu.links).toEqual(['/', '/teams/2/members', '/profile']);
+    expect(menu.links.slice(0, tiles.length)).toEqual(tiles);
 });
 
 it('leads to the overview of each environment of the team, and home', async () => {
-    const menu = await openedMenu({ environment: environments[0], switcher: { teams, environments } });
+    const menu = await openedMenu('Shop', { environment: environments[0], switcher: { teams, environments } });
 
     expect(menu.label).toBe('Shop Testing, change environment');
     expect(menu.entries).toEqual([
@@ -64,21 +74,25 @@ it('leads to the overview of each environment of the team, and home', async () =
     expect(menu.links[0]).toBe('/');
 });
 
-it('offers only their profile to a user without a team', () => {
+it('offers only their account to a user without a team', async () => {
     Object.assign(current, {
         url: '/',
         component: 'Teams/Create',
-        props: { team: null, switcher: { teams: [], environments: null }, user: { name: 'Zoë' } },
+        props: { team: null, switcher: { teams: [], environments: null }, user: { name: 'Zoë', email: 'zoe@acme.test' } },
     });
     const layout = mount(AppLayout);
 
-    expect(layout.all('a').map(({ props }) => props.href)).toEqual(['/profile']);
+    expect(layout.all('a')).toHaveLength(0);
     // Only the user menu.
     expect(layout.all('button')).toHaveLength(1);
+
+    layout.all('button')[0].props.onClick();
+    await nextTick();
+    expect(layout.all('a').map(({ props }) => props.href)).toEqual(['/profile', '/logout']);
 });
 
 it('does not let the request for the last event cover the page when it fails, and only that one', () => {
-    Object.assign(current, { props: { team: teams[0], user: { name: 'Zoë' }, switcher: { teams, environments: null } } });
+    Object.assign(current, { props: { team: teams[0], user: { name: 'Zoë', email: 'zoe@acme.test' }, switcher: { teams, environments: null } } });
     mount(AppLayout);
     const [own, link] = [{ only: ['receiving'] }, { only: [] }];
     [own, link].forEach((visit) => listeners.start({ detail: { visit } }));

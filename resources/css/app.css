@@ -17,7 +17,7 @@
     --page: #f5f7fa;
     --surface: #ffffff;
     --sidebar: #fbfcfd;
-    --topbar: #0f172a;
+    --topbar: #ffffff;
     --sunken: #f1f4f8;
     --segment: #f1f4f8;
     --line: #e3e8ef;
@@ -41,11 +41,6 @@
     --rail-muted: #8391a7;
     --rail-active: #243044;
     --rail-accent: #60a5fa;
-    --topbar-ink: #ffffff;
-    --topbar-muted: #8391a7;
-    --topbar-line: #243044;
-    --topbar-raised: #243044;
-    --topbar-accent: #60a5fa;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -53,7 +48,7 @@
         --page: #0a0a0a;
         --surface: #141414;
         --sidebar: #0a0a0a;
-        --topbar: #111111;
+        --topbar: #0a0a0a;
         --sunken: #1a1a1a;
         --segment: #141414;
         --line: #242424;
@@ -77,11 +72,6 @@
         --rail-muted: #7a7a7a;
         --rail-active: #262626;
         --rail-accent: #60a5fa;
-        --topbar-ink: #fafafa;
-        --topbar-muted: #7a7a7a;
-        --topbar-line: #262626;
-        --topbar-raised: #262626;
-        --topbar-accent: #60a5fa;
     }
 }
 
@@ -119,14 +109,14 @@
     --color-rail-muted: var(--rail-muted);
     --color-rail-active: var(--rail-active);
     --color-rail-accent: var(--rail-accent);
-    --color-topbar-ink: var(--topbar-ink);
-    --color-topbar-muted: var(--topbar-muted);
-    --color-topbar-line: var(--topbar-line);
-    --color-topbar-raised: var(--topbar-raised);
-    --color-topbar-accent: var(--topbar-accent);
 }
 
 @layer base {
+    /* What a link leads to must not end up below the top bar. */
+    html {
+        scroll-padding-top: 72px;
+    }
+
     :focus-visible {
         outline: 2px solid var(--accent);
         outline-offset: 2px;

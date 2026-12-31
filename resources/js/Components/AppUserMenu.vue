@@ -1,43 +1,68 @@
 <script setup>
 import { computed } from 'vue';
 import { Link } from '@inertiajs/vue3';
+import { LogOut, Settings } from '@lucide/vue';
 import { useMenu } from '@/composables/useMenu.js';
 
 const props = defineProps({
     name: { type: String, required: true },
+    email: { type: String, required: true },
 });
 
 const { isOpen, close, toggle } = useMenu();
 
-const initials = computed(() =>
-    props.name
-        .split(/\s+/)
-        .filter(Boolean)
-        .slice(0, 2)
-        .map((word) => [...word][0].toUpperCase())
-        .join(''),
-);
+const initial = computed(() => [...props.name.trim()][0]?.toUpperCase());
 </script>
 
 <template>
     <div ref="root" class="relative" @keydown.esc="close">
         <button
             type="button"
-            class="flex size-7 items-center justify-center rounded-full bg-topbar-raised text-[11px] font-semibold text-topbar-ink"
+            class="flex size-8 items-center justify-center rounded-full bg-rail-active text-xs font-semibold text-rail-ink"
             :aria-expanded="isOpen"
             :aria-label="`Account menu for ${name}`"
+            :title="name"
             @click="toggle"
         >
-            {{ initials }}
+            {{ initial }}
         </button>
         <div
             v-if="isOpen"
-            class="absolute top-full right-0 z-10 mt-2 w-48 rounded-md border border-line bg-surface py-1 text-[13px] text-ink shadow-lg"
+            class="absolute bottom-0 left-full z-10 ml-5 w-64 rounded-lg border border-line bg-surface text-[13px] text-ink shadow-lg"
         >
-            <p class="truncate px-3 py-1.5 text-ink-muted">{{ name }}</p>
-            <Link href="/logout" method="post" as="button" class="w-full px-3 py-1.5 text-left hover:bg-nav-active">
-                Log out
-            </Link>
+            <div class="flex items-center gap-3 p-3">
+                <span
+                    class="flex size-9 shrink-0 items-center justify-center rounded-md bg-nav-active text-sm font-semibold"
+                    aria-hidden="true"
+                    >{{ initial }}</span
+                >
+                <div class="min-w-0 leading-tight">
+                    <p class="truncate font-semibold" :title="name">{{ name }}</p>
+                    <p class="mt-0.5 truncate text-xs text-ink-muted" :title="email">{{ email }}</p>
+                </div>
+            </div>
+            <div class="border-t border-line p-1.5">
+                <!-- The layout stays when a link opens the next page, so the menu has to close itself. -->
+                <Link
+                    href="/profile"
+                    class="flex h-8 items-center gap-2.5 rounded-md px-2 -outline-offset-2 hover:bg-nav-active"
+                    @click="close"
+                >
+                    <Settings class="size-4 text-ink-muted" :stroke-width="1.8" aria-hidden="true" />
+                    Settings
+                </Link>
+            </div>
+            <div class="border-t border-line p-1.5">
+                <Link
+                    href="/logout"
+                    method="post"
+                    as="button"
+                    class="flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-left -outline-offset-2 hover:bg-nav-active"
+                >
+                    <LogOut class="size-4 text-ink-muted" :stroke-width="1.8" aria-hidden="true" />
+                    Log out
+                </Link>
+            </div>
         </div>
     </div>
 </template>
