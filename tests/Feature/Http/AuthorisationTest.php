@@ -48,6 +48,7 @@ const MEMBER_ROUTES = [
     'GET environments/{environment}/cache',
     'GET environments/{environment}/jobs',
     'GET environments/{environment}/jobs/{group}',
+    'GET environments/{environment}/executions/{execution}',
     'GET environments/{environment}/commands',
     'GET environments/{environment}/scheduled-tasks',
     'GET environments/{environment}/mail',
@@ -85,6 +86,7 @@ function requestsFor(callable $filter, ?Environment $environment = null): array
             '{invitation}' => $invitation->id,
             '{token}' => $invitation->token,
             '{group}' => str_repeat('a', 32),
+            '{execution}' => '01a2c14b-f42b-7c31-9e0b-5d2f7a4486c1',
         ]);
 
         expect(str_contains($uri, '{'))->toBeFalse("This test cannot fill in the parameters of {$route->uri()}.");

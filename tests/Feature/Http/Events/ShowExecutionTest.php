@@ -1,0 +1,142 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Http\Middleware\HandleInertiaRequests;
+use App\Models\Environment;
+use App\Models\Team;
+use App\Models\User;
+use App\Services\ClickHouse\ClickHouse;
+use App\Services\ClickHouse\ClickHouseException;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia;
+
+beforeEach(function (): void {
+    $this->travelTo(now()->setTime(12, 30, 30));
+    $this->user = User::factory()->create();
+    $this->environment = Environment::factory()->for(Team::factory()->withMember($this->user))->create();
+    $this->id = fn (?CarbonInterface $time = null): string => (string) Str::uuid7($time ?? now());
+    $this->url = fn (string $id, string $query = ''): string => "/environments/{$this->environment->uuid}/executions/{$id}{$query}";
+    $this->show = fn (string $id): array => array_intersect_key(eventPage($this->user, ($this->url)($id)), ['execution' => 0, 'timeline' => 0]);
+    $this->nothing = fn (string $id): array => [
+        'execution' => [
+            'id' => $id, 'type' => null, 'name' => null, 'group' => null, 'result' => null, 'moment' => null, 'duration' => null,
+            'user' => null, 'queue' => null, 'job_id' => null, 'expression' => null,
+        ],
+        'timeline' => ['rows' => [], 'total' => 0],
+    ];
+    $this->unreachable = function (): void {
+        config(['laradar.clickhouse.port' => 1]);
+        app()->forgetInstance(ClickHouse::class);
+        Exceptions::fake();
+    };
+});
+
+it('opens without waiting for ClickHouse, and keeps the period for its links', function (string $query, string $period): void {
+    ($this->unreachable)();
+
+    $this->actingAs($this->user)->get(($this->url)(($this->id)(), $query))->assertOk()->assertInertia(
+        fn (AssertableInertia $inertia): AssertableInertia => $inertia
+            ->component('Events/Execution')
+            ->where('team.id', $this->environment->team->id)
+            ->where('environment.uuid', $this->environment->uuid)
+            ->where('period', $period)
+            ->missing('execution')->missing('timeline'),
+    );
+    Exceptions::assertNothingReported();
+})->with([['', '24H'], ['?period=7D', '7D'], ['?period[]=7D', '24H']]);
+
+it('shows what an execution was, and what was recorded during it', function (string $type, array $record, array $shown): void {
+    $id = ($this->id)();
+    $start = (int) now()->getPreciseTimestamp(6);
+    storeRecords($this->environment, [
+        eventRecord('query', ['execution_id' => $id, 'timestamp' => $start + 340, 'duration' => 90, 'sql' => 'select 1', 'connection' => 'pgsql']),
+        eventRecord('log', ['execution_id' => $id, 'timestamp' => $start + 341, 'level' => 'info', 'message' => 'Done']),
+        eventRecord($type, ['execution_id' => $id, 'timestamp' => $start, 'duration' => 48_213, ...$record]),
+        eventRecord('user', ['id' => '7', 'name' => 'Zoë', 'username' => 'zoe@acme.test']),
+    ]);
+
+    ['execution' => $execution, 'timeline' => $timeline] = ($this->show)($id);
+
+    expect($execution)->toMatchArray(['id' => $id, 'moment' => $start, 'duration' => 48_213, ...$shown])
+        ->and($execution['group'])->toMatch('/^[0-9a-f]{32}$/')
+        ->and($timeline['total'])->toBe(2)
+        ->and($timeline['rows'][0]['group'])->toMatch('/^[0-9a-f]{32}$/')
+        ->and(array_map(fn (array $row): array => array_diff_key($row, ['group' => 0]), $timeline['rows']))->toBe([
+            ['offset' => 340, 'kind' => 'query', 'label' => 'select 1', 'detail' => 'pgsql', 'duration' => 90],
+            ['offset' => 341, 'kind' => 'log', 'label' => 'Done', 'detail' => 'info', 'duration' => null],
+        ])
+        ->and($timeline['rows'][1]['group'])->toBeNull();
+})->with([
+    'request' => [
+        'request', ['method' => 'POST', 'domain' => '', 'path' => '/checkout', 'status' => 500, 'user' => '7'],
+        ['type' => 'request', 'name' => 'POST /checkout', 'result' => '500', 'user' => 'zoe@acme.test'],
+    ],
+    'request of a guest' => ['request', ['method' => 'GET', 'domain' => '', 'path' => '/', 'user' => ''], ['name' => 'GET /', 'user' => null]],
+    'job' => [
+        'job_attempt', ['class' => 'App\Jobs\Charge', 'queue' => 'payments', 'job_id' => 'abc', 'outcome' => 'failed'],
+        ['type' => 'job', 'name' => 'App\Jobs\Charge', 'result' => 'failed', 'queue' => 'payments', 'job_id' => 'abc', 'user' => null],
+    ],
+    'command' => ['command', ['name' => 'orders:export'], ['type' => 'command', 'name' => 'orders:export']],
+    'scheduled task' => [
+        'scheduled_task', ['name' => 'orders:export', 'expression' => '0 3 * * *', 'outcome' => 'processed'],
+        ['type' => 'scheduled_task', 'name' => 'orders:export', 'expression' => '0 3 * * *'],
+    ],
+]);
+
+it('shows the events of an execution whose own record is missing', function (): void {
+    $id = ($this->id)();
+    storeRecords($this->environment, [eventRecord('query', ['execution_id' => $id])]);
+
+    $shown = ($this->show)($id);
+
+    expect($shown['execution'])->toBe(($this->nothing)($id)['execution'])->and($shown['timeline']['total'])->toBe(1);
+});
+
+it('says the same of a guessed id as of one of another environment', function (): void {
+    $id = ($this->id)();
+    storeRecords(Environment::factory()->create(), [eventRecord('request', ['execution_id' => $id]), eventRecord('query', ['execution_id' => $id])]);
+
+    expect(($this->show)($id))->toBe(($this->nothing)($id))
+        ->and(($this->show)($guessed = ($this->id)()))->toBe(($this->nothing)($guessed));
+});
+
+it('reads nothing for an id of a time of which nothing can be stored', function (): void {
+    ($this->unreachable)();
+    $id = ($this->id)(now()->subDays(93));
+
+    expect(($this->show)($id))->toBe(($this->nothing)($id));
+    Exceptions::assertNothingReported();
+});
+
+it('has no page for what is not such an id', function (string $id): void {
+    $this->actingAs($this->user)->get(($this->url)($id))->assertNotFound();
+})->with([
+    'another version' => '01a2c14b-f42b-4c31-9e0b-5d2f7a4486c1',
+    'capitals' => '01A2C14B-F42B-7C31-9E0B-5D2F7A4486C1',
+    'too short' => '01a2c14b-f42b-7c31-9e0b-5d2f7a4486c',
+    'text' => 'latest',
+]);
+
+it('says that it is unavailable when ClickHouse is unreachable, after asking once', function (): void {
+    ($this->unreachable)();
+
+    expect(($this->show)(($this->id)()))->toBe(['execution' => null, 'timeline' => null]);
+    Exceptions::assertReported(ClickHouseException::class);
+    Exceptions::assertReportedCount(1);
+});
+
+it('refuses a non-member, also when only the timeline is asked for', function (): void {
+    $this->actingAs(User::factory()->create());
+    $url = ($this->url)(($this->id)());
+
+    $this->get($url)->assertForbidden();
+    $this->get($url, [
+        'X-Inertia' => 'true',
+        'X-Inertia-Version' => app(HandleInertiaRequests::class)->version(request()),
+        'X-Inertia-Partial-Component' => 'Events/Execution',
+        'X-Inertia-Partial-Data' => 'execution,timeline',
+    ])->assertForbidden();
+});

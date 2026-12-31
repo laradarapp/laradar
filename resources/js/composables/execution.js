@@ -1,0 +1,118 @@
+import { formatDuration } from './formatDuration.js';
+import { formatDate, formatExactTime } from './formatTime.js';
+import { shortClassName } from './shortClassName.js';
+
+/*
+ * An execution is one request, job attempt, command or run of a scheduled task.
+ */
+
+const capitalise = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** The page of each type, whether its groups have pages of their own, and how it is called in a sentence. */
+export const executionTypes = {
+    request: { path: 'requests', title: 'Requests', hasGroupPage: true, noun: 'request' },
+    job: { path: 'jobs', title: 'Jobs', hasGroupPage: true, noun: 'attempt' },
+    command: { path: 'commands', title: 'Commands', hasGroupPage: false, noun: 'command' },
+    scheduled_task: { path: 'scheduled-tasks', title: 'Scheduled tasks', hasGroupPage: false, noun: 'run' },
+};
+
+/** A request is named by its method and path. Other executions also need their kind, such as "Scheduled task". */
+export function executionName(type, name) {
+    return type === 'request' && name !== '' ? name : `${capitalise(type.replaceAll('_', ' '))} ${name}`.trim();
+}
+
+/** The same with the class of a job alone. The whole name belongs in the tooltip. */
+export function shortExecutionName(type, name) {
+    return executionName(type, type === 'job' ? shortClassName(name) : name);
+}
+
+/**
+ * What the recorded moment of an execution is. A task without a duration ran in the background, and is stamped with its end,
+ * or it was skipped.
+ */
+export function momentLabel({ type, result, duration }) {
+    if (type !== 'scheduled_task' || duration !== null) {
+        return 'Started';
+    }
+
+    return result === 'skipped' ? 'Skipped' : 'Ended';
+}
+
+function durationFigure({ result, duration }) {
+    if (duration !== null) {
+        return { label: 'Duration', value: formatDuration(duration) };
+    }
+
+    return { label: 'Duration', value: '–', note: result === 'skipped' ? 'It did not run' : 'Ran in the background' };
+}
+
+/**
+ * The figures of an execution that has a record of its own, for AppSummaryStrip.
+ */
+export function executionFigures(execution) {
+    // Only for reading. A time holds no microseconds, so nothing is computed from it.
+    const moment = new Date(execution.moment / 1_000);
+
+    return [
+        { label: execution.type === 'request' ? 'Status' : 'Outcome', value: capitalise(execution.result) },
+        durationFigure(execution),
+        { label: momentLabel(execution), value: formatExactTime(moment, moment), note: formatDate(moment) },
+        ...{
+            request: () => [{ label: 'User', value: execution.user ?? 'Guest' }],
+            job: () => [{ label: 'Queue', value: execution.queue || '–', note: execution.job_id ? `Job ${execution.job_id}` : undefined }],
+            command: () => [],
+            scheduled_task: () => [{ label: 'Schedule', value: execution.expression || '–' }],
+        }[execution.type](),
+    ];
+}
+
+/** What a line of the timeline is, and the path of the page of its group if it has one. */
+export const lineKinds = {
+    query: { word: 'Query', path: 'queries' },
+    outgoing_request: { word: 'Outgoing request', path: 'outgoing-requests' },
+    queued_job: { word: 'Queued job', path: 'jobs' },
+    cache_event: { word: 'Cache' },
+    log: { word: 'Log' },
+    exception: { word: 'Exception' },
+    mail: { word: 'Mail' },
+    notification: { word: 'Notification' },
+};
+
+/** What to call a line. Mail without a class of its own, such as a raw text, has no label. */
+export const lineLabel = ({ kind, label }) => (kind === 'mail' && label === '' ? 'Mail' : label);
+
+export function lineDetail({ kind, detail }) {
+    // A request without a response.
+    if (kind === 'outgoing_request' && detail === '0') {
+        return 'Failed';
+    }
+
+    return ['cache_event', 'log'].includes(kind) ? capitalise(detail.replaceAll('_', ' ')) : detail;
+}
+
+/**
+ * Where to draw a line on a track as long as the execution, in percent.
+ *
+ * @param {{offset: number, duration: number|null}} line in microseconds
+ * @param {number|null} total the duration of the execution
+ * @returns {{left: number, width: number|null}|null} a width of null is a dot: the line has no duration, or lies after the
+ *     end, as work after the response does. null when there is nothing to be proportional to
+ */
+export function placeLine({ offset, duration }, total) {
+    if (!total) {
+        return null;
+    }
+
+    if (offset >= total) {
+        return { left: 100, width: null };
+    }
+
+    const left = (offset / total) * 100;
+
+    return { left, width: duration === null ? null : Math.min((duration / total) * 100, 100 - left) };
+}
+
+/** The same in words, for the tooltip of the browser. */
+export function describeLine({ kind, offset, duration }) {
+    return `${lineKinds[kind].word}, after ${formatDuration(offset)}${duration === null ? '' : `, took ${formatDuration(duration)}`}`;
+}

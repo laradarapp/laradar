@@ -34,6 +34,14 @@ final class ShowEventsRequest extends FormRequest
         return [];
     }
 
+    /**
+     * The only part of the query string that the page of an execution has.
+     */
+    public function period(): Period
+    {
+        return Period::fromQuery($this->text('period'), $this->retentionDays());
+    }
+
     public function toDto(EventDefinition $definition): EventPageQueryDto
     {
         return $this->pageQuery(
@@ -59,9 +67,8 @@ final class ShowEventsRequest extends FormRequest
      */
     private function pageQuery(array $sorts, string $defaultSort, string $search = '', ?string $group = null): EventPageQueryDto
     {
-        // AppServiceProvider has refused anything but a whole number.
-        $retentionDays = (int) config('laradar.retention_days');
-        $period = Period::fromQuery($this->text('period'), $retentionDays);
+        $retentionDays = $this->retentionDays();
+        $period = $this->period();
         $sort = $this->text('sort');
         $isKnown = in_array($sort, $sorts, true);
 
@@ -89,6 +96,12 @@ final class ShowEventsRequest extends FormRequest
         $group = $this->text('open');
 
         return preg_match('/^[0-9a-f]{32}$/D', $group) === 1 ? $group : null;
+    }
+
+    private function retentionDays(): int
+    {
+        // AppServiceProvider has refused anything but a whole number.
+        return (int) config('laradar.retention_days');
     }
 
     /**

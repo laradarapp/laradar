@@ -4,10 +4,10 @@ import { ChevronDown, ChevronRight } from '@lucide/vue';
 import AppEventPage from '@/Components/AppEventPage.vue';
 import AppFigureCard from '@/Components/AppFigureCard.vue';
 import AppTable from '@/Components/AppTable.vue';
+import { executionName, shortExecutionName } from '@/composables/execution.js';
 import { formatExactTime } from '@/composables/formatTime.js';
 import { classOfLevel } from '@/composables/logLevels.js';
 import { periods as names } from '@/composables/periods.js';
-import { shortClassName } from '@/composables/shortClassName.js';
 
 defineOptions({ inheritAttrs: false });
 
@@ -54,16 +54,6 @@ function toggle(id) {
 const dotOf = (level) => (level.toLowerCase() === 'debug' ? 'bg-ink-faint' : dots[classOfLevel(level)]);
 
 const capitalise = (text) => text.charAt(0).toUpperCase() + text.slice(1);
-
-/** A request is named by its method and path. Other executions also need their kind, such as "Scheduled task". */
-function executionName({ execution_type: type, execution_name: name }) {
-    return type === 'request' && name !== '' ? name : `${capitalise(type.replaceAll('_', ' '))} ${name}`.trim();
-}
-
-/** The same with the class of a job alone. The whole name is in the tooltip. */
-function shortExecutionName(row) {
-    return executionName(row.execution_type === 'job' ? { ...row, execution_name: shortClassName(row.execution_name) } : row);
-}
 </script>
 
 <template>
@@ -132,8 +122,8 @@ function shortExecutionName(row) {
                 }}</span>
             </template>
             <template #execution_name="{ row }">
-                <span class="block truncate font-mono text-xs text-ink-muted" :title="executionName(row)">
-                    {{ shortExecutionName(row) }}
+                <span class="block truncate font-mono text-xs text-ink-muted" :title="executionName(row.execution_type, row.execution_name)">
+                    {{ shortExecutionName(row.execution_type, row.execution_name) }}
                 </span>
             </template>
             <template #detail="{ row }">

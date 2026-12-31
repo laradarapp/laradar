@@ -9,6 +9,7 @@ import AppPipelineBanner from '@/Components/AppPipelineBanner.vue';
 import AppToast from '@/Components/AppToast.vue';
 import AppUserMenu from '@/Components/AppUserMenu.vue';
 import { changeQuery } from '@/composables/changeQuery.js';
+import { executionTypes } from '@/composables/execution.js';
 import { describeReceiving, receivingDots } from '@/composables/receiving.js';
 import { useFiguresRequest } from '@/composables/useFiguresRequest.js';
 
@@ -59,9 +60,11 @@ function hrefOf({ path, component }) {
     return changeQuery(`/environments/${environment.value.uuid}/${path}`, { period: isEventPage ? period.value : null });
 }
 
-// A page about one group belongs to the page with all groups, whose path is its type.
-const isActive = ({ path, component, leadsTo }) =>
-    [component, leadsTo].includes(page.component) || (page.component === 'Events/Group' && page.props.type === path);
+// A page about one group or execution belongs to the page with all of them. What an execution was arrives after the page.
+const parentPath = computed(
+    () => ({ 'Events/Group': page.props.type, 'Events/Execution': executionTypes[page.props.execution?.type]?.path })[page.component],
+);
+const isActive = ({ path, component, leadsTo }) => [component, leadsTo].includes(page.component) || parentPath.value === path;
 
 const isTeamPage = computed(() => ['Teams/Members', 'Teams/Delete'].includes(page.component));
 

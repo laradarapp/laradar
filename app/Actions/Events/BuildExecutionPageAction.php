@@ -1,0 +1,65 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Actions\Events;
+
+use App\DTOs\Events\ExecutionIdDto;
+use App\Enums\Period;
+use App\Http\Resources\Events\ExecutionEventResource;
+use App\Http\Resources\Events\ExecutionResource;
+use App\Services\ClickHouse\EventScope;
+
+/**
+ * The props of the page of one execution. The browser asks for what is read from ClickHouse after it has opened the page.
+ */
+final readonly class BuildExecutionPageAction
+{
+    public function __construct(
+        private DeferFiguresAction $deferFigures,
+        private FindExecutionsAction $findExecutions,
+        private FindUserNamesAction $findUserNames,
+        private ListExecutionEventsAction $listEvents,
+    ) {}
+
+    /**
+     * @param  Period  $period  of the pages that this one leads to
+     * @return array<string, mixed> `execution` and `timeline` are null when ClickHouse is unavailable. An `execution` without
+     *                              a type has no record of its own
+     */
+    public function __invoke(EventScope $scope, string $execution, Period $period): array
+    {
+        $id = ExecutionIdDto::from($execution);
+        // Both props need it, so the first one to ask reads it.
+        $executions = null;
+        $find = function () use ($scope, $execution, &$executions): ?array {
+            $executions ??= ($this->findExecutions)($scope, [$execution]);
+
+            return $executions[$execution] ?? null;
+        };
+
+        return [
+            'period' => $period->value,
+            ...($this->deferFigures)([
+                'execution' => fn (): array => (new ExecutionResource($this->withUserName($scope, $find() ?? ['id' => $execution])))->resolve(),
+                'timeline' => function () use ($scope, $id, $find): array {
+                    // Nothing can be stored of an id from another time.
+                    $events = $id === null ? ['rows' => [], 'total' => 0] : ($this->listEvents)($scope, $id, $find());
+
+                    return ['rows' => ExecutionEventResource::collection($events['rows'])->resolve(), 'total' => $events['total']];
+                },
+            ]),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $execution
+     * @return array<string, mixed>
+     */
+    private function withUserName(EventScope $scope, array $execution): array
+    {
+        $id = $execution['user'] ?? '';
+
+        return $id === '' ? $execution : [...$execution, 'user' => ($this->findUserNames)($scope, [$id])[$id] ?? $id];
+    }
+}

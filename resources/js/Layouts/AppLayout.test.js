@@ -75,6 +75,20 @@ it('marks the page with all groups on the page of one, and keeps the period ther
     expect(html.match(/<a[^>]*aria-current="page"[^>]*>/g)).toEqual([expect.stringContaining('/environments/abc/queries?period=7D"')]);
 });
 
+it('marks the page of its kind on the page of one execution, once that is known', async () => {
+    await links('/environments/abc/executions/123?period=7D', 'Events/Execution');
+    const marked = async (execution) => {
+        current.props.execution = execution;
+
+        return [...(await render()).matchAll(/<a[^>]*aria-current="page"[^>]*>/g)].map(([tag]) => tag.match(/href="([^"]*)"/)[1]);
+    };
+
+    expect(await marked(undefined)).toEqual([]);
+    expect(await marked({ type: null })).toEqual([]);
+    expect(await marked({ type: 'request' })).toEqual(['/environments/abc/requests?period=7D']);
+    expect(await marked({ type: 'scheduled_task' })).toEqual(['/environments/abc/scheduled-tasks?period=7D']);
+});
+
 it('marks Members on the page that deletes the team', async () => {
     Object.assign(current, {
         url: '/teams/1/delete',

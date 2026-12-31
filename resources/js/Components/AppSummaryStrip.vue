@@ -9,13 +9,18 @@ const tones = { warning: 'text-warning', error: 'text-error' };
 
 <template>
     <dl class="flex divide-x divide-line rounded-lg border border-line bg-surface">
-        <div v-for="figure in figures" :key="figure.label" class="flex h-[102px] flex-1 flex-col gap-1 p-4">
+        <div v-for="figure in figures" :key="figure.label" class="flex h-[102px] min-w-0 flex-1 flex-col gap-1 p-4">
             <dt class="text-xs leading-[1.2] text-ink-muted">{{ figure.label }}</dt>
             <dd v-if="figure.value === undefined" class="my-1 h-[22px] w-30 rounded bg-skeleton motion-safe:animate-pulse">
                 <span class="sr-only">Loading</span>
             </dd>
-            <dd v-else class="text-[26px] leading-[1.2] font-semibold">{{ figure.value }}</dd>
-            <dd v-if="figure.note" class="text-xs leading-[1.2]" :class="tones[figure.tone] ?? 'text-ink-muted'">
+            <dd v-else class="truncate text-[26px] leading-[1.2] font-semibold" :title="figure.value">{{ figure.value }}</dd>
+            <dd
+                v-if="figure.note"
+                class="truncate text-xs leading-[1.2]"
+                :class="tones[figure.tone] ?? 'text-ink-muted'"
+                :title="figure.note"
+            >
                 {{ figure.note }}
             </dd>
         </div>
