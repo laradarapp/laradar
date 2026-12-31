@@ -5,6 +5,8 @@ declare(strict_types=1);
 use App\Actions\Events\ChartEventsAction;
 use App\Actions\Events\FindExecutionsAction;
 use App\Actions\Events\FindGroupAction;
+use App\Actions\Events\FindJobAttemptsAction;
+use App\Actions\Events\FindQueuingExecutionAction;
 use App\Actions\Events\ListEventGroupsAction;
 use App\Actions\Events\ListExecutionEventsAction;
 use App\Actions\Events\ListGroupEventsAction;
@@ -126,6 +128,35 @@ it('never names what ran an event from another environment', function (): void {
     );
 
     expect($events['rows'][0]['execution'])->toBe(['id' => $id, 'type' => null, 'name' => null]);
+});
+
+it('links a queued job with its attempts within one environment only, also when another has the same ids', function (): void {
+    $this->travelTo(now()->setTime(12, 30, 30));
+    [$own, $other] = Environment::factory()->count(2)->create();
+    [$job, $queuing] = [(string) Str::uuid(), (string) Str::uuid7(now())];
+    $moment = (int) now()->getPreciseTimestamp(6);
+    $insert = fn (Environment $environment, string $table, array $row) => app(ClickHouse::class)->insert($table, [[
+        'environment_uuid' => $environment->uuid, 'group_hash' => md5('1'), 'timestamp' => now()->format('Y-m-d H:i:s.u'), ...$row,
+    ]], Str::uuid7().":{$table}");
+    $read = fn (Environment $environment): array => [
+        app(FindJobAttemptsAction::class)(
+            EventScope::forEnvironment($environment), [['job_id' => $job, 'group' => md5('1'), 'moment' => $moment]],
+        )[$job]['total'] ?? 0,
+        app(FindQueuingExecutionAction::class)(EventScope::forEnvironment($environment), $job, md5('1'), $moment),
+    ];
+
+    foreach ([1, 2] as $ignored) {
+        $insert($other, 'job_attempt_events', ['job_id' => $job, 'execution_id' => (string) Str::uuid7(now())]);
+    }
+    $insert($other, 'queued_job_events', ['job_id' => $job, 'execution_id' => $queuing]);
+    $insert($other, 'command_events', ['execution_id' => $queuing, 'name' => 'secret']);
+    expect($read($own))->toBe([0, null])
+        ->and($read($other))->toBe([2, ['id' => $queuing, 'type' => 'command', 'name' => 'secret']]);
+
+    // Queued by the same execution, whose record only the other one has.
+    $insert($own, 'job_attempt_events', ['job_id' => $job, 'execution_id' => (string) Str::uuid7(now())]);
+    $insert($own, 'queued_job_events', ['job_id' => $job, 'execution_id' => $queuing]);
+    expect($read($own))->toBe([1, ['id' => $queuing, 'type' => null, 'name' => null]]);
 });
 
 it('proves this for every definition', function (): void {
