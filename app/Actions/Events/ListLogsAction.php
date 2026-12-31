@@ -66,8 +66,8 @@ final readonly class ListLogsAction
 
     private function total(EventScope $scope, TableQueryDto $query): int
     {
-        // The summary has the answer unless it has to be narrowed.
-        [$row] = $query->search === '' && ! $query->window->needsRawEvents()
+        // The summary has the answer unless it has to be narrowed. It knows only classes of levels.
+        [$row] = $query->search === '' && $query->level === null && ! $query->window->needsRawEvents()
             ? $this->clickHouse->select(
                 $scope, $this->definition->table($query->window), ['sum(r.events) AS total'],
                 $this->definition->condition(), $this->values($query),
@@ -86,7 +86,9 @@ final readonly class ListLogsAction
             $this->definition->searched(),
         );
 
-        return self::WINDOW.($query->search === '' ? '' : ' AND ('.implode(' OR ', $matches).')');
+        return self::WINDOW
+            .($query->level === null ? '' : ' AND lower(r.level) = {level:String}')
+            .($query->search === '' ? '' : ' AND ('.implode(' OR ', $matches).')');
     }
 
     /**
@@ -94,6 +96,11 @@ final readonly class ListLogsAction
      */
     private function values(TableQueryDto $query): array
     {
-        return ['from' => $query->window->start, 'until' => $query->window->end(), 'search' => $query->search];
+        return [
+            'from' => $query->window->start,
+            'until' => $query->window->end(),
+            'search' => $query->search,
+            ...($query->level === null ? [] : ['level' => $query->level]),
+        ];
     }
 }

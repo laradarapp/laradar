@@ -83,6 +83,30 @@ it('counts the lines of the period, with and without a search', function (Period
         ->and(($this->list)(['search' => '%'], $period))->toBe(['rows' => [], 'total' => 0, 'page' => 1]);
 })->with([Period::Hour, Period::Day]);
 
+it('lists and counts the lines of one level, however it is written', function (Period $period): void {
+    ($this->store)([
+        ...array_fill(0, 26, ['level' => 'error', 'message' => 'Payment failed']),
+        ['level' => 'ERROR', 'message' => 'Payment lost'],
+        // The summary counts these with the errors.
+        ['level' => 'critical', 'message' => 'Payment failed'],
+        ['level' => 'emergency'],
+        ...array_fill(0, 3, ['level' => 'info', 'message' => 'Payment failed at first']),
+        ['level' => 'verbose'],
+        ['level' => 'error', 'timestamp' => gmdate('Y-m-d H:i:s', $period->window(30)->start - 1)],
+    ]);
+    $levels = fn (array $query): array => array_count_values(array_column(($this->list)($query, $period)['rows'], 'level'));
+
+    expect(($this->list)(['level' => 'error'], $period))->toMatchArray(['total' => 27, 'page' => 1])
+        ->and(($this->list)(['level' => 'error', 'page' => 2], $period)['rows'])->toHaveCount(2)
+        ->and(($this->list)(['level' => 'error', 'page' => 3], $period))->toMatchArray(['total' => 27, 'page' => 1])
+        ->and($levels(['level' => 'info']))->toBe(['info' => 3])
+        ->and($levels(['level' => 'critical']))->toBe(['critical' => 1])
+        ->and($levels(['level' => 'error', 'search' => 'lost']))->toBe(['ERROR' => 1])
+        ->and(($this->list)(['level' => 'error', 'search' => 'FAILED'], $period)['total'])->toBe(26)
+        ->and(($this->list)(['level' => 'debug'], $period))->toBe(['rows' => [], 'total' => 0, 'page' => 1])
+        ->and(($this->list)([], $period)['total'])->toBe(33);
+})->with([Period::Hour, Period::Day]);
+
 it('fails instead of returning nothing when ClickHouse is unreachable', function (): void {
     config(['laradar.clickhouse.port' => 1]);
     app()->forgetInstance(ClickHouse::class);

@@ -65,6 +65,10 @@ it('reads the events of one environment only', function (EventDefinition $defini
         return [
             'table' => $list($query),
             'found' => $list($search),
+            // Counted differently too.
+            ...($definition instanceof LogDefinition ? [
+                'lines of a level' => $list(new TableQueryDto($window, search: '', sort: 'time', descending: true, page: 1, level: 'info')),
+            ] : []),
             'chart' => app(ChartEventsAction::class)($scope, $definition, $window),
             'summary' => app(SummariseEventsAction::class)($scope, $definition, $window),
             ...($definition instanceof HasGroupPage ? [

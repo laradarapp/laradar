@@ -9,6 +9,11 @@ namespace App\Services\ClickHouse\Definitions;
  */
 final readonly class LogDefinition extends EventDefinition
 {
+    /**
+     * Those of Laravel, the gravest first. An application may write them in capitals.
+     */
+    public const array LEVELS = ['emergency', 'alert', 'critical', 'error', 'warning', 'notice', 'info', 'debug'];
+
     public function source(): string
     {
         return 'log';
