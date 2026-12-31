@@ -161,6 +161,48 @@ it('builds the index in every table', function (string $table): void {
         ->and($statements[0])->toContain("ALTER TABLE {$table} MATERIALIZE INDEX IF EXISTS execution_id\n");
 })->with('event tables');
 
+it('adds the columns of what ran an event, its attempt, server and frames', function (string $table, array $columns): void {
+    $found = fn (): array => array_column($this->clickHouseRows(<<<SQL
+        SELECT name, type, default_expression FROM system.columns
+        WHERE database = currentDatabase() AND table = '{$table}'
+            AND name IN ('execution_type', 'execution_name', 'attempt', 'server', 'frames')
+        SQL), null, 'name');
+    $expected = array_combine($columns, array_map(fn (string $name): array => ['name' => $name, ...match ($name) {
+        'attempt' => ['type' => 'UInt32', 'default_expression' => '0'],
+        'frames' => ['type' => 'String', 'default_expression' => "''"],
+        default => ['type' => 'LowCardinality(String)', 'default_expression' => "''"],
+    }], $columns));
+
+    expect($found())->toEqual($expected);
+
+    // The migration can be repeated, as after a failure.
+    $paths = glob(database_path("migrations/2026_12_31_*_add_*_to_{$table}.php"));
+    expect($paths)->toHaveCount(1);
+    (require $paths[0])->up();
+    (require $paths[0])->up();
+
+    expect($found())->toEqual($expected);
+
+    // A row without them, as from a record of an earlier beacon.
+    app(ClickHouse::class)->insert($table, [($this->row)($table, now())], Str::uuid7().":{$table}");
+
+    expect($this->clickHouseRows(
+        'SELECT '.implode(', ', $columns)." FROM {$table} WHERE environment_uuid = '{$this->environmentUuid}'",
+    ))->toEqual([array_combine($columns, array_map(fn (string $name): int|string => $name === 'attempt' ? 0 : '', $columns))]);
+})->with([
+    ['request_events', ['server']],
+    ['query_events', ['execution_type', 'execution_name']],
+    ['outgoing_request_events', ['execution_type', 'execution_name']],
+    ['exception_events', ['execution_type', 'execution_name', 'frames']],
+    ['cache_events', ['execution_type', 'execution_name']],
+    ['queued_job_events', ['execution_type', 'execution_name']],
+    ['job_attempt_events', ['execution_type', 'execution_name', 'attempt', 'server']],
+    ['command_events', ['server']],
+    ['scheduled_task_events', ['server']],
+    ['mail_events', ['execution_type', 'execution_name']],
+    ['notification_events', ['execution_type', 'execution_name']],
+]);
+
 it('has one way to insert into any table, which allows any number of days', function (): void {
     $inserts = [];
 
