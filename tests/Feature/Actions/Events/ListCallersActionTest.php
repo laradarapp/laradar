@@ -73,6 +73,25 @@ it('counts the events of each caller, the longest first', function (HasGroupPage
     ]);
 })->with('events that something else ran');
 
+it('leads to the group through the latest execution when the earliest has no record of its kind', function (): void {
+    $ids = array_map(fn (): string => (string) Str::uuid7(now()), range(1, 4));
+    $at = fn (int $ago): string => now()->subSeconds($ago)->format('Y-m-d H:i:s.u');
+    ($this->insert)('query_events', [
+        // The first one was killed, so only what it ran is known.
+        ['execution_type' => 'job', 'execution_name' => 'A', 'execution_id' => $ids[0], 'timestamp' => $at(9)],
+        ['execution_type' => 'job', 'execution_name' => 'A', 'execution_id' => $ids[1], 'timestamp' => $at(1)],
+        ['execution_type' => 'job', 'execution_name' => 'B', 'execution_id' => $ids[2], 'timestamp' => $at(9)],
+        ['execution_type' => 'job', 'execution_name' => 'B', 'execution_id' => $ids[3], 'timestamp' => $at(1)],
+    ]);
+    ($this->insert)('job_attempt_events', [
+        ['execution_id' => $ids[1], 'class' => 'A', 'group_hash' => md5('a')],
+        ['execution_id' => $ids[3], 'class' => 'B', 'group_hash' => md5('b')],
+    ]);
+    ($this->insert)('command_events', [['execution_id' => $ids[2], 'name' => 'B', 'group_hash' => md5('command')]]);
+
+    expect(array_column(($this->list)(new QueryDefinition)['rows'], 'group', 'name'))->toBe(['A' => md5('a'), 'B' => md5('b')]);
+});
+
 it('leads nowhere when the execution has no record, or is something else', function (): void {
     [$missing, $other] = [(string) Str::uuid7(now()), (string) Str::uuid7(now())];
     ($this->insert)('query_events', [

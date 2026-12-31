@@ -36,8 +36,9 @@ final readonly class ListCallersAction
             [
                 'r.execution_type AS type', 'r.execution_name AS name', 'count() AS total',
                 ...($isTimed ? ['sum(r.duration) AS total_time', 'intDivOrZero(total_time, total) AS average'] : []),
-                // The latest may still be running, and has no record until it ends.
-                'argMin(r.execution_id, r.timestamp) AS execution',
+                // Either can be without a record of its own: the earliest was killed, or the latest is still running.
+                'argMin(r.execution_id, r.timestamp) AS earliest',
+                'argMax(r.execution_id, r.timestamp) AS latest',
                 // Over the callers, not over their events.
                 'count() OVER () AS callers',
             ],
@@ -47,7 +48,7 @@ final readonly class ListCallersAction
             ['group' => $group, 'from' => $window->start, 'until' => $window->end(), 'limit' => self::LIMIT],
         );
 
-        $executions = ($this->findExecutions)($scope, array_column($rows, 'execution'));
+        $executions = ($this->findExecutions)($scope, [...array_column($rows, 'earliest'), ...array_column($rows, 'latest')]);
 
         return [
             'rows' => array_map(fn (array $row): array => [
@@ -56,7 +57,7 @@ final readonly class ListCallersAction
                 'total' => (int) $row['total'],
                 'total_time' => $isTimed ? (int) $row['total_time'] : null,
                 'average' => $isTimed ? (int) $row['average'] : null,
-                'group' => $this->groupOf($row, $executions[$row['execution']] ?? null),
+                'group' => $this->groupOf($row, $executions),
             ], $rows),
             'total' => (int) ($rows[0]['callers'] ?? 0),
         ];
@@ -64,10 +65,20 @@ final readonly class ListCallersAction
 
     /**
      * @param  array<string, mixed>  $caller
-     * @param  array<string, mixed>|null  $execution
+     * @param  array<string, array<string, mixed>>  $executions  by id
      */
-    private function groupOf(array $caller, ?array $execution): ?string
+    private function groupOf(array $caller, array $executions): ?string
     {
-        return $execution !== null && $caller['name'] !== '' && $execution['type'] === $caller['type'] ? $execution['group'] : null;
+        if ($caller['name'] === '') {
+            return null;
+        }
+
+        foreach ([$caller['earliest'], $caller['latest']] as $id) {
+            if (($executions[$id]['type'] ?? null) === $caller['type']) {
+                return $executions[$id]['group'];
+            }
+        }
+
+        return null;
     }
 }
