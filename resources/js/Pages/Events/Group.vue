@@ -4,12 +4,15 @@ import { Link, usePage } from '@inertiajs/vue3';
 import AppEventPage from '@/Components/AppEventPage.vue';
 import AppFigureCard from '@/Components/AppFigureCard.vue';
 import AppTable from '@/Components/AppTable.vue';
+import AppStackTrace from '@/Components/AppStackTrace.vue';
 import AppWorkTable from '@/Components/AppWorkTable.vue';
 import { changeQuery } from '@/composables/changeQuery.js';
 import { drillDown, workTables } from '@/composables/drillDown.js';
 import { executionHref } from '@/composables/execution.js';
 import { formatCount, formatNumberOf } from '@/composables/formatCount.js';
+import { formatExactTime } from '@/composables/formatTime.js';
 import { useFiguresRequest } from '@/composables/useFiguresRequest.js';
+import { useOpenRow } from '@/composables/useOpenRow.js';
 
 defineOptions({ inheritAttrs: false });
 
@@ -29,6 +32,8 @@ const props = defineProps({
     callers: { type: [Object, null], default: undefined },
     queries: { type: [Object, null], default: undefined },
     outgoing_requests: { type: [Object, null], default: undefined },
+    // { id, frames } of the open exception, if there is one. Other events do not open.
+    opened: { type: [Object, null], default: undefined },
 });
 
 const page = usePage();
@@ -38,6 +43,10 @@ const definition = computed(() => drillDown[props.type]);
 const hasFailed = Object.fromEntries(
     ['callers', 'queries', 'outgoing_requests'].map((prop) => [prop, useFiguresRequest(prop, () => props[prop] === undefined)]),
 );
+
+const { isOpen, opened: openedRow, hasFailed: hasOpenFailed, toggle, retry, alsoAsk } = useOpenRow(props);
+// null where nothing leads to the trace of an exception.
+const openLabel = ({ open, time }) => (open ? `Stack trace of the exception at ${formatExactTime(new Date(time))}` : null);
 
 const title = computed(() => (props.group ? definition.value.nameOf(props.group) : definition.value.group));
 const back = computed(() => ({
@@ -73,7 +82,7 @@ const count = computed(() => {
         :table="table"
         :back="back"
         :addition="group ? definition.additionOf(group) : null"
-        :also-ask="['group']"
+        :also-ask="['group', ...alsoAsk]"
     >
         <!-- The title cuts it off, or does not have it. -->
         <pre
@@ -107,6 +116,9 @@ const count = computed(() => {
             :query="query"
             :paging="table"
             :noun="definition.lines"
+            :open-label="type === 'exceptions' ? openLabel : null"
+            :is-open="(id) => Boolean(rows[id].open) && isOpen(rows[id].open)"
+            @toggle="(id) => toggle(rows[id].open)"
         >
             <template #heading>
                 <div class="flex h-11 items-center justify-between border-b border-line px-4">
@@ -123,6 +135,9 @@ const count = computed(() => {
                     >{{ format(row[key]) }}</Link
                 >
                 <template v-else>{{ format(row[key]) }}</template>
+            </template>
+            <template #detail>
+                <AppStackTrace :opened="openedRow" :has-failed="hasOpenFailed" @retry="retry" />
             </template>
             <template #message="{ row }">
                 <span class="block truncate" :title="row.message">{{ row.message }}</span>

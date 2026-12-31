@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Resources\Events;
 
+use App\DTOs\Events\OpenExceptionDto;
 use Illuminate\Http\Request;
 
 /**
@@ -26,6 +27,8 @@ final class ExecutionEventResource extends EventResource
             'group' => $this->resource['group'] === '' ? null : $this->resource['group'],
             // Of a queued job, unless nobody can know them.
             'attempts' => $this->resource['attempts'],
+            // What opens the stack trace of an exception.
+            'open' => $this->resource['moment'] === null ? null : OpenExceptionDto::idOf($this->resource['group'], $this->resource['moment']),
         ];
     }
 }

@@ -5,7 +5,9 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { mount } from '../testing/mount.js';
 import Cache from '../Pages/Events/Cache.vue';
 import Commands from '../Pages/Events/Commands.vue';
+import Execution from '../Pages/Events/Execution.vue';
 import Exceptions from '../Pages/Events/Exceptions.vue';
+import Group from '../Pages/Events/Group.vue';
 import Jobs from '../Pages/Events/Jobs.vue';
 import Mail from '../Pages/Events/Mail.vue';
 import Notifications from '../Pages/Events/Notifications.vue';
@@ -56,7 +58,7 @@ async function open(query = {}, rest = {}, component = Requests) {
 /** Clicks as a browser does: on the element, and then on each that holds it. */
 async function click(element) {
     for (let each = element; each; each = each.parent) {
-        each.props.onClick?.();
+        each.props.onClick?.({ target: element });
     }
     await nextTick();
 }
@@ -112,6 +114,16 @@ it('opens a row at once, with one visit, and closes it with a second click', asy
     await answer({ query: { open: null } });
     expect(openRows()).toEqual([]);
     expect(mounted.text()).not.toContain('could not').not.toContain('failed');
+});
+
+it('leaves the row as it is after a click on a link in it', async () => {
+    await open();
+    const cell = line('/a').children[1];
+    cell.closest = (selector) => selector === 'a' && cell;
+    await click(cell);
+
+    expect(openRows()).toEqual([]);
+    expect(visits()).toEqual([]);
 });
 
 it('toggles once with a click on the chevron', async () => {
@@ -228,4 +240,41 @@ it.each([
     await open({ open: 'a1' }, { summary: null, chart: null, table: null, opened: null }, component);
     await tryAgain();
     expect(router.visit.mock.calls[0][1].only).toContain('opened');
+});
+
+const frames = [{ file: 'app/Cart.php', line: 88, class: 'App\\Cart', function: 'total' }];
+const chevrons = () => mounted.all('button').filter((button) => button.props['aria-label']?.startsWith('Stack trace of'));
+
+it('opens the stack trace of an exception of a group, and nothing for one that has no id', async () => {
+    const row = { time: lastSeen, message: 'm', handled: 0, user: null, execution: null, open: null };
+    const table = { rows: [row, { ...row, open: 'e1.5' }], total: 2, page: 2, per_page: 1, last_page: 2 };
+    await open({}, { type: 'exceptions', group: { exception: 'LogicException', location: 'a.php:1' }, table }, Group);
+
+    expect(chevrons()).toHaveLength(1);
+    const [closed, opening] = mounted.all('tr').filter(({ props: { class: classes } }) => /border-t/.test(JSON.stringify(classes))).slice(-2);
+    await click(closed.children[1]);
+    expect(visits()).toEqual([]);
+
+    await click(opening.children[1]);
+    expect(visits()).toEqual([['/environments/abc/requests?period=7D&page=2&open=e1.5', ['opened', 'query']]]);
+    await finish();
+    expect(mounted.text()).toContain('The request for this stack trace failed.');
+
+    await tryAgain();
+    await answer({ query: { open: 'e1.5' }, opened: { id: 'e1.5', frames } });
+    expect(mounted.text()).toContain('Cart->total').toContain('app/Cart.php:88');
+});
+
+it('opens the stack trace of an exception in a timeline, and no other line', async () => {
+    const line = { offset: 1, kind: 'query', label: 'select 1', detail: 'pgsql', duration: 1, group: 'q1', attempts: null, open: null };
+    const execution = { id: 'e1', type: null };
+    const timeline = { rows: [line, { ...line, kind: 'exception', label: 'LogicException', duration: null, open: 'g1.5' }], total: 2 };
+    await open({ open: 'g1.5' }, { period: '7D', execution, timeline, opened: { id: 'g1.5', frames: [] } }, Execution);
+
+    expect(chevrons().map(({ props }) => [props['aria-label'], props['aria-expanded']])).toEqual([['Stack trace of LogicException', true]]);
+    expect(mounted.text()).toContain('No stack trace was recorded.');
+
+    await open({}, { period: '7D', execution, timeline: { rows: [line], total: 1 } }, Execution);
+    expect(chevrons()).toEqual([]);
+    expect(mounted.text()).not.toContain('Details');
 });

@@ -67,8 +67,8 @@ it('shows what an execution was, and what was recorded during it', function (str
         ->and($timeline['total'])->toBe(2)
         ->and($timeline['rows'][0]['group'])->toMatch('/^[0-9a-f]{32}$/')
         ->and(array_map(fn (array $row): array => array_diff_key($row, ['group' => 0]), $timeline['rows']))->toBe([
-            ['offset' => 340, 'kind' => 'query', 'label' => 'select 1', 'detail' => 'pgsql', 'duration' => 90, 'attempts' => null],
-            ['offset' => 341, 'kind' => 'log', 'label' => 'Done', 'detail' => 'info', 'duration' => null, 'attempts' => null],
+            ['offset' => 340, 'kind' => 'query', 'label' => 'select 1', 'detail' => 'pgsql', 'duration' => 90, 'attempts' => null, 'open' => null],
+            ['offset' => 341, 'kind' => 'log', 'label' => 'Done', 'detail' => 'info', 'duration' => null, 'attempts' => null, 'open' => null],
         ])
         ->and($timeline['rows'][1]['group'])->toBeNull();
 })->with([
@@ -87,6 +87,33 @@ it('shows what an execution was, and what was recorded during it', function (str
         ['type' => 'scheduled_task', 'name' => 'orders:export', 'expression' => '0 3 * * *'],
     ],
 ]);
+
+it('opens the stack trace of an exception by the id that its line has', function (): void {
+    $id = ($this->id)();
+    $moment = (int) now()->getPreciseTimestamp(6) + 7;
+    $frames = [['file' => 'vendor/a/b.php', 'line' => 3, 'class' => '', 'function' => '{closure}']];
+    storeRecords($this->environment, [
+        eventRecord('query', ['execution_id' => $id]),
+        eventRecord('exception', ['execution_id' => $id, 'timestamp' => $moment, 'frames' => $frames]),
+        eventRecord('exception', ['execution_id' => $id, 'timestamp' => $moment + 1, 'frames' => null]),
+    ]);
+
+    [$open, $older] = array_values(array_filter(array_column(($this->show)($id)['timeline']['rows'], 'open')));
+    expect($open)->toMatch("/^[0-9a-f]{32}\.{$moment}$/")
+        ->and(eventPage($this->user, ($this->url)($id, "?open={$open}"), 'opened'))
+        ->toMatchArray(['query' => ['open' => $open], 'opened' => ['id' => $open, 'frames' => $frames]])
+        ->and(eventPage($this->user, ($this->url)($id, "?open={$older}"), 'opened')['opened'])->toBe(['id' => $older, 'frames' => []]);
+
+    // The same line of an execution in another environment.
+    $other = Environment::factory()->for($this->environment->team)->create();
+    expect(eventPage($this->user, "/environments/{$other->uuid}/executions/{$id}?open={$open}", 'opened')['opened']['frames'])->toBe([]);
+});
+
+it('ignores an open line that is no such id', function (string $open): void {
+    $page = $this->actingAs($this->user)->get(($this->url)(($this->id)(), "?open={$open}"))->viewData('page');
+
+    expect($page['props']['query'])->toBe(['open' => null])->and($page['deferredProps'])->not->toHaveKey('opened');
+})->with(['', md5('1'), '01a2c14b-f42b-7c31-9e0b-5d2f7a4486c1.1', md5('1').'.x']);
 
 it('links a queued job with its attempts, in both directions', function (): void {
     [$request, $first, $last] = [($this->id)(), ($this->id)(), ($this->id)()];
@@ -177,5 +204,11 @@ it('refuses a non-member, also when only the timeline is asked for', function ()
         'X-Inertia-Version' => app(HandleInertiaRequests::class)->version(request()),
         'X-Inertia-Partial-Component' => 'Events/Execution',
         'X-Inertia-Partial-Data' => 'execution,timeline',
+    ])->assertForbidden();
+    $this->get($url.'?open='.md5('1').'.1', [
+        'X-Inertia' => 'true',
+        'X-Inertia-Version' => app(HandleInertiaRequests::class)->version(request()),
+        'X-Inertia-Partial-Component' => 'Events/Execution',
+        'X-Inertia-Partial-Data' => 'opened',
     ])->assertForbidden();
 });

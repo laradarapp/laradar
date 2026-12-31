@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Events;
 
 use App\DTOs\Events\ExecutionIdDto;
+use App\DTOs\Events\OpenExceptionDto;
 use App\Enums\Period;
 use App\Http\Resources\Events\ExecutionEventResource;
 use App\Http\Resources\Events\ExecutionResource;
@@ -21,14 +22,15 @@ final readonly class BuildExecutionPageAction
         private FindUserNamesAction $findUserNames,
         private FindQueuingExecutionAction $findQueuing,
         private ListExecutionEventsAction $listEvents,
+        private FindFramesAction $findFrames,
     ) {}
 
     /**
      * @param  Period  $period  of the pages that this one leads to
      * @return array<string, mixed> `execution` and `timeline` are null when ClickHouse is unavailable. An `execution` without
-     *                              a type has no record of its own
+     *                              a type has no record of its own. `opened` exists only while an exception is open
      */
-    public function __invoke(EventScope $scope, string $execution, Period $period): array
+    public function __invoke(EventScope $scope, string $execution, Period $period, ?OpenExceptionDto $open = null): array
     {
         $id = ExecutionIdDto::from($execution);
         // Both props need it, so the first one to ask reads it.
@@ -41,6 +43,7 @@ final readonly class BuildExecutionPageAction
 
         return [
             'period' => $period->value,
+            'query' => ['open' => $open?->id],
             ...($this->deferFigures)([
                 'execution' => fn (): array => (new ExecutionResource(
                     $this->withQueuing($scope, $this->withUserName($scope, $find() ?? ['id' => $execution])),
@@ -52,6 +55,12 @@ final readonly class BuildExecutionPageAction
                     return ['rows' => ExecutionEventResource::collection($events['rows'])->resolve(), 'total' => $events['total']];
                 },
             ]),
+            // In a request of its own, as an open row of the event pages.
+            ...($open === null ? [] : ($this->deferFigures)([
+                'opened' => fn (): array => [
+                    'id' => $open->id, 'frames' => ($this->findFrames)($scope, $open->key, $execution, $open->moment),
+                ],
+            ], 'opened')),
         ];
     }
 

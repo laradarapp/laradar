@@ -21,7 +21,7 @@ vi.mock('@inertiajs/vue3', () => ({
 vi.mock('@/Components/AppEventChart.vue', () => ({ default: { render: () => null } }));
 
 it('says that the tables of work failed, also when that is known before the figures arrive', async () => {
-    const props = reactive({ type: 'commands', period: { value: '24H', width: 3_600, now: 1_798_600_000 }, periods: ['24H'] });
+    const props = reactive({ type: 'commands', period: { value: '24H', width: 3_600, now: 1_798_600_000 }, periods: ['24H'], query: { sort: 'time', descending: true, open: null } });
     const { text, unmount } = mount(Group, props);
 
     listeners.finish.forEach((listener) => listener({ detail: { visit: { only: ['queries', 'outgoing_requests'] } } }));

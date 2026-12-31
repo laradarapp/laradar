@@ -49,7 +49,8 @@ final readonly class ListExecutionEventsAction
      * @return array{rows: list<array<string, mixed>>, total: int} the first rows only. `offset` is in whole microseconds from
      *                                                             the start of the execution or, where that is unknown, from
      *                                                             the first event. It is never below 0. `attempts` is null for
-     *                                                             all but a queued job, and for one whose id is unusable
+     *                                                             all but a queued job, and for one whose id is unusable.
+     *                                                             `moment` is null for all but an exception
      */
     public function __invoke(EventScope $scope, ExecutionIdDto $id, ?array $execution): array
     {
@@ -65,6 +66,8 @@ final readonly class ListExecutionEventsAction
                 // Two clocks can differ by a few microseconds.
                 'offset' => max(0, $row['moment'] - $origin),
                 ...array_diff_key($row, ['moment' => 0, 'job_id' => 0]),
+                // With it, the stack trace is found.
+                'moment' => $row['kind'] === 'exception' ? $row['moment'] : null,
                 'attempts' => $attempts[$row['job_id']] ?? null,
             ], $rows),
             'total' => count($rows) < self::LIMIT ? count($rows) : $this->total($scope, $values),

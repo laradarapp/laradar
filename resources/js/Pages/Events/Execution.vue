@@ -4,6 +4,7 @@ import { Link, usePage } from '@inertiajs/vue3';
 import AppEventSkeleton from '@/Components/AppEventSkeleton.vue';
 import AppFiguresError from '@/Components/AppFiguresError.vue';
 import AppPageHeader from '@/Components/AppPageHeader.vue';
+import AppStackTrace from '@/Components/AppStackTrace.vue';
 import AppSummaryStrip from '@/Components/AppSummaryStrip.vue';
 import AppTable from '@/Components/AppTable.vue';
 import { changeQuery } from '@/composables/changeQuery.js';
@@ -20,21 +21,27 @@ import {
 import { formatCount, formatNumberOf } from '@/composables/formatCount.js';
 import { formatDuration } from '@/composables/formatDuration.js';
 import { useFiguresRequest } from '@/composables/useFiguresRequest.js';
+import { useOpenRow } from '@/composables/useOpenRow.js';
 
 defineOptions({ inheritAttrs: false });
 
 const props = defineProps({
     // of the pages that this one leads to, such as "24H"
     period: { type: String, required: true },
+    // { open }: the exception whose stack trace is shown, or null
+    query: { type: Object, required: true },
     // These two arrive after the page, together. Each is null when ClickHouse is unavailable. An execution without a type has
     // no record of its own.
     execution: { type: [Object, null], default: undefined },
     // { rows, total }
     timeline: { type: [Object, null], default: undefined },
+    // { id, frames } of the open exception, if there is one
+    opened: { type: [Object, null], default: undefined },
 });
 
 const page = usePage();
-const parts = ['execution', 'timeline'];
+const { isOpen, opened: openedRow, hasFailed: hasOpenFailed, toggle, retry, alsoAsk } = useOpenRow(props);
+const parts = computed(() => ['execution', 'timeline', ...alsoAsk.value]);
 const hasFailed = useFiguresRequest('timeline', () => [props.execution, props.timeline].includes(undefined));
 
 const state = computed(() => {
@@ -59,6 +66,7 @@ const back = computed(() =>
 
 const total = computed(() => props.execution.duration);
 const rows = computed(() => props.timeline.rows.map((line, id) => ({ id, ...line, bar: placeLine(line, total.value) })));
+const openLabel = ({ open, label }) => (open ? `Stack trace of ${label}` : null);
 const count = computed(() =>
     props.timeline.total > rows.value.length
         ? `The first ${formatCount(rows.value.length)} of ${formatCount(props.timeline.total)}`
@@ -116,13 +124,19 @@ const barColour = (kind) => (kind === 'exception' ? 'bg-error' : 'bg-chart-bar')
             :rows="rows"
             row-key="id"
             row-class="h-9"
+            :open-label="rows.some(openLabel) ? openLabel : null"
+            :is-open="(id) => Boolean(rows[id].open) && isOpen(rows[id].open)"
             :empty="`Nothing else was recorded during this ${type?.noun}.`"
+            @toggle="(id) => toggle(rows[id].open)"
         >
             <template #heading>
                 <div class="flex h-11 items-center justify-between border-b border-line px-4">
                     <h2 class="text-sm font-semibold">Timeline</h2>
                     <p class="text-xs text-ink-muted">{{ count }}</p>
                 </div>
+            </template>
+            <template #detail>
+                <AppStackTrace :opened="openedRow" :has-failed="hasOpenFailed" @retry="retry" />
             </template>
             <template #label="{ row }">
                 <span class="flex items-baseline gap-3" :class="{ 'pt-2': row.attempts }">

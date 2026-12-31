@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\ClickHouse\ClickHouse;
 use App\Services\ClickHouse\ClickHouseException;
 use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 
 /*
@@ -69,7 +70,7 @@ it('opens at once, and loads its figures afterwards', function (string $page, st
             ->where('type', $page)
             ->where('period', ['value' => '24H', 'width' => 3_600, 'now' => now()->getTimestamp()])
             ->where('periods', ['1H', '24H', '7D', '14D', '30D'])
-            ->where('query', ['sort' => 'time', 'descending' => true])
+            ->where('query', ['sort' => 'time', 'descending' => true, 'open' => null])
             ->missing('group')->missing('summary')->missing('chart')->missing('table'),
     );
 
@@ -90,15 +91,15 @@ it('opens the same view from a shared address', function (string $page): void {
         ->and($props['chart']['starts'])->toHaveCount(28)
         // Exceptions and cache events have no duration, so for them this is not a column to sort by.
         ->and($props['query'])->toBe(in_array($page, ['exceptions', 'cache'], true)
-            ? ['sort' => 'time', 'descending' => true]
-            : ['sort' => 'duration', 'descending' => false]);
+            ? ['sort' => 'time', 'descending' => true, 'open' => null]
+            : ['sort' => 'duration', 'descending' => false, 'open' => null]);
 })->with('group pages');
 
 it('shows the default for whatever it cannot use', function (string $query): void {
     $props = eventPage($this->user, ($this->url)('requests', '/'.md5('1').$query));
 
     expect($props['period']['value'])->toBe('24H')
-        ->and($props['query'])->toBe(['sort' => 'time', 'descending' => true])
+        ->and($props['query'])->toBe(['sort' => 'time', 'descending' => true, 'open' => null])
         ->and($props['table']['page'])->toBe(1);
 })->with([
     'unknown' => '?period=2Y&sort=status&direction=asc&page=x',
@@ -198,6 +199,63 @@ describe('what ran events, and what they ran', function (): void {
         $this->actingAs(User::factory()->create());
         ($this->partial)($url, 'Events/Group', implode(',', $parts))->assertForbidden();
     })->with([['queries', ['callers']], ['commands', ['queries', 'outgoing_requests']]]);
+});
+
+describe('the stack trace of an exception', function (): void {
+    beforeEach(function (): void {
+        $this->frames = [['file' => 'app/Cart.php', 'line' => 88, 'class' => 'App\Cart', 'function' => 'total']];
+        $this->group = ($this->store)('exception', ['class' => 'LogicException', 'frames' => $this->frames, 'execution_id' => (string) Str::uuid7(now())], [1]);
+        $this->page = ($this->url)('exceptions', "/{$this->group}");
+    });
+
+    it('opens by the id that its line has', function (): void {
+        $row = eventPage($this->user, $this->page)['table']['rows'][0];
+
+        expect($row)->not->toHaveKey('frames')
+            ->and($row['open'])->toBe($row['execution']['id'].'.'.(int) now()->subHour()->getPreciseTimestamp(6));
+
+        $props = eventPage($this->user, "{$this->page}?open={$row['open']}", 'opened');
+        expect($props['query']['open'])->toBe($row['open'])
+            ->and($props['opened'])->toBe(['id' => $row['open'], 'frames' => $this->frames]);
+
+        $this->flushSession();
+        $this->actingAs(User::factory()->create());
+        ($this->partial)("{$this->page}?open={$row['open']}", 'Events/Group', 'opened,query')->assertForbidden();
+    });
+
+    it('is empty when none was recorded, and for an exception that is not there', function (): void {
+        $id = Str::uuid7(now()).'.1798600000000000';
+
+        expect(eventPage($this->user, "{$this->page}?open={$id}", 'opened')['opened'])->toBe(['id' => $id, 'frames' => []]);
+    });
+
+    it('is unavailable without ClickHouse', function (): void {
+        config(['laradar.clickhouse.port' => 1]);
+        app()->forgetInstance(ClickHouse::class);
+        Exceptions::fake();
+
+        expect(eventPage($this->user, $this->page.'?open='.Str::uuid7(now()).'.1', 'opened')['opened'])->toBeNull();
+        Exceptions::assertReportedCount(1);
+    });
+
+    it('ignores what is no such id', function (string $open): void {
+        $this->actingAs($this->user)->get("{$this->page}?open={$open}")->assertOk()->assertInertia(
+            fn (AssertableInertia $inertia): AssertableInertia => $inertia->where('query.open', null)->missing('opened'),
+        );
+        expect($this->actingAs($this->user)->get("{$this->page}?open={$open}")->viewData('page')['deferredProps'])->not->toHaveKey('opened');
+    })->with([
+        'a hash' => md5('1').'.1798600000000000',
+        'no time' => '01a2c14b-f42b-7c31-9e0b-5d2f7a4486c1',
+        'a time below 0' => '01a2c14b-f42b-7c31-9e0b-5d2f7a4486c1.-1',
+        'too many digits' => '01a2c14b-f42b-7c31-9e0b-5d2f7a4486c1.17986000000000001',
+        'more after it' => '01a2c14b-f42b-7c31-9e0b-5d2f7a4486c1.1%0Ax',
+    ]);
+
+    it('does not open on the page of another type', function (): void {
+        $page = $this->actingAs($this->user)->get(($this->url)('queries', '/'.md5('1').'?open='.Str::uuid7(now()).'.1'))->viewData('page');
+
+        expect($page['props']['query']['open'])->toBeNull()->and($page['deferredProps'])->not->toHaveKey('opened');
+    });
 });
 
 describe('an open row', function (): void {

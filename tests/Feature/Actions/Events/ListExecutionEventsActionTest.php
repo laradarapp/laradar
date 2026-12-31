@@ -51,7 +51,9 @@ it('lists every kind of event in the order of time', function (): void {
     ($this->store)('query_events', [['at' => 340, 'sql' => 'select 1', 'connection' => 'pgsql', 'duration' => 0]]);
 
     $line = fn (int $offset, string $kind, ?int $duration, string $label, string $detail, bool $hasGroup = true): array => [
-        'offset' => $offset, 'kind' => $kind, 'duration' => $duration, 'label' => $label, 'detail' => $detail, 'group' => $hasGroup ? md5('1') : '', 'attempts' => null,
+        'offset' => $offset, 'kind' => $kind, 'duration' => $duration, 'label' => $label, 'detail' => $detail, 'group' => $hasGroup ? md5('1') : '',
+        // Only what opens a stack trace.
+        'moment' => $kind === 'exception' ? (int) now()->addMicroseconds($offset)->getPreciseTimestamp(6) : null, 'attempts' => null,
     ];
 
     expect(($this->list)())->toBe(['rows' => [

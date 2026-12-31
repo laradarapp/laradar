@@ -1,0 +1,32 @@
+import { createSSRApp, h } from 'vue';
+import { renderToString } from 'vue/server-renderer';
+import { expect, it, vi } from 'vitest';
+import AppStackTrace from './AppStackTrace.vue';
+
+vi.mock('@inertiajs/vue3', () => ({ Link: { render: () => null } }));
+
+const render = (props) => renderToString(createSSRApp({ render: () => h(AppStackTrace, props) }));
+const frames = [
+    { file: 'app/Cart.php', line: 88, class: 'App\\Cart', function: 'total' },
+    { file: 'vendor/a/b.php', line: 3, class: 'A\\B', function: 'run' },
+];
+
+it('shows the frames in order, and which are the application', async () => {
+    const lines = (await render({ opened: { id: 'a', frames } })).split('<li').slice(1);
+
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toContain('title="App\\Cart-&gt;total"').toContain('app/Cart.php:88').toContain('>App<');
+    expect(lines[1]).toContain('B-&gt;run').toContain('vendor/a/b.php:3').not.toContain('>App<');
+});
+
+it.each([
+    [{ opened: { id: 'a', frames: [] } }, 'No stack trace was recorded'],
+    [{ opened: null }, 'cannot reach its event storage'],
+    [{ hasFailed: true }, 'The request for this stack trace failed.'],
+    [{}, 'Loading'],
+])('has one state for %j', async (props, expected) => {
+    const html = await render(props);
+    const states = ['No stack trace was recorded', 'cannot reach its event storage', 'The request for this stack trace failed.', 'Loading'];
+
+    expect(states.filter((state) => html.includes(state))).toEqual([expected]);
+});

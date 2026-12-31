@@ -32,7 +32,7 @@ const line = (changes) => ({ offset: 340, kind: 'query', label: 'select 1', deta
 
 async function render(execution, rows = [line()], total = rows?.length) {
     const html = await renderToString(
-        createSSRApp({ render: () => h(Execution, { period: '7D', execution, timeline: rows && { rows, total } }) }),
+        createSSRApp({ render: () => h(Execution, { period: '7D', query: { open: null }, execution, timeline: rows && { rows, total } }) }),
     );
 
     return html.replace(/<!--.*?-->/g, '');

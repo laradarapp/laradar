@@ -20,7 +20,7 @@ const props = defineProps({
     // Whether the slot `detail` is shown below a row, given its key.
     isOpen: { type: Function, default: () => false },
     // What opens below a row, for the name of its button, given the row. It makes every row open with a click, for which
-    // the table emits "toggle" with its key.
+    // the table emits "toggle" with its key, unless it gives null for the row.
     openLabel: { type: Function, default: null },
     // The rest makes it the table of an event page, with an order, pages, and a search if there is a label for it.
     // { search, sort, descending }
@@ -59,6 +59,13 @@ function ariaSort(column) {
     }
 
     return props.query.descending ? 'descending' : 'ascending';
+}
+
+// A link in the row leads elsewhere, and leaves the row as it is.
+function toggle(event, row) {
+    if (!event.target.closest?.('a')) {
+        emit('toggle', row[props.rowKey]);
+    }
 }
 
 function type(event) {
@@ -142,12 +149,11 @@ function rangeText() {
                             rowClass,
                             {
                                 'bg-sunken': isOpen(row[rowKey]),
-                                'cursor-pointer': openLabel,
-                                'hover:bg-sunken': openLabel,
-                                'shadow-[inset_2px_0_0_var(--accent)]': openLabel && isOpen(row[rowKey]),
+                                'cursor-pointer hover:bg-sunken': openLabel?.(row),
+                                'shadow-[inset_2px_0_0_var(--accent)]': openLabel?.(row) && isOpen(row[rowKey]),
                             },
                         ]"
-                        v-on="openLabel ? { click: () => emit('toggle', row[rowKey]) } : {}"
+                        v-on="openLabel?.(row) ? { click: (event) => toggle(event, row) } : {}"
                     >
                         <td
                             v-for="column in columns"
@@ -164,6 +170,7 @@ function rangeText() {
                         </td>
                         <td v-if="openLabel" class="pr-3">
                             <button
+                                v-if="openLabel(row)"
                                 type="button"
                                 class="ml-auto flex size-5 items-center justify-center text-ink-muted hover:text-ink"
                                 :aria-expanded="isOpen(row[rowKey])"

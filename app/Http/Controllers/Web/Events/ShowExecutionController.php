@@ -32,7 +32,12 @@ final class ShowExecutionController extends Controller
         return Inertia::render('Events/Execution', [
             'team' => new TeamResource($environment->team),
             'environment' => new EnvironmentResource($environment),
-            ...$buildExecutionPage(EventScope::forEnvironment($environment), $execution, $request->period()),
+            ...$buildExecutionPage(
+                EventScope::forEnvironment($environment),
+                $execution,
+                $request->period(),
+                $request->openException('[0-9a-f]{32}'),
+            ),
         ]);
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Web\Events;
 
 use App\Actions\Events\BuildGroupPageAction;
+use App\DTOs\Events\ExecutionIdDto;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Events\ShowEventsRequest;
 use App\Http\Resources\EnvironmentResource;
@@ -34,7 +35,12 @@ final class ShowExceptionGroupController extends Controller
             'team' => new TeamResource($environment->team),
             'environment' => new EnvironmentResource($environment),
             'type' => 'exceptions',
-            ...$buildGroupPage(EventScope::forEnvironment($environment), $definition, $request->toGroupDto($definition, $group)),
+            ...$buildGroupPage(
+                EventScope::forEnvironment($environment),
+                $definition,
+                $request->toGroupDto($definition, $group),
+                $request->openException(ExecutionIdDto::PATTERN),
+            ),
         ]);
     }
 }

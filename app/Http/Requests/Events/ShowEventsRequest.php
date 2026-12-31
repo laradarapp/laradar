@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests\Events;
 
 use App\DTOs\Events\EventPageQueryDto;
+use App\DTOs\Events\OpenExceptionDto;
 use App\DTOs\Events\TableQueryDto;
 use App\Enums\Period;
 use App\Services\ClickHouse\Definitions\EventDefinition;
@@ -35,7 +36,7 @@ final class ShowEventsRequest extends FormRequest
     }
 
     /**
-     * The only part of the query string that the page of an execution has.
+     * The page of an execution has only this and an open exception.
      */
     public function period(): Period
     {
@@ -62,6 +63,16 @@ final class ShowEventsRequest extends FormRequest
         $sorts = array_values(array_intersect(HasGroupPage::EVENT_SORTS, array_keys($definition->eventColumns())));
 
         return $this->pageQuery($sorts, 'time', group: $group);
+    }
+
+    /**
+     * The exception whose stack trace is open, on the page of its group or of its execution.
+     *
+     * @param  string  $pattern  of what names it there beside its time
+     */
+    public function openException(string $pattern): ?OpenExceptionDto
+    {
+        return OpenExceptionDto::from($this->text('open'), $pattern);
     }
 
     /**
