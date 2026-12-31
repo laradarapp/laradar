@@ -2,8 +2,9 @@
 
 For a Laravel developer with a Linux server. You need to know neither PostgreSQL nor ClickHouse.
 
-> The commands of this guide were run on 30 December 2026 with images built locally: on a server with Debian 13, x86_64 and
-> ext4, and in Docker on a Mac with an Apple processor. What is still to be shown stands [at the end](#not-shown-yet).
+> The installation was run on 31 December 2026 with the published release, on a server with Debian 13, x86_64 and ext4. The other commands of
+> this guide were run a day earlier with images built locally, on such a server or in Docker on a Mac with an Apple processor. What is still to be
+> shown stands [at the end](#not-shown-yet).
 
 The version that this guide installs, and the address of its `compose.yaml` and `compose.env.example`. The first commands below use both:
 
@@ -82,8 +83,8 @@ An event counts as accepted once it is in the spool. So none is lost while Click
    docker compose exec app php artisan laradar:user
    ```
 
-6. Open the address and log in. Create an environment: one deployment of one app, such as *Shop, production*. Its settings page
-   shows the token, and what to do in the app.
+6. Open the address and log in. Create an environment: one deployment of one app, such as the application *Shop* and the environment *Production*.
+   Its settings page shows the token, and what to do in the app.
 7. [Connect the app](#connecting-an-app).
 
 **Never type `docker compose down --volumes`** (or `-v`). It deletes both databases, the spool and quarantine for good. Without that option, `down` keeps them.
@@ -193,8 +194,6 @@ The settings page of an environment has these steps too, with its address and to
    ```bash
    composer require laradarapp/laradar-beacon
    ```
-
-   If Composer does not find the package, that README says what to type.
 2. In the app's `.env`, with the token of the environment:
 
    ```ini
@@ -556,8 +555,10 @@ Laradar is away.
    go back, use that old `compose.yaml` with that backup, as in [Restoring](#restoring). Users, teams, environments and tokens that changed since
    the backup are lost then, and apps with a newer token are refused. Whether an older version works with the newer tables of ClickHouse has
    not been tried.
-2. Replace `compose.yaml` by that of the new version, and compare its `compose.env.example` with your `.env` for new settings. **If anything below `networks`
-   has changed, type `docker compose down` first,** without `--volumes`. Otherwise the containers no longer find each other: pages answer `500`, and sending `503`.
+2. Set `VERSION` and `RELEASE` again as at the top of this guide, with the new version: a new shell does not know them any more. Then repeat the first `curl`
+   command of [First steps](#first-steps) in the directory of the install, which replaces `compose.yaml`. **Not the second one:** it would overwrite your `.env`.
+   Compare the `compose.env.example` of the new version with your `.env` for new settings. **If anything below `networks` has changed, type
+   `docker compose down` first,** without `--volumes`. Otherwise the containers no longer find each other: pages answer `500`, and sending `503`.
 3. Then, in this order. If one fails, the rest is not run:
 
    ```bash
@@ -595,6 +596,8 @@ A watcher that runs as a service of its own is upgraded by itself: replace its p
 - On a line slower than about 131 kbit/s a large batch that compresses badly may never arrive. Whoever sends more slowly than
   that is cut off, and whoever sends nothing after 30 seconds. The price of allowing such slow lines: a large body at just that speed holds a web thread for
   about ten minutes, and a page that hangs is stopped only after 700 seconds.
+- While every PHP thread is busy, `/up` does not answer, and a batch that waited for more than 30 seconds can be refused with `408`. The watcher keeps it and sends
+  it again: when this was measured, the batch came 56 seconds late and nothing was lost.
 - The watcher uses no outgoing proxy, and accepts only certificates of public authorities.
 - What the package cannot record stands in the README of laradar-beacon, *Settings for what is recorded* and *What is never recorded*.
 - The pages are made for a desktop screen.
@@ -603,11 +606,11 @@ A watcher that runs as a service of its own is upgraded by itself: replace its p
 
 This section goes once each point was shown with the released image.
 
-- **The published files and image:** `curl` for the two files, and `docker compose pull`. Both were run with addresses on the same machine only.
-- **The download of the watcher** by `php artisan laradar:watch`. It was run with an address on the same machine only.
+- **[Upgrading](#upgrading), [backups](#backups) and [restoring](#restoring) with the published image.** They were run with images built locally.
 - **A Linux server with an arm64 processor.** The image was run on arm64 in Docker on a Mac only.
 - **XFS below the volumes.** The server had ext4.
 - **A proxy on a Linux server, outside of Docker,** and the address of the gateway that it seems to come from. This was shown on the Mac.
 - **Limits of their own for two visitors over IPv4** who come from two other machines.
 - **A server whose kernel was started without IPv6.** The network of Laradar asks for it. With IPv6 only switched off by `sysctl`, everything starts.
-- **[A stuck batch](#a-stuck-batch), [replaying](#replaying-quarantine) and [purging](#purging-quarantine) quarantine on a Linux server.** They were run as written on the Mac.
+- **[A stuck batch](#a-stuck-batch), [replaying](#replaying-quarantine) and [purging](#purging-quarantine) quarantine with the published image, and on a Linux server.** They were run as written on the Mac, with an image built locally.
+- **A power cut.** The server was restarted in the orderly way only.
