@@ -96,6 +96,71 @@ it('stores rows of more than 100 days once when the same insert is sent twice', 
     }
 })->with(['request_events', 'cache_events']);
 
+it('finds the rows of an execution through an index', function (string $table): void {
+    [$index] = $this->clickHouseRows(<<<SQL
+        SELECT expr, type_full, toUInt32(granularity) AS granularity FROM system.data_skipping_indices
+        WHERE database = currentDatabase() AND table = '{$table}' AND name = 'execution_id'
+        SQL);
+    app(ClickHouse::class)->insert($table, [$row = ($this->row)($table, now())], Str::uuid7().":{$table}");
+
+    $explained = implode("\n", array_column($this->clickHouseRows(<<<SQL
+        EXPLAIN indexes = 1 SELECT count() FROM {$table}
+        WHERE environment_uuid = '{$this->environmentUuid}' AND execution_id = '{$row['execution_id']}'
+        SETTINGS use_query_condition_cache = 0
+        SQL), 'explain'));
+
+    expect($index)->toBe(['expr' => 'execution_id', 'type_full' => 'bloom_filter(0.001)', 'granularity' => 1])
+        ->and($explained)->toMatch('/Skip[\s│]+Name: execution_id/u');
+})->with('event tables');
+
+it('builds the index for the parts that were there before it', function (): void {
+    // The statements of the migrations, for a copy of the table.
+    $statements = array_map(function (string $migration): string {
+        preg_match("/<<<'SQL'\n(.*?)\n\s*SQL/s", File::get(glob(database_path("migrations/*_{$migration}.php"))[0]), $matches);
+
+        return str_replace('query_events', 'query_events_copy', trim($matches[1]));
+    }, ['index_query_events_by_execution', 'build_execution_index_of_query_events']);
+    $part = fn (): array => $this->clickHouseRows(<<<'SQL'
+        SELECT min_block_number AS block, secondary_indices_compressed_bytes > 0 AS has_index FROM system.parts
+        WHERE database = currentDatabase() AND table = 'query_events_copy' AND active
+        SQL);
+    $clickHouse = app(ClickHouse::class);
+
+    try {
+        $clickHouse->statement('CREATE TABLE query_events_copy AS query_events');
+        $clickHouse->statement('ALTER TABLE query_events_copy DROP INDEX execution_id');
+        $clickHouse->insert('query_events_copy', [($this->row)('query_events', now())], Str::uuid7().':query_events_copy');
+        [$before] = $part();
+        expect($before['has_index'])->toBe(0);
+
+        // Each can be repeated, as after a failure.
+        foreach ([$statements[0], ...$statements, $statements[1]] as $statement) {
+            $clickHouse->statement($statement);
+        }
+
+        $giveUpAt = microtime(true) + 10;
+
+        do {
+            usleep(50_000);
+            $after = $part();
+        } while ($after[0]['has_index'] === 0 && microtime(true) < $giveUpAt);
+
+        expect($after)->toBe([['block' => $before['block'], 'has_index' => 1]]);
+    } finally {
+        $clickHouse->statement('DROP TABLE IF EXISTS query_events_copy SYNC');
+    }
+});
+
+it('builds the index in every table', function (string $table): void {
+    $statements = array_map(
+        fn (string $path): string => File::get($path),
+        glob(database_path("migrations/2026_12_31_*_of_{$table}.php")),
+    );
+
+    expect($statements)->toHaveCount(1)
+        ->and($statements[0])->toContain("ALTER TABLE {$table} MATERIALIZE INDEX IF EXISTS execution_id\n");
+})->with('event tables');
+
 it('has one way to insert into any table, which allows any number of days', function (): void {
     $inserts = [];
 
