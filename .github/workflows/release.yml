@@ -1,0 +1,70 @@
+# Publishes the image of Laradar when a version is tagged: v0.1.0, or v0.1.0-rc.1 for a trial of it.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/laradarapp/laradar
+
+jobs:
+  # One image on a machine of each processor, published without a tag.
+  image:
+    strategy:
+      matrix:
+        include:
+          - { processor: x86_64, runner: ubuntu-24.04 }
+          - { processor: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+    # A name for each processor, or one would replace the other.
+    outputs:
+      x86_64: ${{ steps.image.outputs.x86_64 }}
+      arm64: ${{ steps.image.outputs.arm64 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Compare the tag with compose.yaml
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          grep --fixed-strings --line-regexp "  image: $IMAGE:${version%%-*}" compose.yaml
+
+      - name: Log in to the registry
+        env:
+          TOKEN: ${{ github.token }}
+        run: echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+
+      - name: Build and publish the image
+        id: image
+        run: |
+          docker buildx create --use
+          docker buildx build --provenance=false \
+            --output "type=image,name=$IMAGE,push-by-digest=true,name-canonical=true,push=true" \
+            --metadata-file "$RUNNER_TEMP/image.json" .
+          digest=$(jq --exit-status --raw-output '."containerimage.digest"' "$RUNNER_TEMP/image.json")
+          echo "${{ matrix.processor }}=$digest" >>"$GITHUB_OUTPUT"
+
+  # Both under the version of the tag. This is the only tag that is made.
+  release:
+    needs: image
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Log in to the registry
+        env:
+          TOKEN: ${{ github.token }}
+        run: echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+
+      - name: Join the images of both processors
+        env:
+          X86_64: ${{ needs.image.outputs.x86_64 }}
+          ARM64: ${{ needs.image.outputs.arm64 }}
+        run: docker buildx imagetools create --tag "$IMAGE:${GITHUB_REF_NAME#v}" "$IMAGE@$X86_64" "$IMAGE@$ARM64"
