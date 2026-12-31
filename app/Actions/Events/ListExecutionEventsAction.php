@@ -1,0 +1,132 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Actions\Events;
+
+use App\DTOs\Events\ExecutionIdDto;
+use App\Services\ClickHouse\ClickHouse;
+use App\Services\ClickHouse\EventScope;
+
+/**
+ * Lists what was recorded during one execution, in the order of time. A ClickHouse failure is not caught: an empty list
+ * would read as "nothing happened".
+ */
+final readonly class ListExecutionEventsAction
+{
+    public const int LIMIT = 500;
+
+    private const int HOUR = 3_600;
+
+    private const int DAY = 86_400;
+
+    /**
+     * The conditions stand in every part of the union, where they reach the primary key and the index. The service adds the
+     * environment outside as well, and binds this value.
+     */
+    private const string CONDITION = 'WHERE environment_uuid = {environment_uuid:UUID} AND execution_id = {execution:String} '
+        ."AND timestamp >= {from:DateTime('UTC')} AND timestamp < {until:DateTime('UTC')}";
+
+    /**
+     * What each table says of an event: its kind, a label, a detail, the hash of its group if that has a page of its own, and
+     * its duration. Labels are cut here: 500 whole statements can be 16 MB.
+     */
+    private const array TABLES = [
+        'query_events' => ["'query'", 'sql', 'toString(connection)', 'toString(group_hash)', 'toNullable(duration)'],
+        'outgoing_request_events' => ["'outgoing_request'", 'host', 'toString(status)', 'toString(group_hash)', 'toNullable(duration)'],
+        'mail_events' => ["'mail'", 'class', "''", "''", 'toNullable(duration)'],
+        'notification_events' => ["'notification'", 'class', 'toString(channel)', "''", 'toNullable(duration)'],
+        'queued_job_events' => ["'queued_job'", 'class', 'toString(queue)', 'toString(group_hash)', 'NULL'],
+        'cache_events' => ["'cache_event'", 'key', 'toString(event)', "''", 'NULL'],
+        'log_events' => ["'log'", 'message', 'toString(level)', "''", 'NULL'],
+        'exception_events' => ["'exception'", 'class', "concat(if(handled = 1, 'Handled: ', 'Unhandled: '), message)", "''", 'NULL'],
+    ];
+
+    public function __construct(private ClickHouse $clickHouse) {}
+
+    /**
+     * @param  array<string, mixed>|null  $execution  as FindExecutionsAction gives it, or null if it has no record of its own
+     * @return array{rows: list<array<string, mixed>>, total: int} the first rows only. `offset` is in whole microseconds from
+     *                                                             the start of the execution or, where that is unknown, from
+     *                                                             the first event. It is never below 0
+     */
+    public function __invoke(EventScope $scope, ExecutionIdDto $id, ?array $execution): array
+    {
+        $values = $this->values($id, $execution);
+        $rows = $this->rows($scope, $values);
+        // A record without a duration is stamped with its end.
+        $origin = isset($execution['duration']) ? $execution['moment'] : $rows[0]['moment'] ?? 0;
+
+        return [
+            'rows' => array_map(fn (array $row): array => [
+                // Two clocks can differ by a few microseconds.
+                'offset' => max(0, $row['moment'] - $origin),
+                ...array_diff_key($row, ['moment' => 0]),
+            ], $rows),
+            'total' => count($rows) < self::LIMIT ? count($rows) : $this->total($scope, $values),
+        ];
+    }
+
+    /**
+     * @param  array<string, string|int>  $values
+     * @return list<array<string, mixed>>
+     */
+    private function rows(EventScope $scope, array $values): array
+    {
+        return $this->clickHouse->select(
+            $scope,
+            $this->events(),
+            ['r.kind', 'toUnixTimestamp64Micro(r.timestamp) AS moment', 'r.duration', 'r.label', 'r.detail', 'r.hash AS group'],
+            'ORDER BY r.timestamp, r.kind, r.label LIMIT '.self::LIMIT,
+            $values,
+        );
+    }
+
+    /**
+     * @param  array<string, string|int>  $values
+     */
+    private function total(EventScope $scope, array $values): int
+    {
+        [$row] = $this->clickHouse->select($scope, $this->events(), ['count() AS total'], '', $values);
+
+        return (int) $row['total'];
+    }
+
+    /**
+     * One union, so that the order and the limit hold over all kinds.
+     */
+    private function events(): string
+    {
+        $parts = array_map(function (array $columns, string $table): string {
+            [$kind, $label, $detail, $hash, $duration] = $columns;
+
+            return "SELECT environment_uuid, timestamp, {$kind} AS kind, substringUTF8({$label}, 1, 500) AS label, "
+                ."substringUTF8({$detail}, 1, 500) AS detail, {$hash} AS hash, {$duration} AS duration FROM {$table} ".self::CONDITION;
+        }, self::TABLES, array_keys(self::TABLES));
+
+        return '('.implode(' UNION ALL ', $parts).') AS r';
+    }
+
+    /**
+     * The days in which the events are looked for follow from the execution, so that a read touches few of them. Work goes on
+     * after the response of a request.
+     *
+     * @param  array<string, mixed>|null  $execution
+     * @return array<string, string|int>
+     */
+    private function values(ExecutionIdDto $id, ?array $execution): array
+    {
+        if ($execution === null) {
+            return ['execution' => $id->id, 'from' => $id->moment - self::DAY, 'until' => $id->moment + self::DAY];
+        }
+
+        $start = intdiv($execution['moment'], 1_000_000);
+        $end = intdiv($execution['moment'] + ($execution['duration'] ?? 0), 1_000_000);
+
+        return [
+            'execution' => $id->id,
+            'from' => min($id->moment, $start) - self::HOUR,
+            'until' => max($id->moment, $end) + self::DAY,
+        ];
+    }
+}

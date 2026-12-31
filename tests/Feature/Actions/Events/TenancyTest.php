@@ -3,11 +3,14 @@
 declare(strict_types=1);
 
 use App\Actions\Events\ChartEventsAction;
+use App\Actions\Events\FindExecutionsAction;
 use App\Actions\Events\FindGroupAction;
 use App\Actions\Events\ListEventGroupsAction;
+use App\Actions\Events\ListExecutionEventsAction;
 use App\Actions\Events\ListGroupEventsAction;
 use App\Actions\Events\ListLogsAction;
 use App\Actions\Events\SummariseEventsAction;
+use App\DTOs\Events\ExecutionIdDto;
 use App\DTOs\Events\TableQueryDto;
 use App\Enums\Period;
 use App\Models\Environment;
@@ -76,6 +79,34 @@ it('reads the events of one environment only', function (EventDefinition $defini
             ->and($figures)->not->toBe($ofOther[$part], "The {$part} would not show a leak");
     }
 })->with('event definitions')->with([Period::Hour, Period::Day]);
+
+it('reads an execution and its events of one environment only, also when another has the same id', function (): void {
+    [$own, $other] = Environment::factory()->count(2)->create();
+    $id = (string) Str::uuid7(now());
+    // The other one has more events than fit on a page, so that their total is counted as well.
+    $store = function (Environment $environment, string $name, int $count) use ($id): void {
+        $insert = fn (string $table, array $rows) => app(ClickHouse::class)->insert($table, array_map(fn (array $row): array => [
+            'environment_uuid' => $environment->uuid, 'group_hash' => md5('1'), 'execution_id' => $id,
+            'timestamp' => now()->format('Y-m-d H:i:s.u'), ...$row,
+        ], $rows), Str::uuid7().":{$table}");
+        $insert('command_events', [['name' => $name]]);
+        $insert('query_events', array_fill(0, $count, ['sql' => $name]));
+        $insert('cache_events', [['key' => $name]]);
+    };
+    $read = function (Environment $environment) use ($id): array {
+        $scope = EventScope::forEnvironment($environment);
+        $execution = app(FindExecutionsAction::class)($scope, [$id])[$id] ?? null;
+        $events = app(ListExecutionEventsAction::class)($scope, ExecutionIdDto::from($id), $execution);
+
+        return [$execution['name'] ?? null, array_values(array_unique(array_column($events['rows'], 'label'))), $events['total']];
+    };
+
+    $store($other, 'other', 600);
+    expect($read($own))->toBe([null, [], 0])->and($read($other))->toBe(['other', ['other'], 601]);
+
+    $store($own, 'own', 500);
+    expect($read($own))->toBe(['own', ['own'], 501]);
+});
 
 it('proves this for every definition', function (): void {
     $defined = array_map(
