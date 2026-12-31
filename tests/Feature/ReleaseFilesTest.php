@@ -41,11 +41,14 @@ it('lets the web server pass on the largest batch', function (): void {
 });
 
 it('ends a request that does not arrive before PHP gives up on it', function (): void {
-    preg_match('/^\s*read_body (\d+)s$/m', file_get_contents(base_path('Caddyfile')), $arrival);
+    $caddyfile = file_get_contents(base_path('Caddyfile'));
+    preg_match('/^\s*read_body (\d+)s$/m', $caddyfile, $arrival);
     $php = parse_ini_file(base_path('docker-php.ini'));
 
-    // Without the first, a silent client keeps a thread for ever. PHP needs its usual 30 seconds on top of it.
-    expect($arrival)->toHaveCount(2)
+    // The rate ends slow and silent clients, those that wait for a thread included. The other is the longest that anything
+    // may take to arrive, and PHP needs its usual 30 seconds on top of it.
+    expect($caddyfile)->toMatch('/^\ttimeouts \{\n\t\tread_timeout 30s 16384\n\t\}$/m')
+        ->and($arrival)->toHaveCount(2)
         ->and((int) $php['max_execution_time'])->toBe((int) $arrival[1] + 30);
 });
 

@@ -592,8 +592,9 @@ A watcher that runs as a service of its own is upgraded by itself: replace its p
 
 - One server. Laradar cannot be spread over several.
 - A batch may have 9 MiB. The watcher keeps to it; a proxy in between has to allow it.
-- On a line slower than about 131 kbit/s a large batch that compresses badly may never arrive. The price of allowing such slow lines: a client that keeps
-  sending slowly can hold a web thread for up to 670 seconds, and a page that hangs is stopped only after 700.
+- On a line slower than about 131 kbit/s a large batch that compresses badly may never arrive. Whoever sends more slowly than
+  that is cut off, and whoever sends nothing after 30 seconds. The price of allowing such slow lines: a large body at just that speed holds a web thread for
+  about ten minutes, and a page that hangs is stopped only after 700 seconds.
 - The watcher uses no outgoing proxy, and accepts only certificates of public authorities.
 - What the package cannot record stands in the README of laradar-beacon, *Settings for what is recorded* and *What is never recorded*.
 - The pages are made for a desktop screen.

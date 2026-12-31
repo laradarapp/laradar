@@ -12,10 +12,8 @@
 			}
 		}
 	}
-	# How long a request may take to arrive as a whole. One that arrives slowly keeps one of the few PHP threads for as
-	# long, and PHP cannot stop waiting for it. A line of 16 KiB a second (131 kbit/s) has to be able to deliver any batch:
-	# 9 MiB take 576 seconds then, for which the watcher allows 606, and this is a minute more. A client that sends nothing
-	# at all is cut off sooner, after a minute without progress, which is a default of the web server.
+	# The longest that any request may take to arrive: the 10 MiB that are let in below, at the lowest rate allowed there.
+	# That rate is what ends a slow or silent client. "timeouts" below says more.
 	servers {
 		# Not h3: it needs port 443 over UDP, which compose.yaml does not publish, so browsers would be sent there in vain.
 		protocols h1 h2
@@ -35,6 +33,15 @@
 	# Above the 9 MiB that Laradar accepts, so that Laradar itself refuses what is too large. "MB" would be smaller.
 	request_body {
 		max_size 10MiB
+	}
+	# A client that sends slowly or nothing keeps one of the few PHP threads, and PHP cannot stop waiting for it. So a sender
+	# gets 30 seconds from the arrival of its request, and one more for every 16 KiB that it has sent: about ten minutes for
+	# 9 MiB. The rate matters for silent clients too. Without it the time begins only once a thread reads, so those that wait
+	# for a thread are not timed, and hold up everybody for a minute more with each round of them.
+	# Caddy calls this directive experimental: look at it again with every new version of the base image. Change it only
+	# together with read_body above, max_execution_time in docker-php.ini and the time limit of laradar-watcher.
+	timeouts {
+		read_timeout 30s 16384
 	}
 	import laradar
 }
