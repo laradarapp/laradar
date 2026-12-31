@@ -13,7 +13,7 @@ x-logging: &logging
 
 x-laradar: &laradar
   # The version of Laradar, named only here: both processes always run the same one.
-  image: ghcr.io/laradarapp/laradar:0.1.0
+  image: ghcr.io/laradarapp/laradar:0.2.0
   logging: *logging
   # Not "on-failure": the drainer ends every hour without a fault, and has to be started again.
   restart: unless-stopped

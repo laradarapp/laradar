@@ -9,7 +9,7 @@ For a Laravel developer with a Linux server. You need to know neither PostgreSQL
 The version that this guide installs, and the address of its `compose.yaml` and `compose.env.example`. The first commands below use both:
 
 ```bash
-VERSION=0.1.0
+VERSION=0.2.0
 RELEASE="https://raw.githubusercontent.com/laradarapp/laradar/v$VERSION"
 ```
 
@@ -568,6 +568,9 @@ Laradar is away.
    docker compose up -d &&
    docker compose exec drain php artisan laradar:drain --retry-quarantined
    ```
+
+   `migrate` returns at once. From 0.1.0, ClickHouse then builds an index over the events that are already stored, in the background. Until it is
+   done, the page of one request or job is slower for those events, and shows the same.
 
    The last one stores what the older version could not read. If you once moved a batch to quarantine by hand, it is tried again as well: see
    [Replaying quarantine](#replaying-quarantine).

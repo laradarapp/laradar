@@ -24,6 +24,11 @@ const RELEASES = [
         'cache_event', 'command', 'exception', 'job_attempt', 'log', 'mail', 'notification', 'outgoing_request', 'query',
         'queued_job', 'request', 'scheduled_task', 'user',
     ],
+    // Reads and writes what 0.1.0 does.
+    '0.2.0' => [
+        'cache_event', 'command', 'exception', 'job_attempt', 'log', 'mail', 'notification', 'outgoing_request', 'query',
+        'queued_job', 'request', 'scheduled_task', 'user',
+    ],
 ];
 
 it('reads every record that a release accepted', function (string $release, array $types): void {
@@ -83,6 +88,19 @@ it('reads what a release set aside', function (string $release, array $entries):
         ->toBe($entries);
 })->with([
     '0.1.0' => ['0.1.0', [
+        [
+            'line' => 3,
+            'reason' => 'The record has an unknown version or type.',
+            'data' => '{"v":1,"type":"broadcast","timestamp":1798539310123456,"channel":"orders"}',
+        ],
+        // A whole batch that was cut off.
+        [
+            'line' => 0,
+            'reason' => 'The batch is damaged after line 1.',
+            'data' => hex2bin('1f8b0800000000000013abaee5020006b0a1dd'),
+        ],
+    ]],
+    '0.2.0' => ['0.2.0', [
         [
             'line' => 3,
             'reason' => 'The record has an unknown version or type.',
