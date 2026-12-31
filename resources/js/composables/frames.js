@@ -17,7 +17,7 @@ export function describeFrame({ file, line, class: className, function: name }) 
 
     return {
         name: nameIn(shortClassName(className)) || '–',
-        whole: nameIn(className) || 'Outside any function',
+        whole: nameIn(className) || 'Function not known',
         place: file === '' ? 'PHP itself' : `${file}:${line}`,
         isApp: isApp(file),
     };
