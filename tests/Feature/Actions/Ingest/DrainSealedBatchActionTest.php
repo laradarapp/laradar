@@ -58,6 +58,44 @@ it('stores a receipt for every batch, once', function (): void {
         ->toMatchArray(['rows' => 3, 'summarised_rows' => 3, 'received' => 3, 'receipts' => 3]);
 });
 
+it('stores what ran each event, the attempt, the server and the frames', function (): void {
+    [$environmentUuid] = $this->acceptBatch(recentBatch('chunk-all-types.ndjson', 'chunk-background.ndjson'));
+
+    ($this->drain)(($this->seal)());
+
+    $stored = fn (string $table, string $columns): array => array_map(array_values(...), $this->clickHouseRows(
+        "SELECT {$columns} FROM {$table} WHERE environment_uuid = '{$environmentUuid}' ORDER BY timestamp",
+    ));
+    $caller = 'execution_type, execution_name';
+    $request = ['request', 'POST /orders'];
+    $job = ['job', 'App\Jobs\ChargeCustomer'];
+
+    expect($stored('query_events', $caller))->toBe([$request])
+        ->and($stored('cache_events', $caller))->toBe([$request])
+        ->and($stored('queued_job_events', $caller))->toBe([$request])
+        // The second of each does not say what ran it.
+        ->and($stored('outgoing_request_events', $caller))->toBe([$request, ['', '']])
+        ->and($stored('mail_events', $caller))->toBe([$job, ['', '']])
+        ->and($stored('notification_events', $caller))->toBe([$job])
+        ->and($stored('job_attempt_events', "attempt, server, {$caller}"))->toBe([
+            [1, 'worker-1', ...$job], [2, 'worker-1', ...$job], [1, 'worker-1', 'job', 'App\Jobs\ImportCatalogue'],
+        ])
+        ->and(array_unique(array_column($stored('command_events', 'server'), 0)))->toBe(['worker-1'])
+        ->and(array_unique(array_column($stored('scheduled_task_events', 'server'), 0)))->toBe(['worker-1'])
+        ->and($stored('request_events', 'server'))->toBe([['web-1']]);
+
+    $frames = [];
+
+    foreach (explode("\n", formatFixture('chunk-all-types.ndjson').formatFixture('chunk-background.ndjson')) as $line) {
+        $frames[] = json_decode($line, true)['frames'] ?? null;
+    }
+
+    expect(array_map(
+        fn (array $row): array => [json_decode($row[0], true), ...array_slice($row, 1)],
+        $stored('exception_events', "frames, {$caller}"),
+    ))->toBe(array_map(null, array_values(array_filter($frames)), ['request', 'job'], ['POST /orders', 'App\Jobs\ImportCatalogue']));
+});
+
 it('stores a batch of every type', function (): void {
     $all = $this->acceptBatch(recentBatch('chunk-all-types.ndjson', 'chunk-background.ndjson'));
     $requests = $this->acceptBatch(recentBatch(), $all[0]);
