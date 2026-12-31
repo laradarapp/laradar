@@ -1,6 +1,6 @@
 import { createSSRApp, h } from 'vue';
 import { renderToString } from 'vue/server-renderer';
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import AppEventChart from './AppEventChart.vue';
 
 const drawn = vi.hoisted(() => ({}));
@@ -22,6 +22,8 @@ const props = {
         { key: 'errors', label: '5xx', colour: '--error' },
     ],
 };
+
+afterEach(() => vi.unstubAllEnvs());
 
 async function draw(changes = {}) {
     const html = await renderToString(createSSRApp({ render: () => h(AppEventChart, { ...props, ...changes }) }));
@@ -49,4 +51,19 @@ it('draws a line on axes of its own, below the bars', async () => {
     expect(option.yAxis[1]).toMatchObject({ gridIndex: 1, min: 0 });
     expect(line.data).toEqual([{ value: 62_000, symbol: 'circle' }, null]);
     expect(html).toContain('h-[232px]').toContain('Highest p95 duration 62 ms.');
+});
+
+it('has a label for every bar, inside the chart, with the recorded numbers', async () => {
+    vi.stubEnv('TZ', 'UTC');
+    const text = ({ tooltip }, dataIndex) => tooltip.formatter([{ dataIndex, value: 99 }]).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+
+    const { option } = await draw();
+    expect(option.tooltip).toMatchObject({ trigger: 'axis', confine: true });
+    expect(text(option, 0)).toBe('1 Jan, 00:00 to 01:00 1/2/3xx 1 5xx 1 Total 2');
+    expect(text(option, 1)).toBe('1 Jan, 01:00 to now 1/2/3xx 0 5xx 0 Total 0');
+
+    const withLine = (await draw({ line: { key: 'p95', label: 'p95 duration', colour: '--ink-muted' } })).option;
+    expect(withLine.tooltip).toMatchObject({ trigger: 'axis', confine: true });
+    expect(text(withLine, 0)).toBe('1 Jan, 00:00 to 01:00 1/2/3xx 1 5xx 1 Total 2 p95 duration 62 ms');
+    expect(text(withLine, 1)).toBe('1 Jan, 01:00 to now 1/2/3xx 0 5xx 0 Total 0 p95 duration –');
 });

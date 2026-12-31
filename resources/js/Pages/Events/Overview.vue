@@ -121,11 +121,16 @@ const outcomes = [
 
 const outcomesOf = (job) => outcomes.filter(({ key }) => job[key] > 0);
 
-/** Says in words what the bar of a job shows. */
-const describeOutcomes = (job) =>
-    outcomesOf(job)
-        .map(({ key }) => `${formatCount(job[key])} ${key}`)
-        .join(', ') || 'Never tried';
+/** Says in words what the bar of a job shows, such as "12 processed, 1 failed, 13 in all". */
+function describeOutcomes(job) {
+    const parts = outcomesOf(job).map(({ key }) => `${formatCount(job[key])} ${key}`);
+
+    if (parts.length === 0) {
+        return 'Never tried';
+    }
+
+    return [...parts.reverse(), ...(parts.length > 1 ? [`${formatCount(job.total)} in all`] : [])].join(', ');
+}
 
 const exceptionsLink = computed(() => {
     const { groups } = props.summary.exceptions;
@@ -200,7 +205,12 @@ const exceptionsLink = computed(() => {
                     <span class="max-w-1/2 shrink-0 truncate text-ink-faint"><span class="sr-only">queue </span>{{ row.queue }}</span>
                 </span>
                 <!-- Each part is visible however small its share is. -->
-                <span class="flex h-1.5 w-30 shrink-0 overflow-hidden rounded-[3px] bg-sunken" role="img" :aria-label="describeOutcomes(row)">
+                <span
+                    class="flex h-1.5 w-30 shrink-0 overflow-hidden rounded-[3px] bg-sunken"
+                    role="img"
+                    :aria-label="describeOutcomes(row)"
+                    :title="describeOutcomes(row)"
+                >
                     <span
                         v-for="{ key, colour } in outcomesOf(row)"
                         :key="key"

@@ -107,7 +107,7 @@ it('is not empty while the only event is a queued job', async () => {
 
     expect(text(html)).toContain('\nChargeCustomer\nqueue\npayments\n0\nattempts,\n0\nfailed, average\n–\n');
     expect(text(html)).toContain('No exceptions in this period.').toContain('Average duration\n–\np95 –\n').not.toContain('µs');
-    expect(html).toContain('title="App\\Jobs\\ChargeCustomer, queue payments"').toContain('aria-label="Never tried"').not.toMatch(/bg-(chart-bar|warning|error) min-w/);
+    expect(html).toContain('title="App\\Jobs\\ChargeCustomer, queue payments"').toContain('title="Never tried"').not.toMatch(/bg-(chart-bar|warning|error) min-w/);
 });
 
 it('is empty without requests, exceptions and jobs', async () => {
@@ -119,13 +119,13 @@ it('draws the attempts of a job by how they ended, and says the same', async () 
         id, job: 'App\\Jobs\\ChargeCustomer', processed, released, failed, total: processed + released + failed, average: 1_000,
     });
     const html = await render({}, { jobs: [job('a', 99_998, 1, 1), job('b', 0, 3, 0), job('c', 4, 0, 0)] });
-    const bars = [...html.matchAll(/role="img" aria-label="([^"]+)">(.*?)<\/span><!--\]--><\/span>/g)].map(([, label, parts]) => [
+    const bars = [...html.matchAll(/role="img" aria-label="([^"]+)" title="\1">(.*?)<\/span><!--\]--><\/span>/g)].map(([, label, parts]) => [
         label,
         [...parts.matchAll(/class="bg-([\w-]+) min-w-0\.5[^"]*" style="flex-grow:(\d+)/g)].map(([, colour, share]) => `${colour} ${share}`),
     ]);
 
     expect(bars).toEqual([
-        ['1 failed, 1 released, 99,998 processed', ['error 1', 'warning 1', 'chart-bar 99998']],
+        ['99,998 processed, 1 released, 1 failed, 100,000 in all', ['error 1', 'warning 1', 'chart-bar 99998']],
         ['3 released', ['warning 3']],
         ['4 processed', ['chart-bar 4']],
     ]);

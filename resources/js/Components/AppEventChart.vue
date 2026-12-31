@@ -1,14 +1,14 @@
 <script setup>
 import { computed, onMounted, onUnmounted, shallowRef } from 'vue';
 import { BarChart, LineChart } from 'echarts/charts';
-import { GridComponent } from 'echarts/components';
+import { GridComponent, TooltipComponent } from 'echarts/components';
 import { use } from 'echarts/core';
 import { CanvasRenderer } from 'echarts/renderers';
 import VChart from 'vue-echarts';
-import { barLengths, chartLabels, describeChart, linePoints } from '@/composables/chart.js';
+import { barLengths, chartLabels, describeBar, describeChart, hoverLabel, linePoints, tooltip } from '@/composables/chart.js';
 import { watchColours } from '@/composables/watchColours.js';
 
-use([BarChart, LineChart, GridComponent, CanvasRenderer]);
+use([BarChart, LineChart, GridComponent, TooltipComponent, CanvasRenderer]);
 
 // Of the bars, without the margin above them. The boxes below follow from it.
 const PLOT_HEIGHT = 176;
@@ -46,8 +46,16 @@ const lengths = computed(() =>
     ),
 );
 
+/** For ECharts, which knows only the drawn lengths: it says which bar, and the numbers come from the chart itself. */
+function labelOf([{ dataIndex }]) {
+    const { time, rows } = describeBar(props.chart, props.series, props.line, props.width, dataIndex);
+
+    return hoverLabel(time, rows);
+}
+
 const bars = computed(() => ({
     animation: false,
+    tooltip: { ...tooltip, confine: true, formatter: labelOf },
     grid: { top: 4, right: 0, bottom: 0, left: 0 },
     xAxis: { type: 'category', show: false, data: props.chart.starts },
     yAxis: { type: 'value', show: false, max: 'dataMax' },
@@ -66,11 +74,11 @@ const option = computed(() => {
         return bars.value;
     }
 
-    const { grid, xAxis, yAxis, series } = bars.value;
+    const { grid, xAxis, yAxis, series, ...rest } = bars.value;
     const color = colours.value[props.line.colour];
 
     return {
-        animation: false,
+        ...rest,
         grid: [
             { ...grid, bottom: 'auto', height: PLOT_HEIGHT },
             { top: 192, right: 0, bottom: 0, left: 0 },
@@ -98,7 +106,8 @@ const option = computed(() => {
 
 <template>
     <div class="flex flex-col gap-2">
-        <div :class="line ? 'h-[232px]' : 'h-[180px]'" role="img" :aria-label="describeChart(title, series, chart.series, line)">
+        <!-- ECharts lifts its label above everything, but only inside this box. -->
+        <div class="isolate" :class="line ? 'h-[232px]' : 'h-[180px]'" role="img" :aria-label="describeChart(title, series, chart.series, line)">
             <VChart :option="option" autoresize />
         </div>
         <div class="relative h-3.5 text-[11px] leading-[1.2] text-ink-faint" aria-hidden="true">

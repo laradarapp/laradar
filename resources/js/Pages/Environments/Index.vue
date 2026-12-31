@@ -99,6 +99,15 @@ const strip = computed(() => [
     },
 ]);
 
+// The time of each point of a line, from 29 days ago until today.
+const dayOf = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const spansOf = (days) =>
+    days.map((_, index) => {
+        const age = days.length - 1 - index;
+
+        return age === 0 ? 'Today so far' : `${dayOf.format(today.getTime() - age * 86_400_000)} (UTC)`;
+    });
+
 function describeDays(days) {
     const total = days.reduce((sum, events) => sum + events, 0);
 
@@ -144,7 +153,7 @@ function describeDays(days) {
             </span>
         </template>
         <template v-if="figures" #days="{ row }">
-            <span class="flex justify-end"><AppSparkline :values="row.days" :label="describeDays(row.days)" /></span>
+            <span class="flex justify-end"><AppSparkline :values="row.days" :spans="spansOf(row.days)" :label="describeDays(row.days)" /></span>
         </template>
     </AppTable>
 </template>

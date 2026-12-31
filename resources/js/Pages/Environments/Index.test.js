@@ -12,7 +12,8 @@ vi.mock('@inertiajs/vue3', () => ({
     router: { on: (name, listener) => ((listeners[name] = listener), () => {}) },
     usePage: () => current,
 }));
-vi.mock('vue-echarts', () => ({ default: () => null }));
+const drawn = vi.hoisted(() => []);
+vi.mock('vue-echarts', () => ({ default: (_, { attrs }) => (drawn.push(attrs.option), null) }));
 
 const environments = [
     { uuid: 'abc', name: 'API', classification: 'Testing', team: 'Billing' },
@@ -107,4 +108,13 @@ it('has a strip for a user without environments', async () => {
     const page = await texts({ environments: [], figures: [] });
 
     expect(page).toContain('No environments yet.').not.toContain('0 receiving events');
+});
+
+it('names the day of each point, in UTC', async () => {
+    drawn.length = 0;
+    await html({ figures: { def: figures.def } });
+    const [{ tooltip }] = drawn;
+    const day = (dataIndex) => tooltip.formatter([{ dataIndex }]).match(/font-semibold">([^<]*)</)[1];
+
+    expect([day(0), day(28), day(29)]).toEqual(['1 Dec (UTC)', '29 Dec (UTC)', 'Today so far']);
 });

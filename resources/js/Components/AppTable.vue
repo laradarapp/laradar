@@ -70,7 +70,8 @@ function rangeText() {
 </script>
 
 <template>
-    <div class="overflow-hidden rounded-lg border border-line bg-surface">
+    <!-- The label of a chart in a cell stays inside data-card, and above the rows but not above the rest of the page. -->
+    <div data-card class="isolate overflow-hidden rounded-lg border border-line bg-surface">
         <slot name="heading" />
         <div v-if="query" class="flex h-13 items-center justify-between border-b border-line px-4">
             <div class="relative">

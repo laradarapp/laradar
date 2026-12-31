@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { formatAgo, formatBucket, formatClock, formatDate, formatExactTime, formatMoment, formatUntil } from './formatTime.js';
+import { formatAgo, formatBucket, formatClock, formatDate, formatExactTime, formatMoment, formatSpan, formatUntil } from './formatTime.js';
 
 const time = new Date('2026-12-29T20:45:11.482Z');
 
@@ -74,4 +74,28 @@ it('formats a moment in words', () => {
     vi.stubEnv('TZ', 'UTC');
 
     expect(formatMoment(new Date('2026-12-26T09:14:59Z'))).toBe('26 December at 09:14');
+});
+
+it.each([
+    ['UTC', '2026-12-31T16:05:00Z', 60, '31 Dec, 16:05 to 16:06'],
+    ['UTC', '2026-12-31T16:00:00Z', 3_600, '31 Dec, 16:00 to 17:00'],
+    ['UTC', '2026-12-31T23:00:00Z', 3_600, '31 Dec, 23:00 to 1 Jan, 00:00'],
+    ['UTC', '2026-12-31T06:00:00Z', 21_600, '31 Dec, 06:00 to 12:00'],
+    ['UTC', '2026-12-31T18:00:00Z', 21_600, '31 Dec, 18:00 to 1 Jan, 00:00'],
+    ['UTC', '2026-12-31T12:00:00Z', 43_200, '31 Dec, 12:00 to 1 Jan, 00:00'],
+    ['UTC', '2026-12-31T00:00:00Z', 86_400, '31 Dec'],
+    ['Europe/Athens', '2026-12-31T00:00:00Z', 86_400, '31 Dec, 02:00 to 1 Jan, 02:00'],
+    ['America/New_York', '2026-12-31T00:00:00Z', 86_400, '30 Dec, 19:00 to 31 Dec, 19:00'],
+    ['Asia/Kolkata', '2026-12-31T18:00:00Z', 3_600, '31 Dec, 23:30 to 1 Jan, 00:30'],
+])('in %s writes the span from %s of %i seconds as %s', (zone, start, width, expected) => {
+    vi.stubEnv('TZ', zone);
+
+    expect(formatSpan(new Date(start), width)).toBe(expected);
+});
+
+it('ends the last span now', () => {
+    vi.stubEnv('TZ', 'UTC');
+
+    expect(formatSpan(new Date('2026-12-31T16:00:00Z'), 3_600, true)).toBe('31 Dec, 16:00 to now');
+    expect(formatSpan(new Date('2026-12-31T00:00:00Z'), 86_400, true)).toBe('31 Dec, 00:00 to now');
 });

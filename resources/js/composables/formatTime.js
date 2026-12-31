@@ -50,6 +50,29 @@ export function formatBucket(time, width) {
 }
 
 /**
+ * Formats the time that a bar covers, such as "31 Dec, 16:00 to 17:00", or "31 Dec" for a whole day. Bars start at whole
+ * days in UTC, so elsewhere a day has its hours: "31 Dec, 02:00 to 1 Jan, 02:00".
+ *
+ * @param {Date} start
+ * @param {number} width in seconds
+ * @param {boolean} isLast whether the bar is not over yet
+ */
+export function formatSpan(start, width, isLast = false) {
+    const until = new Date(start.getTime() + width * 1_000);
+    const from = `${format(start, DATE)}, ${formatClock(start)}`;
+
+    if (isLast) {
+        return `${from} to now`;
+    }
+
+    if (width === 86_400 && formatClock(start) === '00:00' && formatClock(until) === '00:00') {
+        return format(start, DATE);
+    }
+
+    return `${from} to ${isSameDay(start, until) ? '' : `${format(until, DATE)}, `}${formatClock(until)}`;
+}
+
+/**
  * Formats a time as its distance from now, such as "Just now", "4 min ago", "2 hr ago" or "3 days ago".
  */
 export function formatAgo(time, now = new Date()) {
