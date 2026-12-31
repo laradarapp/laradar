@@ -1,24 +1,41 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { chooseTheme, startTheme } from './theme.js';
 import { watchColours } from './watchColours.js';
 
+const colours = { light: ' #3b82f6', dark: '#7aa5ff' };
+let system;
+
+beforeEach(() => {
+    system = Object.assign(new EventTarget(), { matches: false });
+    const html = { dataset: {} };
+    vi.stubGlobal('document', { documentElement: html });
+    vi.stubGlobal('window', { matchMedia: () => system, localStorage: { getItem: () => null, setItem() {}, removeItem() {} } });
+    // As the style sheet does: by the attribute.
+    vi.stubGlobal('getComputedStyle', ({ dataset }) => ({
+        getPropertyValue: (name) => (name === '--chart-bar' ? colours[dataset.theme] : ''),
+    }));
+    startTheme();
+});
 afterEach(() => vi.unstubAllGlobals());
 
-it('reads the colours again when the scheme changes, until it is stopped', () => {
-    const scheme = new EventTarget();
-    let colour = ' #9db4c2';
-    vi.stubGlobal('document', {});
-    vi.stubGlobal('window', { matchMedia: () => scheme });
-    vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: (name) => (name === '--chart-bar' ? colour : '') }));
+it('reads the new colours when the choice or the system changes, until it is stopped', () => {
     const receive = vi.fn();
 
     const stop = watchColours(['--chart-bar'], receive);
-    expect(receive).toHaveBeenLastCalledWith({ '--chart-bar': '#9db4c2' });
+    expect(receive).toHaveBeenLastCalledWith({ '--chart-bar': '#3b82f6' });
 
-    colour = '#3a586b';
-    scheme.dispatchEvent(new Event('change'));
-    expect(receive).toHaveBeenLastCalledWith({ '--chart-bar': '#3a586b' });
+    chooseTheme('dark');
+    expect(receive).toHaveBeenLastCalledWith({ '--chart-bar': '#7aa5ff' });
+
+    chooseTheme('system');
+    expect(receive).toHaveBeenLastCalledWith({ '--chart-bar': '#3b82f6' });
+
+    system.matches = true;
+    system.dispatchEvent(new Event('change'));
+    expect(receive).toHaveBeenLastCalledWith({ '--chart-bar': '#7aa5ff' });
+    expect(receive).toHaveBeenCalledTimes(4);
 
     stop();
-    scheme.dispatchEvent(new Event('change'));
-    expect(receive).toHaveBeenCalledTimes(2);
+    chooseTheme('light');
+    expect(receive).toHaveBeenCalledTimes(4);
 });

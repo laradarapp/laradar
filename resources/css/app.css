@@ -9,10 +9,11 @@
 
 /*
  * Design tokens. Every colour utility built from them, such as bg-surface or text-ink-muted, covers
- * both colour schemes, so components need no dark: variants for these colours.
+ * both themes, so components need no dark: variants for these colours. The attribute data-theme always holds the theme
+ * that applies: see resources/js/composables/theme.js.
  */
 :root {
-    color-scheme: light dark;
+    color-scheme: light;
 
     --page: #f5f7fa;
     --surface: #ffffff;
@@ -43,36 +44,36 @@
     --rail-accent: #60a5fa;
 }
 
-@media (prefers-color-scheme: dark) {
-    :root {
-        --page: #0a0a0a;
-        --surface: #141414;
-        --sidebar: #0a0a0a;
-        --topbar: #0a0a0a;
-        --sunken: #1a1a1a;
-        --segment: #141414;
-        --line: #242424;
-        --ink: #fafafa;
-        --ink-secondary: #d4d4d4;
-        --ink-muted: #a1a1a1;
-        --ink-faint: #6b6b6b;
-        --accent: #7aa5ff;
-        --accent-ink: #7aa5ff;
-        --on-accent: #0a0a0a;
-        --nav-active: #1f1f1f;
-        --chart-bar: #3b82f6;
-        --skeleton: #242424;
-        --ok: #4ade80;
-        --warning: #fbbf24;
-        --warning-surface: #1d1810;
-        --error: #f87171;
-        --error-surface: #1d1213;
-        --rail: #111111;
-        --rail-ink: #fafafa;
-        --rail-muted: #7a7a7a;
-        --rail-active: #262626;
-        --rail-accent: #60a5fa;
-    }
+:root[data-theme='dark'] {
+    color-scheme: dark;
+
+    --page: #0a0a0a;
+    --surface: #141414;
+    --sidebar: #0a0a0a;
+    --topbar: #0a0a0a;
+    --sunken: #1a1a1a;
+    --segment: #141414;
+    --line: #242424;
+    --ink: #fafafa;
+    --ink-secondary: #d4d4d4;
+    --ink-muted: #a1a1a1;
+    --ink-faint: #6b6b6b;
+    --accent: #7aa5ff;
+    --accent-ink: #7aa5ff;
+    --on-accent: #0a0a0a;
+    --nav-active: #1f1f1f;
+    --chart-bar: #3b82f6;
+    --skeleton: #242424;
+    --ok: #4ade80;
+    --warning: #fbbf24;
+    --warning-surface: #1d1810;
+    --error: #f87171;
+    --error-surface: #1d1213;
+    --rail: #111111;
+    --rail-ink: #fafafa;
+    --rail-muted: #7a7a7a;
+    --rail-active: #262626;
+    --rail-accent: #60a5fa;
 }
 
 @theme inline {

@@ -1,7 +1,8 @@
 // @vitest-environment mounted
 import { h, nextTick } from 'vue';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mount } from '@/testing/mount.js';
+import { choice } from '@/composables/theme.js';
 import AppMenu from './AppMenu.vue';
 import AppUserMenu from './AppUserMenu.vue';
 
@@ -106,4 +107,40 @@ it('says who is signed in, and leads to their settings and out', async () => {
     settings.props.onClick();
     await nextTick();
     expect(menu.all('a')).toHaveLength(0);
+});
+
+describe('the theme', () => {
+    beforeEach(() => {
+        document.documentElement = { dataset: {} };
+        vi.stubGlobal('window', { localStorage: { setItem() {}, removeItem() {} } });
+        choice.value = 'light';
+    });
+    afterEach(() => (choice.value = 'system'));
+
+    it('is chosen in the menu, which marks it and stays open', async () => {
+        const menu = mount(AppUserMenu, { name: 'Maya Okonkwo', email: 'maya@acme.test' });
+        const [toggle] = menu.all('button');
+        toggle.props.onClick();
+        await nextTick();
+        const themes = () =>
+            menu
+                .all('button')
+                .filter(({ props }) => 'aria-pressed' in props)
+                .map(({ props }) => [props['aria-label'], props['aria-pressed']]);
+        expect(themes()).toEqual([
+            ['Light', true],
+            ['Dark', false],
+            ['System', false],
+        ]);
+
+        menu.all('button').find(({ props }) => props['aria-label'] === 'Dark').props.onClick();
+        await nextTick();
+        expect(themes()).toEqual([
+            ['Light', false],
+            ['Dark', true],
+            ['System', false],
+        ]);
+        expect(document.documentElement.dataset.theme).toBe('dark');
+        expect(toggle.props['aria-expanded']).toBe(true);
+    });
 });

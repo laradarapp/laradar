@@ -1,7 +1,8 @@
 <script setup>
 import { computed } from 'vue';
 import { Link } from '@inertiajs/vue3';
-import { LogOut, Settings } from '@lucide/vue';
+import { LogOut, Monitor, Moon, Settings, Sun } from '@lucide/vue';
+import { choice, chooseTheme } from '@/composables/theme.js';
 import { useMenu } from '@/composables/useMenu.js';
 
 const props = defineProps({
@@ -12,6 +13,12 @@ const props = defineProps({
 const { isOpen, close, toggle } = useMenu();
 
 const initial = computed(() => [...props.name.trim()][0]?.toUpperCase());
+
+const themes = [
+    { name: 'light', label: 'Light', icon: Sun },
+    { name: 'dark', label: 'Dark', icon: Moon },
+    { name: 'system', label: 'System', icon: Monitor },
+];
 </script>
 
 <template>
@@ -40,6 +47,22 @@ const initial = computed(() => [...props.name.trim()][0]?.toUpperCase());
                     <p class="truncate font-semibold" :title="name">{{ name }}</p>
                     <p class="mt-0.5 truncate text-xs text-ink-muted" :title="email">{{ email }}</p>
                 </div>
+            </div>
+            <!-- Choosing leaves the menu open, so that the effect is seen. -->
+            <div role="group" aria-label="Theme" class="flex gap-1 border-t border-line p-1.5">
+                <button
+                    v-for="{ name: theme, label, icon } in themes"
+                    :key="theme"
+                    type="button"
+                    class="flex h-8 flex-1 items-center justify-center rounded-md -outline-offset-2"
+                    :class="theme === choice ? 'bg-nav-active text-ink' : 'text-ink-muted hover:text-ink'"
+                    :aria-label="label"
+                    :aria-pressed="theme === choice"
+                    :title="label"
+                    @click="chooseTheme(theme)"
+                >
+                    <component :is="icon" class="size-4" :stroke-width="1.8" aria-hidden="true" />
+                </button>
             </div>
             <div class="border-t border-line p-1.5">
                 <!-- The layout stays when a link opens the next page, so the menu has to close itself. -->
