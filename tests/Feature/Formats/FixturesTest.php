@@ -108,6 +108,21 @@ it('gives every type of record exactly the specified fields and types', function
         'mail' => ['duration' => 'int', 'class' => 'string'],
         'notification' => ['duration' => 'int', 'class' => 'string', 'channel' => 'string'],
     ];
+    $caller = ['execution_type' => 'string', 'execution_name' => 'string'];
+    // Written after the others.
+    $optional = [
+        'request' => ['server' => 'string'],
+        'query' => $caller,
+        'outgoing_request' => $caller,
+        'exception' => ['frames' => 'array', ...$caller],
+        'cache_event' => $caller,
+        'queued_job' => $caller,
+        'job_attempt' => ['attempt' => 'int', 'server' => 'string', ...$caller],
+        'command' => ['server' => 'string'],
+        'scheduled_task' => ['server' => 'string'],
+        'mail' => $caller,
+        'notification' => $caller,
+    ];
 
     $records = array_map(
         fn (string $line): array => get_object_vars(json_decode($line, flags: JSON_THROW_ON_ERROR)),
@@ -117,10 +132,21 @@ it('gives every type of record exactly the specified fields and types', function
     expect(array_count_values(array_column($records, 'type')))->toEqual($types)
         ->and(array_unique(array_column($records, 'execution_id')))->toHaveCount($executions);
 
+    $seen = [];
+
     foreach ($records as $record) {
         $fields = $specified[$record['type']];
 
-        // The only optional field here: a run in the background and a skipped one have none.
+        // The first sample of each type has every field, and only a second one may lack what ran it.
+        if (isset($optional[$record['type']])) {
+            $isWithout = isset($seen[$record['type']]) && ! array_key_exists('execution_type', $record)
+                && in_array($record['type'], ['outgoing_request', 'mail'], true);
+            $fields += $isWithout ? [] : $optional[$record['type']];
+        }
+
+        $seen[$record['type']] = true;
+
+        // A run in the background and a skipped one have no duration.
         if ($record['type'] === 'scheduled_task' && $record['name'] !== 'tokens:prune') {
             unset($fields['duration']);
         }
@@ -178,3 +204,33 @@ it('shows every outcome of background work', function (): void {
         // A job's attempts are found by the id it was queued with.
         ->and($records->where('type', 'job_attempt')->pluck('job_id'))->toContain($records->firstWhere('type', 'queued_job')['job_id']);
 });
+
+it('leaves out once what ran an outgoing request and a mail', function (string $fixture, string $type): void {
+    $callers = collect(explode("\n", rtrim(formatFixture($fixture), "\n")))
+        ->map(fn (string $line): array => json_decode($line, true, flags: JSON_THROW_ON_ERROR))
+        ->where('type', $type)
+        ->map(fn (array $record): bool => array_key_exists('execution_type', $record));
+
+    expect($callers->values()->all())->toBe([true, false]);
+})->with([
+    ['chunk-all-types.ndjson', 'outgoing_request'],
+    ['chunk-background.ndjson', 'mail'],
+]);
+
+it('shows a stack of frames without arguments or absolute paths', function (string $fixture): void {
+    $exception = collect(explode("\n", rtrim(formatFixture($fixture), "\n")))
+        ->map(fn (string $line): array => json_decode($line, true, flags: JSON_THROW_ON_ERROR))
+        ->firstWhere('type', 'exception');
+
+    expect($exception['frames'])->not->toBeEmpty();
+
+    foreach ($exception['frames'] as $frame) {
+        expect(array_map(get_debug_type(...), $frame))
+            ->toBe(['file' => 'string', 'line' => 'int', 'class' => 'string', 'function' => 'string'])
+            ->and($frame['file'])->not->toStartWith('/');
+    }
+
+    // The location is one of them.
+    expect(array_map(fn (array $frame): array => [$frame['file'], $frame['line']], $exception['frames']))
+        ->toContain([$exception['file'], $exception['line']]);
+})->with(['chunk-all-types.ndjson', 'chunk-background.ndjson']);
