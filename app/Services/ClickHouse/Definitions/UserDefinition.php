@@ -30,6 +30,15 @@ final readonly class UserDefinition extends EventDefinition
 
     private const string REQUEST = "r.outcome = 'request'";
 
+    /**
+     * @return string what the summary calls the user of this id, which the address of the user's page holds too. It repeats
+     *                what the projection and the views do
+     */
+    public static function hashOf(string $id): string
+    {
+        return md5($id);
+    }
+
     public function source(): string
     {
         return 'user';
@@ -115,5 +124,13 @@ final readonly class UserDefinition extends EventDefinition
     public function series(): array
     {
         return ['users' => $this->groups('1')];
+    }
+
+    /**
+     * @return array<string, string> what the chart of one user stacks, in place of the number of users
+     */
+    public function seriesOfOne(): array
+    {
+        return ['requests' => $this->events(self::REQUEST)];
     }
 }

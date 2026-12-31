@@ -8,11 +8,13 @@ use App\Actions\Events\FindFramesAction;
 use App\Actions\Events\FindGroupAction;
 use App\Actions\Events\FindJobAttemptsAction;
 use App\Actions\Events\FindQueuingExecutionAction;
+use App\Actions\Events\FindUserAction;
 use App\Actions\Events\ListCallersAction;
 use App\Actions\Events\ListEventGroupsAction;
 use App\Actions\Events\ListExecutionEventsAction;
 use App\Actions\Events\ListGroupEventsAction;
 use App\Actions\Events\ListLogsAction;
+use App\Actions\Events\ListUserEventsAction;
 use App\Actions\Events\ListWorkAction;
 use App\Actions\Events\SummariseEventsAction;
 use App\DTOs\Events\ExecutionIdDto;
@@ -29,6 +31,7 @@ use App\Services\ClickHouse\Definitions\HasGroupPage;
 use App\Services\ClickHouse\Definitions\LogDefinition;
 use App\Services\ClickHouse\Definitions\QueryDefinition;
 use App\Services\ClickHouse\Definitions\RunsWork;
+use App\Services\ClickHouse\Definitions\UserDefinition;
 use App\Services\ClickHouse\EventScope;
 use App\Services\ClickHouse\TeamEnvironmentsScope;
 use Illuminate\Support\Str;
@@ -70,6 +73,10 @@ it('reads the events of one environment only', function (EventDefinition $defini
                 ),
                 'chart of a group' => app(ChartEventsAction::class)($scope, $definition, $window, group: md5('1')),
                 'summary of a group' => app(SummariseEventsAction::class)($scope, $definition, $window, md5('1')),
+            ] : []),
+            ...($definition instanceof UserDefinition ? [
+                'chart of a user' => app(ChartEventsAction::class)($scope, $definition, $window, $definition->seriesOfOne(), md5('1')),
+                'summary of a user' => app(SummariseEventsAction::class)($scope, $definition, $window, md5('1')),
             ] : []),
         ];
     };
@@ -215,6 +222,43 @@ it('says what ran an event, what an execution ran and where an exception came fr
         ->and($frames[0]['file'])->toBe('own')
         ->and($read($other, 'other')[0]['rows'][0])->toMatchArray(['total' => 3, 'group' => md5('other')]);
 });
+
+it('reads a user of one environment only, also when another has the same id', function (Period $period): void {
+    $this->travelTo(now()->setTime(12, 30, 30));
+    [$own, $other] = Environment::factory()->count(2)->create();
+    $store = function (Environment $environment, string $mark, int $count): void {
+        $insert = fn (string $table, array $row, int $count = 1) => app(ClickHouse::class)->insert($table, array_fill(0, $count, [
+            'environment_uuid' => $environment->uuid, 'timestamp' => now()->format('Y-m-d H:i:s.u'), ...$row,
+        ]), Str::uuid7().":{$table}");
+        $event = ['group_hash' => md5('1'), 'execution_id' => 'execution', 'user' => '7'];
+        $insert('request_events', [...$event, 'method' => 'GET', 'path' => $mark], $count);
+        $insert('exception_events', [...$event, 'class' => $mark], $count + 1);
+        $insert('user_details', ['user_id' => '7', 'name' => $mark, 'username' => "{$mark}@example.com"]);
+    };
+    $read = function (Environment $environment) use ($period): array {
+        $scope = EventScope::forEnvironment($environment);
+        $list = fn (string $table): array => app(ListUserEventsAction::class)($scope, $table, md5('7'), '7', $period->window(30));
+        [$requests, $exceptions] = [$list(ListUserEventsAction::REQUESTS), $list(ListUserEventsAction::EXCEPTIONS)];
+
+        return [
+            app(FindUserAction::class)($scope, md5('7')),
+            array_column($requests['rows'], 'label'), $requests['total'],
+            array_column($exceptions['rows'], 'label'), $exceptions['total'],
+        ];
+    };
+
+    $store($other, 'other', 3);
+    expect($read($own))->toBe([null, [], 0, [], 0]);
+
+    $store($own, 'own', 1);
+    expect($read($own))->toBe([
+        ['id' => '7', 'name' => 'own', 'username' => 'own@example.com'], ['GET own'], 1, ['own', 'own'], 2,
+    ])
+        ->and($read($other))->toBe([
+            ['id' => '7', 'name' => 'other', 'username' => 'other@example.com'],
+            array_fill(0, 3, 'GET other'), 3, array_fill(0, 4, 'other'), 4,
+        ]);
+})->with([Period::Hour, Period::Day]);
 
 it('proves this for every definition', function (): void {
     $defined = array_map(
