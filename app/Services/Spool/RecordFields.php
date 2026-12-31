@@ -218,9 +218,11 @@ final readonly class RecordFields
     }
 
     /**
-     * The stack of an exception, with nothing in it but the four specified fields of each frame.
+     * The stack of an exception, with nothing in it but the four specified fields of each frame. A frame without all four, or
+     * with one of another type, is left out: filled in, a few bytes would become many, and a batch of such records could take
+     * more memory than ClickHouse has.
      *
-     * @return string a JSON list, or empty when there is no frame that can be used
+     * @return string a JSON list that is never longer than the one in the record, or empty when there is no frame that can be used
      */
     public function frames(): string
     {
@@ -235,18 +237,18 @@ final readonly class RecordFields
         $bytes = 2;
 
         foreach ($frames as $frame) {
-            // An object decodes to an array with names.
-            if (! is_array($frame) || array_is_list($frame)) {
+            if (! is_array($frame) || ! is_string($frame['file'] ?? null) || ! is_int($frame['line'] ?? null)
+                || ! is_string($frame['class'] ?? null) || ! is_string($frame['function'] ?? null)) {
                 continue;
             }
 
-            // As the beacon encodes them. Escaping more would make a stack at its limit longer than this one.
+            // Nothing is escaped that a record may hold unescaped, or the text could become longer than it was.
             $text = json_encode([
-                'file' => self::cut($frame['file'] ?? null, 1_024),
-                'line' => self::fit($frame['line'] ?? null, self::MAX_LINE),
-                'class' => self::cut($frame['class'] ?? null, 512),
-                'function' => self::cut($frame['function'] ?? null, 255),
-            ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+                'file' => self::cut($frame['file'], 1_024),
+                'line' => self::fit($frame['line'], self::MAX_LINE),
+                'class' => self::cut($frame['class'], 512),
+                'function' => self::cut($frame['function'], 255),
+            ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_LINE_TERMINATORS);
             $bytes += strlen((string) $text) + ($encoded === [] ? 0 : 1);
 
             if ($text === false || $bytes > self::MAX_FRAMES_BYTES) {

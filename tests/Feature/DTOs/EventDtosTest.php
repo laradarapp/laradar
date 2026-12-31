@@ -393,17 +393,15 @@ it('keeps the four fields of a frame and nothing else', function (): void {
 });
 
 it('fits each field of a frame', function (): void {
-    [$fitted, $empty, $partial] = json_decode(storedFrames([
-        ['file' => str_repeat('a', 1_023).'é', 'line' => 1e30, 'class' => str_repeat('b', 5_000), 'function' => str_repeat('c', 5_000)],
-        ['file' => null, 'line' => 'abc', 'class' => ['marker'], 'function' => true],
-        ['line' => '7', 'function' => 5],
+    [$fitted, $negative] = json_decode(storedFrames([
+        ['file' => str_repeat('a', 1_023).'é', 'line' => PHP_INT_MAX, 'class' => str_repeat('b', 5_000), 'function' => str_repeat('c', 5_000)],
+        ['file' => '', 'line' => -1, 'class' => '', 'function' => ''],
     ]), true, flags: JSON_THROW_ON_ERROR);
 
     expect($fitted)->toBe([
         'file' => str_repeat('a', 1_023), 'line' => 4_294_967_295, 'class' => str_repeat('b', 512), 'function' => str_repeat('c', 255),
     ])
-        ->and($empty)->toBe(['file' => '', 'line' => 0, 'class' => '', 'function' => ''])
-        ->and($partial)->toBe(['file' => '', 'line' => 7, 'class' => '', 'function' => '5']);
+        ->and($negative)->toBe(['file' => '', 'line' => 0, 'class' => '', 'function' => '']);
 });
 
 it('leaves out what is no frame', function (): void {
@@ -414,7 +412,34 @@ it('leaves out what is no frame', function (): void {
         ->and(storedFrames([]))->toBe('')
         // One object instead of a list of them.
         ->and(storedFrames($frame))->toBe('');
+
+    foreach (array_keys($frame) as $field) {
+        // Without one of its fields, or with something else in it.
+        expect(storedFrames([array_diff_key($frame, [$field => true]), $frame]))->toBe(json_encode([$frame]));
+
+        foreach ([null, true, 1.5, ['marker'], $field === 'line' ? '1' : 1] as $value) {
+            expect(storedFrames([[...$frame, $field => $value], $frame]))->toBe(json_encode([$frame]));
+        }
+    }
 });
+
+it('never stores a longer list of frames than the record holds', function (string $frame, int $kept): void {
+    // As short as JSON can be, and not as PHP would encode it.
+    $list = '['.implode(',', array_fill(0, 50, $frame)).']';
+    $stored = storedFrames(json_decode($list, true, flags: JSON_THROW_ON_ERROR));
+
+    expect(strlen($stored))->toBeLessThanOrEqual(strlen($list))
+        ->and($stored === '' ? 0 : count(json_decode($stored, true, flags: JSON_THROW_ON_ERROR)))->toBe($kept);
+})->with([
+    'an empty name' => ['{"":0}', 0],
+    'an empty object' => ['{}', 0],
+    'one field' => ['{"line":1}', 0],
+    'numbers that are longer in full' => ['{"file":1e13,"line":1e9,"class":1e13,"function":1e13}', 0],
+    'a number for a text' => ['{"file":0,"line":0,"class":0,"function":0}', 0],
+    'the shortest frame' => ['{"file":"","line":0,"class":"","function":""}', 50],
+    'separators of lines' => ['{"file":"'.str_repeat("\u{2028}", 9).'","line":1,"class":"'.str_repeat("\u{2029}", 9).'","function":""}', 50],
+    'what JSON must escape' => ['{"file":"\\\\\\"\n\u0001/é","line":4294967296,"class":"\u00e9","function":"\/"}', 50],
+]);
 
 it('keeps at most 50 frames, from the place where the exception was thrown', function (): void {
     $frames = array_map(fn (int $line): array => ['file' => 'a.php', 'line' => $line, 'class' => '', 'function' => 'b'], range(1, 51));
