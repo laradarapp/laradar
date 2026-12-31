@@ -27,3 +27,15 @@ export function formatHeadline(count) {
 export function formatNumberOf(count, [one, several]) {
     return `${formatCount(count)} ${count === 1 ? one : several}`;
 }
+
+/**
+ * Says how long a list is, such as "60 requests", or how far its pages reach if that is less.
+ *
+ * @param {{total: number, last_page: number, per_page: number}} list
+ * @param {[string, string]} noun one of its lines, and several
+ */
+export function formatLength({ total, last_page: lastPage, per_page: perPage }, noun) {
+    const reachable = lastPage * perPage;
+
+    return total > reachable ? `Showing the first ${formatCount(reachable)} of ${formatCount(total)}` : formatNumberOf(total, noun);
+}

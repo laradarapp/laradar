@@ -66,6 +66,24 @@ final class ShowEventsRequest extends FormRequest
     }
 
     /**
+     * What the page of one user shows: their requests, the newest first.
+     *
+     * @param  string  $group  the hash of the user's id
+     */
+    public function toUserDto(string $group): EventPageQueryDto
+    {
+        return $this->pageQuery([], 'time', group: $group);
+    }
+
+    /**
+     * That page has a second list, which turns its pages by itself.
+     */
+    public function exceptionsPage(): int
+    {
+        return $this->pageNumber('exceptions_page');
+    }
+
+    /**
      * The exception whose stack trace is open, on the page of its group or of its execution.
      *
      * @param  string  $pattern  of what names it there beside its time
@@ -93,12 +111,17 @@ final class ShowEventsRequest extends FormRequest
                 search: $search,
                 sort: $isKnown ? $sort : $defaultSort,
                 descending: ! $isKnown || $this->text('direction') !== 'asc',
-                page: filter_var($this->text('page'), FILTER_VALIDATE_INT, [
-                    'options' => ['min_range' => 1, 'max_range' => self::LAST_PAGE, 'default' => 1],
-                ]),
+                page: $this->pageNumber('page'),
             ),
             group: $group,
         );
+    }
+
+    private function pageNumber(string $parameter): int
+    {
+        return filter_var($this->text($parameter), FILTER_VALIDATE_INT, [
+            'options' => ['min_range' => 1, 'max_range' => self::LAST_PAGE, 'default' => 1],
+        ]);
     }
 
     /**

@@ -5,6 +5,7 @@ import AppButton from '@/Components/AppButton.vue';
 import { changeQuery } from '@/composables/changeQuery.js';
 import { formatAgo, formatMoment } from '@/composables/formatTime.js';
 import { periods as names } from '@/composables/periods.js';
+import { firstPages } from '@/composables/useEventQuery.js';
 
 const props = defineProps({
     // what there is none of, such as "requests"
@@ -57,7 +58,7 @@ const longer = computed(() => props.periods[props.periods.indexOf(props.current)
             <template v-else>Check that {{ worker }} is still running on the app host.</template>
         </p>
         <div class="flex gap-3">
-            <AppButton v-if="longer" :href="changeQuery(page.url, { period: longer, page: null })">
+            <AppButton v-if="longer" :href="changeQuery(page.url, { ...firstPages, period: longer })">
                 Show the last {{ names[longer].name }}
             </AppButton>
             <AppButton variant="secondary" :href="`/environments/${page.props.environment.uuid}/settings#connect`">

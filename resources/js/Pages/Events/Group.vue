@@ -9,7 +9,7 @@ import AppWorkTable from '@/Components/AppWorkTable.vue';
 import { changeQuery } from '@/composables/changeQuery.js';
 import { drillDown, workTables } from '@/composables/drillDown.js';
 import { executionHref } from '@/composables/execution.js';
-import { formatCount, formatNumberOf } from '@/composables/formatCount.js';
+import { formatLength } from '@/composables/formatCount.js';
 import { formatExactTime } from '@/composables/formatTime.js';
 import { useFiguresRequest } from '@/composables/useFiguresRequest.js';
 import { useOpenRow } from '@/composables/useOpenRow.js';
@@ -58,15 +58,6 @@ const back = computed(() => ({
 const rows = computed(() => props.table.rows.map((row, id) => ({ id, ...row })));
 
 const linked = computed(() => definition.value.columns.filter(({ leadsTo }) => leadsTo));
-
-const count = computed(() => {
-    const { total, last_page: lastPage, per_page: perPage } = props.table;
-    const reachable = lastPage * perPage;
-
-    return total > reachable
-        ? `Showing the first ${formatCount(reachable)} of ${formatCount(total)}`
-        : formatNumberOf(total, definition.value.lines);
-});
 </script>
 
 <template>
@@ -123,7 +114,7 @@ const count = computed(() => {
             <template #heading>
                 <div class="flex h-11 items-center justify-between border-b border-line px-4">
                     <h2 class="text-sm font-semibold">All {{ definition.lines[1] }}</h2>
-                    <p class="text-xs text-ink-muted" aria-live="polite">{{ count }}</p>
+                    <p class="text-xs text-ink-muted" aria-live="polite">{{ formatLength(table, definition.lines) }}</p>
                 </div>
             </template>
             <template v-for="{ key, format, leadsTo } in linked" :key="key" #[key]="{ row }">

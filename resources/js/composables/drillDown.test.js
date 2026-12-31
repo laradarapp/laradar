@@ -16,6 +16,8 @@ it.each([
     ['notifications', { notification: 'App\\Notifications\\Paid', channel: 'slack' }, 'App\\Notifications\\Paid', 'slack channel'],
     ['notifications', { notification: 'App\\Notifications\\Paid', channel: '' }, 'App\\Notifications\\Paid', null],
     ['cache', { key: 'cart:1' }, 'cart:1', null],
+    ['users', { name: 'Zoë', username: 'zoe@acme.test' }, 'Zoë', 'zoe@acme.test'],
+    ['users', { name: '1207', username: '' }, '1207', null],
 ])('names a group of %s by %j', (type, group, name, addition) => {
     expect(drillDown[type].nameOf(group)).toBe(name);
     expect(drillDown[type].additionOf(group)).toBe(addition);
@@ -35,10 +37,12 @@ it('lists what is known of each event', () => {
         mail: ['time', 'execution', 'duration'],
         notifications: ['time', 'execution', 'duration'],
         cache: ['time', 'event', 'execution'],
+        users: ['time', 'outcome', 'label', 'duration'],
     });
 
+    const sortedBy = { exceptions: ['time'], cache: ['time'], users: [] };
     for (const [type, { columns }] of Object.entries(drillDown)) {
-        const sorts = ['exceptions', 'cache'].includes(type) ? ['time'] : ['time', 'duration'];
+        const sorts = sortedBy[type] ?? ['time', 'duration'];
         expect(columns.filter(({ sortable }) => sortable).map(({ key }) => key)).toEqual(sorts);
     }
 });
@@ -68,6 +72,11 @@ it.each([
     ['cache', 'event', 'delete', 'Delete', null],
     ['cache', 'event', 'write_failed', 'Write failed', 'error'],
     ['cache', 'event', 'delete_failed', 'Delete failed', 'error'],
+    ['users', 'outcome', 200, '200', 'ok'],
+    ['users', 'outcome', 404, '404', 'warning'],
+    ['users', 'outcome', 500, '500', 'error'],
+    ['users', 'outcome', 'handled', 'Handled', null],
+    ['users', 'outcome', 'unhandled', 'Unhandled', 'error'],
 ])('writes the result of an event of %s, %s %s, as "%s"', (type, key, value, text, tone) => {
     const column = drillDown[type].columns.find((each) => each.key === key);
 
@@ -113,6 +122,8 @@ it.each([
     ['scheduled-tasks', { outcome: 'processed' }, 'What happened during this run'],
     // Stamped with its end.
     ['scheduled-tasks', { outcome: 'processed_untimed' }, 'What happened during this run, which ended then'],
+    ['users', { outcome: 200 }, 'What happened during this request'],
+    ['users', { outcome: 'handled' }, 'What happened around this exception'],
 ])('leads from the time of %s %j to an execution', (type, event, title) => {
     const linked = drillDown[type].columns.filter(({ leadsTo }) => leadsTo);
 
@@ -139,4 +150,12 @@ it('leaves out of one group what only several have', () => {
     });
     // As many as the skeleton has places for.
     Object.entries(drillDown).forEach(([type, { figureCount }]) => expect(labels(type, true)).toHaveLength(figureCount ?? 5));
+});
+
+it('lists the requests and the exceptions of a user apart, in one order', () => {
+    const { table, exceptions } = drillDown.users.lists;
+
+    expect(table.columns.map(({ label }) => label)).toEqual(['Time', 'Status', 'Request', 'Duration']);
+    expect(exceptions.columns.map(({ label }) => label)).toEqual(['Time', 'Exception', 'Message', 'State']);
+    expect([...table.columns, ...exceptions.columns].filter(({ sortable }) => sortable)).toEqual([]);
 });

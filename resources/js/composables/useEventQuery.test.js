@@ -5,6 +5,8 @@ import { typed, useEventQuery } from './useEventQuery.js';
 
 const listeners = vi.hoisted(() => ({}));
 
+const page = vi.hoisted(() => ({}));
+
 vi.mock('@inertiajs/vue3', () => ({
     router: {
         get: vi.fn(),
@@ -14,12 +16,13 @@ vi.mock('@inertiajs/vue3', () => ({
             return () => delete listeners[name];
         },
     },
-    usePage: () => ({ url: '/requests?period=7D&search=old&sort=p95&direction=asc&page=3&open=a1' }),
+    usePage: () => page,
 }));
 
 let scope, query;
 
 beforeEach(() => {
+    page.url = '/requests?period=7D&search=old&sort=p95&direction=asc&page=3&open=a1';
     vi.useFakeTimers();
     router.get.mockClear();
     scope = effectScope();
@@ -136,4 +139,18 @@ it('makes a search that still waits when a row opens', () => {
 
     expect(visited()).toEqual(['/requests?period=7D&search=new&sort=p95&direction=asc&open=b2']);
     expect(router.get.mock.calls[0][2].only).toEqual(['table', 'opened', 'query']);
+});
+
+it('turns the pages of one of two lists, and leaves the other', () => {
+    page.url = '/users/a1?period=7D&page=3&exceptions_page=2';
+    const exceptions = scope.run(() => useEventQuery({ prop: 'exceptions', page: 'exceptions_page' }));
+    exceptions.goTo(3);
+    exceptions.goTo(1);
+    query.goTo(4);
+
+    expect(router.get.mock.calls.map(([url, , { only }]) => [url, only])).toEqual([
+        ['/users/a1?period=7D&page=3&exceptions_page=3', ['exceptions', 'query']],
+        ['/users/a1?period=7D&page=3', ['exceptions', 'query']],
+        ['/users/a1?period=7D&page=4&exceptions_page=2', ['table', 'query']],
+    ]);
 });

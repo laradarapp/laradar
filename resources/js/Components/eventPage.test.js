@@ -6,6 +6,7 @@ import AppPeriodSelector from './AppPeriodSelector.vue';
 import AppTable from './AppTable.vue';
 import { typed } from '../composables/useEventQuery.js';
 
+const url = '/environments/1/requests?period=7D&search=orders&sort=p95&page=3';
 const shared = vi.hoisted(() => ({}));
 
 vi.mock('@inertiajs/vue3', () => ({
@@ -13,7 +14,7 @@ vi.mock('@inertiajs/vue3', () => ({
     Link: (props, { slots }) => h('a', props, slots.default()),
     router: { on: () => () => {} },
     usePage: () => ({
-        url: '/environments/1/requests?period=7D&search=orders&sort=p95&page=3',
+        url: shared.url ?? url,
         props: { environment: { uuid: 'abc' }, receiving: shared.receiving },
     }),
 }));
@@ -22,6 +23,7 @@ afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllEnvs();
     delete shared.receiving;
+    delete shared.url;
 });
 
 const render = (component, props, slots = {}) => renderToString(createSSRApp({ render: () => h(component, props, slots) }));
@@ -43,6 +45,16 @@ it('links every offered period, keeps the search and order, and drops the page',
         'href="/environments/1/requests?period=7D&amp;search=orders&amp;sort=p95"',
     ]);
     expect(html.match(/aria-current="true"/g)).toHaveLength(1);
+});
+
+it('drops the pages of both lists of a user with the period', async () => {
+    shared.url = '/environments/1/users/a1?period=7D&page=3&exceptions_page=2';
+    const selector = await render(AppPeriodSelector, { periods: ['14D'], current: '7D' });
+    const empty = await render(AppEventPage, { ...page, ...figures, summary: { events: 0 } });
+
+    for (const html of [selector, empty]) {
+        expect(html).toContain('href="/environments/1/users/a1?period=14D"');
+    }
 });
 
 it('takes a search that is still being typed along to another period', async () => {

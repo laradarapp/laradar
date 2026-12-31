@@ -9,8 +9,8 @@ import { periods as names } from './periods.js';
 import { responseFigures, responseSeries } from './responses.js';
 
 /*
- * The event types whose rows open, and whose groups have a page of their own. The page of all groups, the open row and the
- * page of one group read this, so that they cannot disagree.
+ * The event types whose rows open, and whose groups have a page of their own, and users, who have one too. The page of all
+ * groups, the open row and the page of one group read this, so that they cannot disagree.
  */
 
 /** @param {boolean} isOne whether these are the runs of one query: it has one connection, and is the only distinct one */
@@ -173,6 +173,24 @@ const ranBy = {
     leadsTo: ({ execution }) => linkedExecutionTitle(execution),
 };
 const duration = durationColumn('duration', 'Duration', 'w-[116px]');
+
+/** Of a request its status, and of an exception whether it was handled. */
+const outcome = {
+    key: 'outcome',
+    class: 'w-[100px]',
+    format: (result) => (typeof result === 'number' ? formatStatus(result) : capitalise(result)),
+    tone(result) {
+        if (typeof result === 'number') {
+            return toneOfStatus(result);
+        }
+
+        return result === 'handled' ? null : 'error';
+    },
+};
+/** The lists of one user have one order. */
+const timeOfUser = { ...time, sortable: false };
+const durationOfUser = { ...duration, sortable: false };
+const leadsToOfUser = { request: 'What happened during this request', exception: 'What happened around this exception' };
 
 /** The number, the total time and the average of each row of the tables of callers and of work. */
 const usage = [
@@ -455,5 +473,52 @@ export const drillDown = {
             },
             ranBy,
         ],
+    },
+    // A user has requests and exceptions, and a page that is not like that of a group.
+    users: {
+        title: 'Users',
+        source: 'User',
+        group: 'User',
+        nameOf: ({ name }) => name,
+        additionOf: ({ username }) => username || null,
+        noun: 'requests or exceptions of this user',
+        lines: ['event', 'requests and exceptions'],
+        figures: ({ requests, exceptions }) => [
+            { label: 'Requests', value: formatHeadline(requests) },
+            { label: 'Exceptions', value: formatHeadline(exceptions), tone: exceptions > 0 ? 'error' : undefined },
+        ],
+        figureCount: 2,
+        series: [{ key: 'requests', label: 'Requests', colour: '--chart-bar' }],
+        chartTitle: (period) => `Requests per ${names[period].unit}`,
+        chartClass: 'w-[41%]',
+        columns: [
+            { ...timeOfUser, leadsTo: ({ outcome: result }) => leadsToOfUser[typeof result === 'number' ? 'request' : 'exception'] },
+            { ...outcome, label: 'Result' },
+            { ...what, key: 'label', label: 'What' },
+            durationOfUser,
+        ],
+        // the tables of the page of one user, by the prop that holds each
+        lists: {
+            table: {
+                lines: ['request', 'requests'],
+                empty: 'No requests in this period.',
+                columns: [
+                    { ...timeOfUser, leadsTo: () => leadsToOfUser.request },
+                    { ...outcome, label: 'Status' },
+                    { ...what, key: 'label', label: 'Request' },
+                    durationOfUser,
+                ],
+            },
+            exceptions: {
+                lines: ['exception', 'exceptions'],
+                empty: 'No exceptions in this period.',
+                columns: [
+                    { ...timeOfUser, leadsTo: () => leadsToOfUser.exception },
+                    { ...what, key: 'label', label: 'Exception', class: 'w-[34%]' },
+                    { key: 'message', label: 'Message' },
+                    { ...outcome, label: 'State' },
+                ],
+            },
+        },
     },
 };

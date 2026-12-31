@@ -1,0 +1,166 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Http\Middleware\HandleInertiaRequests;
+use App\Models\Environment;
+use App\Models\Team;
+use App\Models\User;
+use App\Services\ClickHouse\ClickHouse;
+use App\Services\ClickHouse\ClickHouseException;
+use App\Services\ClickHouse\Definitions\UserDefinition;
+use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia;
+
+beforeEach(function (): void {
+    $this->travelTo(now()->setTime(12, 30, 30));
+    $this->user = User::factory()->create(['name' => 'Signed In', 'email' => 'signed.in@example.com']);
+    $this->environment = Environment::factory()->for(Team::factory()->withMember($this->user))->create();
+    $this->url = fn (string $id, string $query = ''): string => "/environments/{$this->environment->uuid}/users/".UserDefinition::hashOf($id).$query;
+    $this->event = fn (string $type, int $minutesAgo, array $changes = []): string => eventRecord($type, [
+        'user' => '1207', 'timestamp' => (int) now()->subMinutes($minutesAgo)->getPreciseTimestamp(6), ...$changes,
+    ]);
+    $this->person = eventRecord('user', ['id' => '1207', 'name' => 'Zoë Müller', 'username' => 'zoe@example.com']);
+    $this->partial = fn (string $url, string $component, string $only) => $this->get($url, [
+        'X-Inertia' => 'true',
+        'X-Inertia-Version' => app(HandleInertiaRequests::class)->version(request()),
+        'X-Inertia-Partial-Component' => $component,
+        'X-Inertia-Partial-Data' => $only,
+    ]);
+    $this->time = fn (int $minutesAgo): string => now()->subMinutes($minutesAgo)->format('Y-m-d\TH:i:s.u\Z');
+    $this->withoutClickHouse = function (): void {
+        config(['laradar.clickhouse.port' => 1]);
+        app()->forgetInstance(ClickHouse::class);
+        Exceptions::fake();
+    };
+});
+
+const USER_PROPS = ['person', 'summary', 'chart', 'table', 'exceptions'];
+
+describe('the page of one user', function (): void {
+    it('opens at once, and loads its figures afterwards', function (): void {
+        $id = (string) Str::uuid7(now());
+        storeRecords($this->environment, [
+            $this->person,
+            ($this->event)('request', 1, ['method' => 'POST', 'domain' => '', 'path' => '/checkout', 'status' => 500, 'duration' => 1_200, 'execution_id' => $id]),
+            ($this->event)('request', 2, ['method' => 'GET', 'domain' => '', 'path' => '/', 'status' => 200, 'duration' => 900, 'execution_id' => (string) Str::uuid7(now()->subDays(93))]),
+            ($this->event)('request', 3, ['user' => '1301']),
+            ($this->event)('request', 30 * 60),
+            ($this->event)('exception', 1, ['class' => 'LogicException', 'message' => 'No stock', 'handled' => false, 'execution_id' => $id]),
+        ]);
+
+        $this->actingAs($this->user)->get(($this->url)('1207'))->assertOk()->assertInertia(
+            fn (AssertableInertia $inertia): AssertableInertia => $inertia
+                ->component('Events/User')
+                ->where('team.id', $this->environment->team->id)
+                ->where('environment.uuid', $this->environment->uuid)
+                ->where('period', ['value' => '24H', 'width' => 3_600, 'now' => now()->getTimestamp()])
+                ->where('periods', ['1H', '24H', '7D', '14D', '30D'])
+                ->where('query', ['sort' => 'time', 'descending' => true])
+                ->where('user', ['name' => 'Signed In', 'email' => 'signed.in@example.com'])
+                ->missing('person')->missing('summary')->missing('chart')->missing('table')->missing('exceptions'),
+        );
+
+        $props = eventPage($this->user, ($this->url)('1207'));
+
+        expect($props['person'])->toBe(['id' => '1207', 'name' => 'Zoë Müller', 'username' => 'zoe@example.com'])
+            ->and($props['user'])->toBe(['name' => 'Signed In', 'email' => 'signed.in@example.com'])
+            ->and($props['summary'])->toBe(['events' => 3, 'requests' => 2, 'exceptions' => 1])
+            ->and(array_keys($props['chart']['series']))->toBe(['requests'])
+            ->and($props['chart']['starts'])->toHaveCount(24)
+            ->and(array_sum($props['chart']['series']['requests']))->toBe(2)
+            ->and($props['table'])->toBe([
+                'rows' => [
+                    ['time' => ($this->time)(1), 'label' => 'POST /checkout', 'message' => '', 'outcome' => 500, 'duration' => 1_200, 'execution' => ['id' => $id]],
+                    ['time' => ($this->time)(2), 'label' => 'GET /', 'message' => '', 'outcome' => 200, 'duration' => 900, 'execution' => null],
+                ],
+                'total' => 2, 'page' => 1, 'last_page' => 1, 'per_page' => 50,
+            ])
+            ->and($props['exceptions'])->toBe([
+                'rows' => [
+                    ['time' => ($this->time)(1), 'label' => 'LogicException', 'message' => 'No stock', 'outcome' => 'unhandled', 'duration' => null, 'execution' => ['id' => $id]],
+                ],
+                'total' => 1, 'page' => 1, 'last_page' => 1, 'per_page' => 50,
+            ]);
+    });
+
+    it('turns the pages of its two lists apart', function (): void {
+        storeRecords($this->environment, [
+            ...array_map(fn (int $minute): string => ($this->event)('request', $minute), range(1, 51)),
+            ...array_map(fn (int $minute): string => ($this->event)('exception', $minute), range(1, 102)),
+        ]);
+        $pages = function (string $query): array {
+            $props = eventPage($this->user, ($this->url)('1207', $query));
+
+            return [$props['table']['page'], count($props['table']['rows']), $props['exceptions']['page'], count($props['exceptions']['rows'])];
+        };
+
+        expect($pages(''))->toBe([1, 50, 1, 50])
+            ->and($pages('?page=2'))->toBe([2, 1, 1, 50])
+            ->and($pages('?exceptions_page=3'))->toBe([1, 50, 3, 2])
+            ->and($pages('?page=2&exceptions_page=2'))->toBe([2, 1, 2, 50])
+            // Past the last, and unusable.
+            ->and($pages('?page=3&exceptions_page=4'))->toBe([1, 50, 1, 50])
+            ->and($pages('?page[]=2&exceptions_page[]=2'))->toBe([1, 50, 1, 50])
+            ->and($pages('?page=%FF&exceptions_page=0'))->toBe([1, 50, 1, 50]);
+
+        $this->actingAs($this->user);
+        $props = ($this->partial)(($this->url)('1207', '?exceptions_page=2'), 'Events/User', 'exceptions,query')->assertOk()->json('props');
+        expect($props['exceptions']['page'])->toBe(2)->and($props)->not->toHaveKeys(['table', 'summary', 'person']);
+    });
+
+    it('covers the period of its address, and has one order', function (): void {
+        $props = eventPage($this->user, ($this->url)('1207', '?period=7D&sort=duration&direction=asc&search=x'));
+
+        expect($props['period']['value'])->toBe('7D')
+            ->and($props['chart']['starts'])->toHaveCount(28)
+            ->and($props['query'])->toBe(['sort' => 'time', 'descending' => true]);
+    });
+
+    it('keeps the name in a period without events', function (): void {
+        storeRecords($this->environment, [$this->person, ($this->event)('request', 90)]);
+
+        $props = eventPage($this->user, ($this->url)('1207', '?period=1H'));
+
+        expect($props['person']['name'])->toBe('Zoë Müller')
+            ->and($props['summary'])->toBe(['events' => 0, 'requests' => 0, 'exceptions' => 0])
+            ->and($props['table']['rows'])->toBe([]);
+    });
+
+    it('knows nothing of a user of whom nothing is stored, or only in another environment', function (): void {
+        storeRecords(Environment::factory()->create(), [$this->person, ($this->event)('request', 1), ($this->event)('exception', 1)]);
+        $none = ['rows' => [], 'total' => 0, 'page' => 1, 'last_page' => 1, 'per_page' => 50];
+
+        foreach (['1207', 'nobody'] as $id) {
+            $props = eventPage($this->user, ($this->url)($id));
+
+            expect($props['person'])->toBeNull()
+                ->and($props['summary'])->toBe(['events' => 0, 'requests' => 0, 'exceptions' => 0])
+                ->and(array_sum($props['chart']['series']['requests']))->toBe(0)
+                ->and($props['table'])->toBe($none)
+                ->and($props['exceptions'])->toBe($none);
+        }
+    });
+
+    it('has no page for what is not a hash', function (string $group): void {
+        $this->actingAs($this->user)->get("/environments/{$this->environment->uuid}/users/{$group}")->assertNotFound();
+    })->with(['1207', str_repeat('a', 31), str_repeat('a', 33), str_repeat('A', 32), str_repeat('g', 32), str_repeat('a', 31).'%0A']);
+
+    it('says that there are no figures when ClickHouse is unreachable, after asking once', function (): void {
+        ($this->withoutClickHouse)();
+
+        $props = eventPage($this->user, ($this->url)('1207'));
+
+        expect(array_intersect_key($props, array_flip(USER_PROPS)))->toBe(array_fill_keys(USER_PROPS, null));
+        Exceptions::assertReported(ClickHouseException::class);
+        Exceptions::assertReportedCount(1);
+    });
+
+    it('refuses a non-member, also when only its figures are asked for', function (): void {
+        $this->actingAs(User::factory()->create());
+
+        $this->get(($this->url)('1207'))->assertForbidden();
+        ($this->partial)(($this->url)('1207'), 'Events/User', implode(',', USER_PROPS))->assertForbidden();
+    });
+});

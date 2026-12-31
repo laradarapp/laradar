@@ -2,7 +2,7 @@
 import { Link, usePage } from '@inertiajs/vue3';
 import { changeQuery } from '@/composables/changeQuery.js';
 import { periods as names } from '@/composables/periods.js';
-import { typed } from '@/composables/useEventQuery.js';
+import { firstPages, typed } from '@/composables/useEventQuery.js';
 
 defineProps({
     periods: { type: Array, required: true },
@@ -17,7 +17,7 @@ const page = usePage();
         <Link
             v-for="period in periods"
             :key="period"
-            :href="changeQuery(page.url, { ...typed, period, page: null })"
+            :href="changeQuery(page.url, { ...typed, ...firstPages, period })"
             :aria-current="period === current ? 'true' : undefined"
             :title="`Last ${names[period].name}`"
             class="flex h-[26px] items-center rounded-[5px] px-3 text-xs"

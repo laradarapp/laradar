@@ -60,9 +60,14 @@ function hrefOf({ path, component }) {
     return changeQuery(`/environments/${environment.value.uuid}/${path}`, { period: isEventPage ? period.value : null });
 }
 
-// A page about one group or execution belongs to the page with all of them. What an execution was arrives after the page.
+// A page about one group, user or execution belongs to the page with all of them. What an execution was arrives after the page.
 const parentPath = computed(
-    () => ({ 'Events/Group': page.props.type, 'Events/Execution': executionTypes[page.props.execution?.type]?.path })[page.component],
+    () =>
+        ({
+            'Events/Group': page.props.type,
+            'Events/User': 'users',
+            'Events/Execution': executionTypes[page.props.execution?.type]?.path,
+        })[page.component],
 );
 const isActive = ({ path, component, leadsTo }) => [component, leadsTo].includes(page.component) || parentPath.value === path;
 

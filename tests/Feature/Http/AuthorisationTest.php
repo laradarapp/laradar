@@ -62,6 +62,7 @@ const MEMBER_ROUTES = [
     'GET environments/{environment}/exceptions/{group}',
     'GET environments/{environment}/logs',
     'GET environments/{environment}/users',
+    'GET environments/{environment}/users/{group}',
     'GET environments/{environment}/settings',
     'PUT environments/{environment}',
     'POST environments/{environment}/token',
