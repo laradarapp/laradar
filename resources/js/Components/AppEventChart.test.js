@@ -68,6 +68,22 @@ it('has a label for every bar, inside the chart, with the recorded numbers', asy
     expect(text(withLine, 1)).toBe('1 Jan, 01:00 to now 1/2/3xx 0 5xx 0 Total 0 p95 duration –');
 });
 
+it('has the numbers of every bar in a table too, with the name of each series', async () => {
+    vi.stubEnv('TZ', 'UTC');
+    const { html } = await draw({ line: { key: 'p95', label: 'p95 duration', colour: '--ink-muted' } });
+    const rows = html.split('<tr').slice(1).map((row) => [...row.matchAll(/<t[hd][^>]*>([^<]*)</g)].map(([, text]) => text));
+
+    expect(rows).toEqual([
+        ['Time', '1/2/3xx', '5xx', 'Total', 'p95 duration'],
+        ['1 Jan, 00:00 to 01:00', '1', '1', '2', '62 ms'],
+        ['1 Jan, 01:00 to now', '0', '0', '0', '–'],
+    ]);
+});
+
+it('has no table without bars', async () => {
+    expect((await draw({ chart: { starts: [], series: { success: [], errors: [] } } })).html).not.toContain('<table');
+});
+
 it('gives a label no width until the chart has room for it, and always shows "now"', async () => {
     vi.stubEnv('TZ', 'UTC');
     const starts = Array.from({ length: 24 }, (_, hour) => hour * 3_600);

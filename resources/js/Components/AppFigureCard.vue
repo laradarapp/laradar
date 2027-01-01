@@ -14,12 +14,12 @@ const props = defineProps({
     width: { type: Number, required: true },
     series: { type: Array, required: true },
     line: { type: Object, default: null },
-    // { text, href } of a strip below that says what is wrong, and leads there (optional)
+    // { text, href, noun } of a strip below that says what is wrong, and leads to all of the noun, such as "requests" (optional)
     alert: { type: Object, default: null },
 });
 
 const legend = computed(() => (props.line ? [...props.series, props.line] : props.series));
-const tones = { warning: 'text-warning', error: 'text-error' };
+const tones = { warning: 'text-warning-ink', error: 'text-error-ink' };
 </script>
 
 <template>
@@ -61,7 +61,9 @@ const tones = { warning: 'text-warning', error: 'text-error' };
                 <TriangleAlert class="size-[15px] shrink-0 text-error" :stroke-width="1.8" aria-hidden="true" />
                 {{ alert.text }}
             </p>
-            <Link :href="alert.href" class="font-semibold text-accent-ink hover:underline">View</Link>
+            <Link :href="alert.href" class="font-semibold text-accent-ink hover:underline"
+                >View <span class="sr-only">{{ alert.noun }}</span></Link
+            >
         </div>
     </section>
 </template>

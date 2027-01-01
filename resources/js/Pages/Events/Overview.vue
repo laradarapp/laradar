@@ -36,7 +36,7 @@ const linkTo = (path, text) => ({
 
 /** What is wrong in the period, such as "3 failed jobs", with the way to it. */
 const alertOf = (count, noun, path) =>
-    count === 0 ? null : linkTo(path, `${formatNumberOf(count, noun)} over the last ${names[shown.value.period.value].name}`);
+    count === 0 ? null : { ...linkTo(path, `${formatNumberOf(count, noun)} over the last ${names[shown.value.period.value].name}`), noun: path };
 
 const activity = computed(() => {
     const { events, previous, success, client_errors: clientErrors, server_errors: serverErrors, average, p95 } = shown.value.summary.requests;
@@ -226,7 +226,7 @@ const exceptionsLink = computed(() => {
                 <span class="w-[66px] shrink-0 text-right tabular-nums">{{ formatCount(row.total) }}<span class="sr-only"> attempts,</span></span>
                 <span
                     class="w-[66px] shrink-0 text-right tabular-nums"
-                    :class="row.failed > 0 ? 'font-medium text-error' : 'text-ink-faint'"
+                    :class="row.failed > 0 ? 'font-medium text-error-ink' : 'text-ink-faint'"
                 >
                     {{ formatCount(row.failed) }}<span class="sr-only"> failed, average</span>
                 </span>

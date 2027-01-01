@@ -42,7 +42,7 @@ it('shows the chart, the latest events, and the way to all of them in the same p
     const cells = html.match(/<tbody[^>]*>.*<\/tbody>/s)[0].replace(/<[^>]*>/g, '\n').split('\n').map((text) => text.trim()).filter(Boolean);
 
     expect(html).toContain('POST /checkout over the last 7 days').toContain('Latest requests');
-    expect(html).toMatch(/<a href="\/environments\/abc\/requests\/a1\?period=7D"[^>]*>All 40,110<\/a>/);
+    expect(html).toMatch(/<a href="\/environments\/abc\/requests\/a1\?period=7D"[^>]*>All 40,110 <span class="sr-only">requests of POST \/checkout over the last 7 days<\/span><\/a>/);
     expect([cells.slice(1, 4), cells.slice(5, 8)]).toEqual([
         ['500', 'maria@acme.test', '1.3 s'],
         ['200', 'Guest', '388 ms'],
@@ -168,7 +168,6 @@ it.each([
     const html = await render({ type, row: { id: 'a1', ...names }, opened: noEvents });
     const heads = [...html.matchAll(/<th [^>]*class="([^"]*)"[^>]*>([^<]*)</g)].map(([, classes, text]) => ({ classes, text: text.trim() }));
 
-    expect(html).not.toContain('sr-only');
     expect(heads.map(({ text }) => text)).toEqual(labels);
     expect(heads.filter(({ classes }) => classes.includes('text-right')).map(({ text }) => text)).toEqual(right);
     expect(html.match(/grid-template-columns:([^;"]*)/)[1]).toBe(
@@ -214,7 +213,7 @@ it('mixes the requests and exceptions of a user, and leads to the page of the us
     const shown = html.match(/<tbody[^>]*>.*<\/tbody>/s)[0].replace(/<[^>]*>/g, '\n').split('\n').map((text) => text.trim()).filter(Boolean);
 
     expect(html).toContain('Zoë over the last 7 days').toContain('Latest requests and exceptions');
-    expect(html).toMatch(/<a href="\/environments\/abc\/users\/a1\?period=7D"[^>]*>All 7<\/a>/);
+    expect(html).toMatch(/<a href="\/environments\/abc\/users\/a1\?period=7D"[^>]*>All 7 <span class="sr-only">requests and exceptions of Zoë over the last 7 days<\/span><\/a>/);
     expect([shown.slice(1, 4), shown.slice(5)]).toEqual([['500', 'GET /cart', '3.1 ms'], ['Handled', 'App\\OutOfStock', '–']]);
     expect(executionLinks(html)).toEqual([
         ['e1?period=7D', 'What happened during this request', expect.any(String)],

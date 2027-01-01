@@ -46,9 +46,12 @@ const lengths = computed(() =>
     ),
 );
 
+/** What the labels say, for those who cannot point at a bar. */
+const figures = computed(() => props.chart.starts.map((_, index) => describeBar(props.chart, props.series, props.line, props.width, index)));
+
 /** For ECharts, which knows only the drawn lengths: it says which bar, and the numbers come from the chart itself. */
 function labelOf([{ dataIndex }]) {
-    const { time, rows } = describeBar(props.chart, props.series, props.line, props.width, dataIndex);
+    const { time, rows } = figures.value[dataIndex];
 
     return hoverLabel(time, rows);
 }
@@ -109,6 +112,24 @@ const option = computed(() => {
         <!-- ECharts lifts its label above everything, but only inside this box. -->
         <div class="isolate" :class="line ? 'h-[232px]' : 'h-[180px]'" role="img" :aria-label="describeChart(title, series, chart.series, line)">
             <VChart :option="option" autoresize />
+        </div>
+        <!-- A table alone would not stay as small as the class makes it. It is drawn again only for other figures. -->
+        <div v-if="figures.length > 0" v-memo="[figures]" class="sr-only">
+            <table>
+                <caption>{{ title }}</caption>
+                <thead>
+                    <tr>
+                        <th scope="col">Time</th>
+                        <th v-for="{ label } in figures[0].rows" :key="label" scope="col">{{ label }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-for="({ time, rows }, index) in figures" :key="index">
+                        <th scope="row">{{ time }}</th>
+                        <td v-for="{ label, value } in rows" :key="label">{{ value }}</td>
+                    </tr>
+                </tbody>
+            </table>
         </div>
         <div class="relative h-3.5 text-[11px] leading-[1.2] text-ink-faint" aria-hidden="true">
             <!-- A label gets no width at all until the chart is wide enough for it, and then more than it can use. -->

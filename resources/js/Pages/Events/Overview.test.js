@@ -57,7 +57,7 @@ it('has a card for requests, exceptions and jobs, each with its figures', async 
             ...['4xx', '46', '4.3% of requests'],
             ...['5xx', '3', '0.3% of requests'],
             ...['Average duration', '84 ms', 'p95 312 ms'],
-            ...['3 server errors over the last 7 days', 'View'],
+            ...['3 server errors over the last 7 days', 'View', 'requests'],
             ...['Exceptions', 'Occurrences'],
             ...['Occurrences', '9'],
             ...['Groups', '3', '1 unhandled'],
@@ -68,7 +68,7 @@ it('has a card for requests, exceptions and jobs, each with its figures', async 
             ...['Processed', '97', '97.0% of attempts'],
             ...['Released', '1', '1.0% of attempts'],
             ...['Failed', '2', '2.0% of attempts'],
-            ...['2 failed jobs over the last 7 days', 'View\n'],
+            ...['2 failed jobs over the last 7 days', 'View', 'jobs\n'],
         ].join('\n'),
     );
 });

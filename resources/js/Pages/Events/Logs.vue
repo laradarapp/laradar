@@ -37,7 +37,7 @@ const series = [
 ];
 
 const columns = [
-    { key: 'toggle', label: '' },
+    { key: 'toggle', label: 'Details', hidesLabel: true },
     { key: 'time', label: 'Time', sortable: true },
     { key: 'level', label: 'Level' },
     { key: 'message', label: 'Message', takesRest: true },

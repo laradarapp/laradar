@@ -58,6 +58,6 @@ it('gives the chart the whole width without figures', async () => {
 it('says what is wrong, and leads there, only when something is', async () => {
     expect(await render()).not.toContain('View');
 
-    const html = await render({ alert: { text: '3 server errors', href: '/environments/abc/requests' } });
-    expect(html).toContain('3 server errors').toMatch(/<a href="\/environments\/abc\/requests"[^>]*>(<!--.*?-->)?View/);
+    const html = await render({ alert: { text: '3 server errors', href: '/environments/abc/requests', noun: 'requests' } });
+    expect(html).toContain('3 server errors').toMatch(/<a href="\/environments\/abc\/requests"[^>]*>(<!--.*?-->)?View <span class="sr-only">requests</);
 });

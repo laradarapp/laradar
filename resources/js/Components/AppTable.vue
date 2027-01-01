@@ -17,7 +17,8 @@ const props = defineProps({
     //   (optional), width: a fixed one (optional),
     //   cell: classes of its cells, or a function of the value that returns them (optional),
     //   format: a function of the value that returns the text (optional), sortable (optional),
-    //   tone: a function of the value that returns that of a badge around the text (optional) }
+    //   tone: a function of the value that returns that of a badge around the text (optional),
+    //   hidesLabel: whether the label is only read aloud (optional) }
     columns: { type: Array, required: true },
     rows: { type: Array, required: true },
     rowKey: { type: String, required: true },
@@ -135,7 +136,7 @@ function rangeText() {
                         :placeholder="searchLabel"
                         :aria-label="searchLabel"
                         maxlength="200"
-                        class="h-8 w-75 rounded-md border border-line bg-page pr-3 pl-[34px] text-[13px] text-ink placeholder:text-ink-faint"
+                        class="h-8 w-75 rounded-md border border-field bg-page pr-3 pl-[34px] text-[13px] text-ink placeholder:text-ink-faint"
                         @input="type"
                     />
                 </div>
@@ -182,6 +183,7 @@ function rangeText() {
                                 aria-hidden="true"
                             />
                         </button>
+                        <span v-else-if="column.hidesLabel" class="sr-only">{{ column.label }}</span>
                         <template v-else>{{ column.label }}</template>
                     </th>
                     <th v-if="openLabel" scope="col" :class="{ 'w-11': !grid }" role="columnheader"><span class="sr-only">Details</span></th>
@@ -251,7 +253,7 @@ function rangeText() {
             </tbody>
         </table>
         <div v-if="query && rows.length > 0" class="flex h-12 items-center justify-between border-t border-line px-4">
-            <p class="text-xs text-ink-muted">{{ rangeText() }}</p>
+            <p class="text-xs text-ink-muted" aria-live="polite">{{ rangeText() }}</p>
             <div class="flex gap-2">
                 <AppButton variant="secondary" size="small" :disabled="paging.page === 1" @click="eventQuery.goTo(paging.page - 1)">
                     Previous

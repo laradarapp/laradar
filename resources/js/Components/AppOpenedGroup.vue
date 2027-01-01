@@ -54,7 +54,9 @@ const href = computed(() =>
             <section class="min-w-0 flex-1 p-4">
                 <div class="flex justify-between gap-4">
                     <h3 class="font-semibold">Latest {{ definition.lines[1] }}</h3>
-                    <Link :href="href" class="font-semibold text-accent-ink hover:underline">All {{ formatCount(opened.total) }}</Link>
+                    <Link :href="href" class="font-semibold text-accent-ink hover:underline"
+                        >All {{ formatCount(opened.total) }} <span class="sr-only">{{ definition.lines[1] }} of {{ title }}</span></Link
+                    >
                 </div>
                 <!-- A grid, because it gives every column its whole text while there is room, and then cuts the longest first. It is no
                 table to a screen reader without the roles. -->
@@ -95,7 +97,7 @@ const href = computed(() =>
                                 <Link
                                     v-else-if="column.leadsTo && hrefOf(column, event)"
                                     :href="hrefOf(column, event)"
-                                    class="text-accent-ink hover:underline"
+                                    class="block truncate text-accent-ink hover:underline"
                                     :title="column.leadsTo(event)"
                                     >{{ textOf(column, event) }}</Link
                                 >

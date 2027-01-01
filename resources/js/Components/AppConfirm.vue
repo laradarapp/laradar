@@ -32,13 +32,14 @@ watch(() => props.open, follow, { flush: 'post' });
     <dialog
         ref="dialog"
         :aria-labelledby="id"
+        :aria-describedby="`${id}-text`"
         class="m-auto w-120 rounded-lg border border-line bg-surface p-4 text-ink shadow-lg backdrop:bg-black/50"
         @close="emit('close')"
     >
         <div class="flex flex-col gap-4">
             <div class="flex flex-col gap-1.5">
                 <h2 :id="id" class="text-sm font-semibold">{{ title }}</h2>
-                <div class="text-[13px] text-ink-muted"><slot /></div>
+                <div :id="`${id}-text`" class="text-[13px] text-ink-muted"><slot /></div>
             </div>
             <div class="flex gap-3">
                 <AppButton :variant="danger ? 'danger' : 'primary'" @click="emit('confirm')">{{ action }}</AppButton>
