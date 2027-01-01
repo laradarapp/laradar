@@ -21,7 +21,7 @@ export const mainColumn = (key, label) => ({ ...countColumn(key, label), cell: '
 /** A number that is trouble unless it is zero. */
 export const troubleColumn = (key, label) => ({
     ...countColumn(key, label),
-    cell: (count) => (count > 0 ? 'font-medium text-error' : 'text-ink-faint'),
+    cell: (count) => (count > 0 ? 'font-medium text-error-ink' : 'text-ink-faint'),
 });
 
 /** Without anything that was measured, the duration is null. */

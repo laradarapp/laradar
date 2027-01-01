@@ -26,7 +26,7 @@ const id = useId();
                 v-model="model"
                 v-bind="$attrs"
                 class="w-full appearance-none rounded-md border pr-8 text-[13px] text-ink"
-                :class="[error ? 'border-error' : 'border-line', hideLabel ? 'h-[30px] bg-surface pl-2.5' : 'h-9 bg-page pl-3']"
+                :class="[error ? 'border-error' : 'border-field', hideLabel ? 'h-[30px] bg-surface pl-2.5' : 'h-9 bg-page pl-3']"
                 :aria-invalid="error ? 'true' : undefined"
                 :aria-describedby="error ? `${id}-error` : undefined"
             >
@@ -38,6 +38,6 @@ const id = useId();
                 aria-hidden="true"
             />
         </div>
-        <p v-if="error" :id="`${id}-error`" role="alert" class="text-xs text-error">{{ error }}</p>
+        <p v-if="error" :id="`${id}-error`" role="alert" class="text-xs text-error-ink">{{ error }}</p>
     </div>
 </template>

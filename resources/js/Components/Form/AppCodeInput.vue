@@ -41,7 +41,7 @@ function type(event) {
                 :key="position"
                 class="flex h-13 w-12 items-center justify-center rounded-md border bg-page font-mono text-xl font-medium"
                 :class="[
-                    error ? 'border-error' : 'border-line',
+                    error ? 'border-error' : 'border-field',
                     { 'border-accent! ring-1 ring-accent': hasFocus && position === Math.min(model.length + 1, LENGTH) },
                 ]"
                 aria-hidden="true"
@@ -63,6 +63,6 @@ function type(event) {
                 @blur="hasFocus = false"
             />
         </div>
-        <p v-if="error" :id="`${id}-error`" role="alert" class="text-xs text-error">{{ error }}</p>
+        <p v-if="error" :id="`${id}-error`" role="alert" class="text-xs text-error-ink">{{ error }}</p>
     </div>
 </template>

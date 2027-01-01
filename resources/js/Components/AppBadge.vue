@@ -4,7 +4,7 @@ defineProps({
     tone: { type: [String, null], default: null },
 });
 
-const tones = { ok: 'bg-ok/12 text-ok', warning: 'bg-warning/14 text-warning', error: 'bg-error/12 text-error' };
+const tones = { ok: 'bg-ok/12 text-ok-ink', warning: 'bg-warning/14 text-warning-ink', error: 'bg-error/12 text-error-ink' };
 </script>
 
 <template>

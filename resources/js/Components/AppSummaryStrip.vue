@@ -12,7 +12,7 @@ defineProps({
     isFitted: { type: Boolean, default: false },
 });
 
-const tones = { warning: 'text-warning', error: 'text-error' };
+const tones = { warning: 'text-warning-ink', error: 'text-error-ink' };
 </script>
 
 <template>

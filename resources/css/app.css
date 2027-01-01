@@ -11,6 +11,9 @@
  * Design tokens. Every colour utility built from them, such as bg-surface or text-ink-muted, covers
  * both themes, so components need no dark: variants for these colours. The attribute data-theme always holds the theme
  * that applies: see resources/js/composables/theme.js.
+ *
+ * --ok, --warning and --error are for dots, bars and icons. Text in these tones takes the -ink of each, which is darker in the
+ * light theme. --field is the border of what one types or chooses in, and --line every other one.
  */
 :root {
     color-scheme: light;
@@ -22,10 +25,11 @@
     --sunken: #f1f4f8;
     --segment: #f1f4f8;
     --line: #e3e8ef;
+    --field: #7f8b9d;
     --ink: #0f172a;
     --ink-secondary: #334155;
     --ink-muted: #5b6779;
-    --ink-faint: #94a0b2;
+    --ink-faint: #626e80;
     --accent: #2563eb;
     --accent-ink: #2563eb;
     --on-accent: #ffffff;
@@ -33,9 +37,12 @@
     --chart-bar: #3b82f6;
     --skeleton: #e9edf2;
     --ok: #16a34a;
+    --ok-ink: #166534;
     --warning: #f59e0b;
+    --warning-ink: #92400e;
     --warning-surface: #fffbeb;
     --error: #dc2626;
+    --error-ink: #b91c1c;
     --error-surface: #fef2f2;
     --rail: #0f172a;
     --rail-ink: #ffffff;
@@ -54,10 +61,11 @@
     --sunken: #1a1a1a;
     --segment: #141414;
     --line: #242424;
+    --field: #6b6b6b;
     --ink: #fafafa;
     --ink-secondary: #d4d4d4;
     --ink-muted: #a1a1a1;
-    --ink-faint: #6b6b6b;
+    --ink-faint: #858585;
     --accent: #7aa5ff;
     --accent-ink: #7aa5ff;
     --on-accent: #0a0a0a;
@@ -65,13 +73,16 @@
     --chart-bar: #3b82f6;
     --skeleton: #242424;
     --ok: #4ade80;
+    --ok-ink: #4ade80;
     --warning: #fbbf24;
+    --warning-ink: #fbbf24;
     --warning-surface: #1d1810;
     --error: #f87171;
+    --error-ink: #f87171;
     --error-surface: #1d1213;
     --rail: #111111;
     --rail-ink: #fafafa;
-    --rail-muted: #7a7a7a;
+    --rail-muted: #858585;
     --rail-active: #262626;
     --rail-accent: #60a5fa;
 }
@@ -90,6 +101,7 @@
     --color-sunken: var(--sunken);
     --color-segment: var(--segment);
     --color-line: var(--line);
+    --color-field: var(--field);
     --color-ink: var(--ink);
     --color-ink-secondary: var(--ink-secondary);
     --color-ink-muted: var(--ink-muted);
@@ -101,9 +113,12 @@
     --color-chart-bar: var(--chart-bar);
     --color-skeleton: var(--skeleton);
     --color-ok: var(--ok);
+    --color-ok-ink: var(--ok-ink);
     --color-warning: var(--warning);
+    --color-warning-ink: var(--warning-ink);
     --color-warning-surface: var(--warning-surface);
     --color-error: var(--error);
+    --color-error-ink: var(--error-ink);
     --color-error-surface: var(--error-surface);
     --color-rail: var(--rail);
     --color-rail-ink: var(--rail-ink);
@@ -136,7 +151,12 @@
         outline-offset: 2px;
     }
 
-    button:not(:disabled) {
+    /* Cells cut what sticks out of them. */
+    table :focus-visible {
+        outline-offset: -2px;
+    }
+
+    button:not(:disabled, [aria-disabled='true']) {
         cursor: pointer;
     }
 }

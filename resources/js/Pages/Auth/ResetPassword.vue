@@ -25,7 +25,7 @@ function save() {
 <template>
     <AppSignedOutCard title="Choose a new password" :description="`For ${email}.`">
         <form class="flex flex-col gap-5" @submit.prevent="save">
-            <p v-if="refusal" role="alert" class="text-[13px] text-error">{{ refusal }}</p>
+            <p v-if="refusal" role="alert" class="text-[13px] text-error-ink">{{ refusal }}</p>
             <AppInput
                 v-model="form.password"
                 label="New password"
