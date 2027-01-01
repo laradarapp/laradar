@@ -129,7 +129,7 @@ it('keeps nothing in tmp when the batch cannot be moved', function (): void {
         ->and($this->spoolFiles('tmp'))->toBe([]);
 });
 
-it('lists waiting batches by the time in their id, not by environment', function (): void {
+it('lists one waiting batch of each environment by the time in its id when they arrived together', function (): void {
     $first = '01a2c14b-0000-7000-8000-000000000000';
     $second = '01a2c14b-0001-7000-8000-000000000000';
     $third = '01a2c14b-0002-7000-8000-000000000000';
@@ -138,8 +138,45 @@ it('lists waiting batches by the time in their id, not by environment', function
         $this->spool->accept(str_repeat($digit, 8).'-0000-4000-8000-000000000000', $batchId, hash('sha256', 'a'), streamOf('a'));
     }
 
+    array_map(fn (string $name): bool => touch($this->spoolPath("incoming/{$name}"), 1_000), $this->spoolFiles('incoming'));
+
     expect(array_map(fn (string $file): string => $this->spool->identify($file)[1], $this->spool->waiting()))
         ->toBe([$first, $second, $third]);
+});
+
+it('lists waiting batches in turns, starting with the environment whose next one arrived first', function (): void {
+    $this->spool->waiting(); // Creates the directories.
+
+    // The time at which each arrived. The ids of "busy" all claim to be older than any other.
+    foreach ([
+        'busy' => ['0000' => 30, '0001' => 10, '0002' => 31, '0003' => 32, '0004' => 33],
+        'calm' => ['7001' => 20, '7002' => 21],
+        'last' => ['6000' => 40],
+    ] as $name => $batches) {
+        $environmentUuids[$name] = (string) Str::uuid();
+
+        foreach ($batches as $digits => $arrivedAt) {
+            touch($this->spoolPath("incoming/{$environmentUuids[$name]}_00000000-{$digits}-7000-8000-000000000000.gz"), $arrivedAt);
+        }
+    }
+
+    $order = fn (): array => array_map(function (string $file) use ($environmentUuids): string {
+        [$environmentUuid, $batchId] = $this->spool->identify($file);
+
+        return array_search($environmentUuid, $environmentUuids, true).' '.substr($batchId, 9, 4);
+    }, $this->spool->waiting());
+    $expected = ['calm 7001', 'busy 0000', 'last 6000', 'calm 7002', 'busy 0001', 'busy 0002', 'busy 0003', 'busy 0004'];
+
+    expect($order())->toBe($expected);
+
+    // As a drainer leaves it that is killed while it claims them.
+    foreach (array_slice($this->spool->waiting(), 0, 3) as $file) {
+        rename($file, $this->spoolPath('sealing/'.basename($file)));
+    }
+
+    $this->spool->recover();
+
+    expect($order())->toBe($expected);
 });
 
 it('reads the environment and batch from a name, and refuses any other name', function (): void {

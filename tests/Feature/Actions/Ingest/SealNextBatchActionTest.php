@@ -49,6 +49,21 @@ it('looks past any number of resends', function (): void {
         ->and($this->spoolFiles('incoming'))->toBe([]);
 });
 
+it('does not let environments hold up another, whatever ids they send', function (int $environments): void {
+    $waiting = implode('_', $this->acceptBatch('a')).'.gz';
+    touch($this->spoolPath("incoming/{$waiting}"), time() - 1);
+
+    foreach (range(1, $environments) as $number) {
+        $environmentUuid = (string) Str::uuid();
+
+        foreach (range(1, 12) as $batch) {
+            $this->acceptBatch('a', $environmentUuid, sprintf('00000000-%04x-7000-8000-%012x', $batch, $number));
+        }
+    }
+
+    expect(($this->sealedNames)(app(SealNextBatchAction::class)()))->toHaveCount(5)->toContain($waiting);
+})->with([1, 8]);
+
 it('seals at most five batches, the oldest first', function (): void {
     $names = array_map(fn (): string => implode('_', $this->acceptBatch('a')).'.gz', range(1, 12));
 

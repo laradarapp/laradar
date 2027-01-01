@@ -156,7 +156,7 @@ final readonly class Spool
      * A batch that is part of a quarantined drain batch is passed over: some of its rows may be stored already,
      * and it has no receipt until that drain batch is replayed.
      *
-     * @return list<string> the batches in incoming/ that can be claimed, oldest first
+     * @return list<string> the batches in incoming/ that can be claimed, in the order in which to claim them
      */
     public function waiting(): array
     {
@@ -170,10 +170,7 @@ final readonly class Spool
             fn (string $file): bool => ! isset($passedOver[basename($file)]),
         ));
 
-        // Batch ids start with a time. Sorting by environment would let one environment hold up the others.
-        usort($waiting, fn (string $a, string $b): int => strrchr($a, '_') <=> strrchr($b, '_'));
-
-        return $waiting;
+        return $this->inTurns($waiting);
     }
 
     /**
@@ -430,6 +427,45 @@ final readonly class Spool
         $this->rename($replaying, $this->path("sealed/{$id}"));
         $this->syncDirectory('sealed');
         $this->syncDirectory('replaying');
+    }
+
+    /**
+     * Puts one batch of each environment first, then a second of each, and so on, so that none holds up the others.
+     * Within an environment they go by their id, which starts with a time.
+     *
+     * The sender chooses that id. So which environment comes first is decided by when Laradar received the batch that is
+     * its next. Renames keep that time, so after a kill the same files are in the same order.
+     *
+     * @param  list<string>  $files
+     * @return list<string>
+     */
+    private function inTurns(array $files): array
+    {
+        // All begin with the directory and the environment, so this sorts the batches of each environment by their id.
+        sort($files, SORT_STRING);
+
+        $queues = [];
+
+        foreach ($files as $file) {
+            $queues[strstr(basename($file), '_', before_needle: true)][] = $file;
+        }
+
+        $next = array_map(fn (array $queue): array => [@filemtime($queue[0]), strrchr($queue[0], '_')], $queues);
+        uksort($queues, fn (string $a, string $b): int => $next[$a] <=> $next[$b]);
+
+        $inTurns = [];
+
+        for ($turn = 0; $queues !== []; $turn++) {
+            foreach ($queues as $environmentUuid => $queue) {
+                if (isset($queue[$turn])) {
+                    $inTurns[] = $queue[$turn];
+                } else {
+                    unset($queues[$environmentUuid]);
+                }
+            }
+        }
+
+        return $inTurns;
     }
 
     /**

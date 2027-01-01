@@ -19,7 +19,7 @@ final readonly class SealNextBatchAction
     public function __construct(private Spool $spool, private ClickHouse $clickHouse) {}
 
     /**
-     * Seals the oldest waiting batches, and deletes those that are stored already. Only call this when nothing
+     * Seals the waiting batches whose turn it is, and deletes those that are stored already. Only call this when nothing
      * is sealed: a batch has no receipt until its drain batch is finished.
      *
      * @return string|null the sealed directory, or null when nothing new is waiting

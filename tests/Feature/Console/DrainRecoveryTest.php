@@ -219,6 +219,37 @@ it('finishes the drain batch it has begun wherever it is told to stop, and begin
     expect(array_values(array_unique($statuses)))->toBe(STOPPED);
 });
 
+it('stores the batches of environments that take turns exactly once wherever the drainer is killed', function (): void {
+    killAtEveryChange(
+        // Three drain batches. All of one day, because each insert makes a part for every day.
+        prepare: function (): array {
+            $busy = (string) Str::uuid();
+
+            foreach (range(1, 9) as $number) {
+                $this->acceptBatch(gzencode(requestRecord(['duration' => 10 ** $number])), $busy, sprintf('00000000-%04x-7000-8000-000000000000', $number));
+            }
+
+            $calm = (string) Str::uuid();
+            $this->acceptBatch(gzencode(requestRecord(['duration' => 1])), $calm);
+            $this->acceptBatch(gzencode(requestRecord(['duration' => 10])), $calm);
+
+            return [$busy, $calm];
+        },
+        assert: function (array $environmentUuids, string $when): void {
+            [$busy, $calm] = $environmentUuids;
+
+            expect($this->storedFigures([$busy]))->toBe([
+                'rows' => 9, 'duration' => 1_111_111_110, 'summarised_rows' => 9, 'summarised_duration' => 1_111_111_110,
+                'received' => 9, 'receipts' => 9,
+            ], $when)
+                ->and($this->storedFigures([$calm]))->toBe([
+                    'rows' => 2, 'duration' => 11, 'summarised_rows' => 2, 'summarised_duration' => 11, 'received' => 2, 'receipts' => 2,
+                ], $when)
+                ->and([...$this->spoolFiles('*'), ...$this->spoolFiles('quarantine/records')])->toBe([], $when);
+        },
+    );
+});
+
 it('stores a batch of every type exactly once wherever the drainer is killed', function (): void {
     killAtEveryChange(
         prepare: fn (): array => $this->acceptBatch(gzencode(implode("\n", [
