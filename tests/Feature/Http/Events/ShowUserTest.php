@@ -94,7 +94,7 @@ describe('the page of one user', function (): void {
             ]);
     });
 
-    it('turns the pages of the list in the chosen tab, and reads no other', function (): void {
+    it('turns the pages of the list in the chosen tab', function (): void {
         storeRecords($this->environment, [
             ...array_map(fn (int $minute): string => ($this->event)('request', $minute), range(1, 51)),
             ...array_map(fn (int $minute): string => ($this->event)('exception', $minute), range(1, 102)),
