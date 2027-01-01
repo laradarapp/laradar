@@ -294,6 +294,8 @@ it('draws the shape of an open row at once, and no spinner', async () => {
 it.each([
     ['a stack trace', 'exception', 'g1.5', { message: 'No total', frames: [] }],
     ['a log line', 'log', 'log.5.0', { line: { time: '2026-12-29T14:02:11.482000Z', level: 'error', message: 'No total', context: [] } }],
+    ['a query', 'query', 'query.5.0', { event: { sql: 'select "No total"', connection: 'pgsql', duration: 1, execution_type: null, execution_name: '' }, summary: null }],
+    ['an outgoing request', 'outgoing_request', 'outgoing.5.0', { event: { host: 'No total', status: 200, duration: 1, execution_type: null, execution_name: '' }, summary: null }],
 ])('draws the shape of %s at once, and no spinner', async (_, kind, id, opened) => {
     const line = { offset: 1, kind, label: 'Same', detail: '', duration: null, group: null, attempts: null, open: id };
     await visit(Execution, `/environments/abc/executions/e1?open=${id}`, { period: '24H', query: { open: id } });

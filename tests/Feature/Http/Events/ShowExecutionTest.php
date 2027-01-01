@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Actions\Events\FindExecutionsAction;
 use App\Actions\Events\FindQueuingExecutionAction;
+use App\Actions\Events\SummariseEventsAction;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\Environment;
 use App\Models\Team;
@@ -67,7 +68,7 @@ it('shows what an execution was, and what was recorded during it', function (str
         ->and($timeline['total'])->toBe(2)
         ->and($timeline['rows'][0]['group'])->toMatch('/^[0-9a-f]{32}$/')
         ->and(array_map(fn (array $row): array => array_diff_key($row, ['group' => 0]), $timeline['rows']))->toBe([
-            ['offset' => 340, 'kind' => 'query', 'label' => 'select 1', 'is_label_cut' => false, 'detail' => 'pgsql', 'is_detail_cut' => false, 'duration' => 90, 'attempts' => null, 'open' => null],
+            ['offset' => 340, 'kind' => 'query', 'label' => 'select 1', 'is_label_cut' => false, 'detail' => 'pgsql', 'is_detail_cut' => false, 'duration' => 90, 'attempts' => null, 'open' => 'query.'.($start + 340).'.0'],
             ['offset' => 341, 'kind' => 'log', 'label' => 'Done', 'is_label_cut' => false, 'detail' => 'info', 'is_detail_cut' => false, 'duration' => null, 'attempts' => null, 'open' => 'log.'.($start + 341).'.0'],
         ])
         ->and($timeline['rows'][1]['group'])->toBeNull();
@@ -100,7 +101,7 @@ it('opens the message and the stack trace of an exception by the id that its lin
         eventRecord('exception', ['execution_id' => $id, 'timestamp' => $moment + 1, 'message' => 'Older', 'frames' => null]),
     ]);
 
-    [$open, $older] = array_values(array_filter(array_column(($this->show)($id)['timeline']['rows'], 'open')));
+    [, $open, $older] = array_column(($this->show)($id)['timeline']['rows'], 'open');
     expect($open)->toMatch("/^[0-9a-f]{32}\.{$moment}$/")
         ->and(eventPage($this->user, ($this->url)($id, "?open={$open}"), 'opened'))
         ->toMatchArray(['query' => ['open' => $open], 'opened' => ['id' => $open, 'message' => $message, 'frames' => $frames]])
@@ -160,19 +161,109 @@ it('opens the whole of a log line, also when others look the same', function ():
         ->and($open($ids[5], $other)['opened'])->toBe(['id' => $ids[5], 'line' => null]);
 });
 
+it('opens the whole of a query with its figures over the period, also when others look the same', function (): void {
+    $id = ($this->id)();
+    $moment = (int) now()->getPreciseTimestamp(6) + 7;
+    $long = 'select '.str_repeat('é', 600);
+    $query = fn (string $sql, int $duration, array $record = []): string => eventRecord('query', [
+        'execution_id' => $id, 'timestamp' => $moment, 'sql' => $sql, 'connection' => 'pgsql', 'duration' => $duration,
+        'execution_type' => 'command', 'execution_name' => 'orders:export', ...$record,
+    ]);
+    storeRecords($this->environment, [
+        // The timeline cuts these two to the same text, and the next two differ in the duration alone.
+        $query("{$long}a", 50),
+        $query("{$long}b", 40),
+        $query('select 1', 30),
+        $query('select 1', 10),
+        $query('select 1', 20, ['connection' => 'mysql', 'execution_type' => null, 'execution_name' => null]),
+        // At the same moment too, and counted apart.
+        eventRecord('log', ['execution_id' => $id, 'timestamp' => $moment]),
+        // The same query, of another execution and of before the last hour.
+        $query('select 1', 80, ['execution_id' => ($this->id)(), 'timestamp' => $moment - 7_200_000_000]),
+    ]);
+    $open = fn (string $line, string $period = '', ?Environment $environment = null): array => eventPage(
+        $this->user, '/environments/'.($environment ?? $this->environment)->uuid."/executions/{$id}?open={$line}{$period}", 'opened',
+    );
+
+    $rows = array_values(array_filter(($this->show)($id)['timeline']['rows'], fn (array $row): bool => $row['kind'] === 'query'));
+    $ids = array_column($rows, 'open');
+    expect($ids)->toBe(array_map(fn (int $position): string => "query.{$moment}.{$position}", range(0, 4)));
+
+    // Each opens as what its line shows, and none twice.
+    $events = array_map(fn (string $line): array => $open($line)['opened']['event'], $ids);
+    expect(array_map(fn (array $event): array => [mb_substr($event['sql'], 0, 500), $event['connection'], $event['duration']], $events))
+        ->toBe(array_map(fn (array $row): array => [$row['label'], $row['detail'], $row['duration']], $rows))
+        ->and(collect($events)->pluck('sql')->unique()->sort()->values()->all())->toBe(['select 1', "{$long}a", "{$long}b"]);
+
+    $position = array_search(['select 1', 'pgsql', 30], array_map(fn (array $event): array => [$event['sql'], $event['connection'], $event['duration']], $events), true);
+    $unrecorded = array_search('mysql', array_column($events, 'connection'), true);
+    ['query' => $asked, 'opened' => $opened] = $open($ids[$position]);
+    expect($asked)->toBe(['open' => $ids[$position]])
+        ->and($opened['id'])->toBe($ids[$position])
+        ->and($opened['event'])->toBe([
+            'sql' => 'select 1', 'connection' => 'pgsql', 'duration' => 30, 'execution_type' => 'command', 'execution_name' => 'orders:export',
+        ])
+        ->and($opened['summary'])->toMatchArray(['events' => 3, 'total_time' => 120, 'average' => 40, 'slowest' => 80])
+        // As on the page of the query.
+        ->and($opened['summary'])->toBe(eventPage($this->user, "/environments/{$this->environment->uuid}/queries/{$rows[$position]['group']}")['summary'])
+        ->and($open($ids[$position], '&period=1H')['opened']['summary'])->toMatchArray(['events' => 2, 'total_time' => 40, 'average' => 20])
+        ->and($events[$unrecorded])->toMatchArray(['execution_type' => null, 'execution_name' => '']);
+
+    // A place after the last one, and the same line of an execution in another environment.
+    $other = Environment::factory()->for($this->environment->team)->create();
+    $nothing = ['event' => null, 'summary' => null];
+    expect($open("query.{$moment}.5")['opened'])->toBe(['id' => "query.{$moment}.5", ...$nothing])
+        ->and($open($ids[0], '', $other)['opened'])->toBe(['id' => $ids[0], ...$nothing])
+        ->and(eventPage($this->user, ($this->url)(($this->id)(), "?open={$ids[0]}"), 'opened')['opened'])->toBe(['id' => $ids[0], ...$nothing]);
+});
+
+it('opens an outgoing request with the figures of its host', function (): void {
+    $id = ($this->id)();
+    $moment = (int) now()->getPreciseTimestamp(6) + 7;
+    $request = fn (int $status, int $duration): string => eventRecord('outgoing_request', [
+        'execution_id' => $id, 'timestamp' => $moment, 'host' => 'api.example.com', 'status' => $status, 'duration' => $duration,
+        'execution_type' => 'job', 'execution_name' => 'App\Jobs\Charge',
+    ]);
+    storeRecords($this->environment, [$request(503, 30), $request(0, 10), $request(200, 20)]);
+
+    $rows = ($this->show)($id)['timeline']['rows'];
+    $opened = array_map(fn (array $row): array => eventPage($this->user, ($this->url)($id, "?open={$row['open']}"), 'opened')['opened'], $rows);
+
+    expect(array_column($rows, 'open'))->toBe(["outgoing.{$moment}.0", "outgoing.{$moment}.1", "outgoing.{$moment}.2"])
+        ->and(array_column($opened, 'event'))->toBe(array_map(fn (array $row): array => [
+            'host' => 'api.example.com', 'status' => (int) $row['detail'], 'duration' => $row['duration'],
+            'execution_type' => 'job', 'execution_name' => 'App\Jobs\Charge',
+        ], $rows))
+        ->and(array_column($rows, 'detail'))->toBe(['0', '200', '503'])
+        ->and($opened[0]['summary'])->toMatchArray(['events' => 3, 'success' => 1, 'client_errors' => 0, 'server_errors' => 1, 'average' => 20, 'slowest' => 30]);
+});
+
+it('shows an open query without its figures when only these cannot be read', function (): void {
+    $id = ($this->id)();
+    $moment = (int) now()->getPreciseTimestamp(6);
+    storeRecords($this->environment, [eventRecord('query', ['execution_id' => $id, 'timestamp' => $moment, 'sql' => 'select 1'])]);
+    Exceptions::fake();
+    app()->bind(SummariseEventsAction::class, fn (): SummariseEventsAction => new SummariseEventsAction(new ClickHouse('127.0.0.1', 1, 'none', 'none', '')));
+
+    $opened = eventPage($this->user, ($this->url)($id, "?open=query.{$moment}.0"), 'opened')['opened'];
+
+    expect($opened['event']['sql'])->toBe('select 1')->and($opened['summary'])->toBeNull();
+    Exceptions::assertReportedCount(1);
+});
+
 it('says that an open line is unavailable when ClickHouse is unreachable', function (string $open): void {
     ($this->unreachable)();
 
     expect(eventPage($this->user, ($this->url)(($this->id)(), "?open={$open}"), 'opened'))
         ->toMatchArray(['query' => ['open' => $open], 'opened' => null]);
     Exceptions::assertReportedCount(1);
-})->with(['log line' => 'log.1798600000000000.0', 'exception' => md5('1').'.1']);
+})->with(['log line' => 'log.1798600000000000.0', 'query' => 'query.1798600000000000.0', 'outgoing request' => 'outgoing.1798600000000000.0', 'exception' => md5('1').'.1']);
 
 it('ignores an open line that is no such id', function (string $open): void {
     $page = $this->actingAs($this->user)->get(($this->url)(($this->id)(), "?open={$open}"))->viewData('page');
 
     expect($page['props']['query'])->toBe(['open' => null])->and($page['deferredProps'])->not->toHaveKey('opened');
-})->with(['', md5('1'), '01a2c14b-f42b-7c31-9e0b-5d2f7a4486c1.1', md5('1').'.x', 'log.1', 'log.1.x', 'log.1.0000', 'log.12345678901234567.0', 'log.-1.0']);
+})->with(['', md5('1'), '01a2c14b-f42b-7c31-9e0b-5d2f7a4486c1.1', md5('1').'.x', 'log.1', 'log.1.x', 'log.1.0000', 'log.12345678901234567.0', 'log.-1.0', 'query.1', 'outgoing_request.1.0', 'mail.1.0']);
 
 it('links a queued job with its attempts, in both directions', function (): void {
     [$request, $first, $last] = [($this->id)(), ($this->id)(), ($this->id)()];
@@ -265,7 +356,7 @@ it('refuses a non-member, also when only the timeline is asked for', function ()
         'X-Inertia-Partial-Data' => 'execution,timeline',
     ])->assertForbidden();
 
-    foreach ([md5('1').'.1', 'log.1.0'] as $open) {
+    foreach ([md5('1').'.1', 'log.1.0', 'query.1.0', 'outgoing.1.0'] as $open) {
         $this->get("{$url}?open={$open}", [
             'X-Inertia' => 'true',
             'X-Inertia-Version' => app(HandleInertiaRequests::class)->version(request()),

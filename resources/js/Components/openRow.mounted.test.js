@@ -340,3 +340,30 @@ it('opens the stack trace of an exception in a timeline, and no other line', asy
     expect(chevrons()).toEqual([]);
     expect(mounted.text()).not.toContain('Details');
 });
+
+it('opens a query of a timeline with a click, tries again after a failure, and closes it with Escape', async () => {
+    const line = { offset: 1, kind: 'query', label: 'select 1', detail: 'pgsql', duration: 1, group: 'q1', attempts: null, open: 'query.5.0' };
+    const rows = [line, { ...line, kind: 'outgoing_request', label: 'api.test', detail: '200', open: 'outgoing.5.0' }];
+    await open({}, { period: '7D', execution: { id: 'e1', type: null }, timeline: { rows, total: 2 } }, Execution);
+    const buttons = () => mounted.all('button').filter((button) => button.props['aria-label']);
+    const expanded = () => buttons().map(({ props }) => props['aria-expanded']);
+    expect(buttons().map(({ props }) => props['aria-label'])).toEqual(['Query select 1', 'Outgoing request to api.test']);
+
+    await click(buttons()[0].parent.parent.children[1]);
+    expect(expanded()).toEqual([true, false]);
+    expect(isLoading()).toBe(true);
+    expect(visits()).toEqual([['/environments/abc/requests?period=7D&page=2&open=query.5.0', ['opened', 'query']]]);
+    await finish();
+    expect(mounted.text()).toContain('The request for this query failed.');
+
+    await tryAgain();
+    const event = { sql: 'select 1 -- and the rest of it', connection: 'pgsql', duration: 1, execution_type: null, execution_name: '' };
+    await answer({ query: { open: 'query.5.0' }, opened: { id: 'query.5.0', event, summary: null } });
+    expect(mounted.text()).toContain('and the rest of it').toContain('This query over the last 7 days');
+
+    document.dispatchEvent(Object.defineProperty(Object.assign(new Event('keydown'), { key: 'Escape' }), 'target', { value: document.body }));
+    await nextTick();
+    expect(expanded()).toEqual([false, false]);
+    expect(mounted.text()).not.toContain('the rest of it');
+    mounted.unmount();
+});

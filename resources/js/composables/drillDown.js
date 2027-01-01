@@ -129,9 +129,9 @@ function cacheFigures({ reads, previous, hits, misses, writes, deletes, groups }
 }
 
 /** A request without a response has the status 0. */
-const formatStatus = (status) => (status === 0 ? 'Failed' : String(status));
+export const formatStatus = (status) => (status === 0 ? 'Failed' : String(status));
 
-function toneOfStatus(status) {
+export function toneOfStatus(status) {
     if (status === 0 || status >= 500) {
         return 'error';
     }

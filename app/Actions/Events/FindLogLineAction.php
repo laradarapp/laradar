@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Events;
 
 use App\DTOs\Events\ExecutionIdDto;
-use App\DTOs\Events\OpenLogLineDto;
+use App\DTOs\Events\OpenLineDto;
 use App\Services\ClickHouse\ClickHouse;
 use App\Services\ClickHouse\Definitions\LogDefinition;
 use App\Services\ClickHouse\EventScope;
@@ -21,7 +21,7 @@ final readonly class FindLogLineAction
     /**
      * @return array<string, mixed>|null as ListLogsAction gives a line. null if there is none
      */
-    public function __invoke(EventScope $scope, ExecutionIdDto $execution, OpenLogLineDto $line): ?array
+    public function __invoke(EventScope $scope, ExecutionIdDto $execution, OpenLineDto $line): ?array
     {
         $columns = $this->definition->columns();
 

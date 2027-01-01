@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Actions\Events\ChartEventsAction;
 use App\Actions\Events\FindExceptionAction;
+use App\Actions\Events\FindExecutionEventAction;
 use App\Actions\Events\FindExecutionsAction;
 use App\Actions\Events\FindGroupAction;
 use App\Actions\Events\FindJobAttemptsAction;
@@ -19,7 +20,7 @@ use App\Actions\Events\ListUserEventsAction;
 use App\Actions\Events\ListWorkAction;
 use App\Actions\Events\SummariseEventsAction;
 use App\DTOs\Events\ExecutionIdDto;
-use App\DTOs\Events\OpenLogLineDto;
+use App\DTOs\Events\OpenLineDto;
 use App\DTOs\Events\TableQueryDto;
 use App\Enums\Period;
 use App\Models\Environment;
@@ -240,7 +241,7 @@ it('finds a log line in one environment only, also when another has one at the s
     $read = fn (Environment $environment, int $position = 0): ?string => app(FindLogLineAction::class)(
         EventScope::forEnvironment($environment),
         ExecutionIdDto::from($execution),
-        OpenLogLineDto::from(OpenLogLineDto::idOf((int) now()->getPreciseTimestamp(6), $position)),
+        OpenLineDto::from(OpenLineDto::idOf('log', (int) now()->getPreciseTimestamp(6), $position)),
     )['message'] ?? null;
 
     $store($other, 'other');
@@ -249,6 +250,27 @@ it('finds a log line in one environment only, also when another has one at the s
     $store($own, 'own');
     expect($read($own))->toBe('own')->and($read($own, 1))->toBeNull()->and($read($other, 1))->toBeNull();
 });
+
+it('finds a query or outgoing request in one environment only, also when another has one at the same moment', function (string $kind, string $table, string $name): void {
+    $this->travelTo(now()->setTime(12, 30, 30));
+    [$own, $other] = Environment::factory()->count(2)->create();
+    $execution = (string) Str::uuid7(now());
+    $store = fn (Environment $environment, string $mark) => app(ClickHouse::class)->insert($table, [[
+        'environment_uuid' => $environment->uuid, 'group_hash' => md5('1'), 'execution_id' => $execution, $name => $mark,
+        'timestamp' => now()->format('Y-m-d H:i:s.u'),
+    ]], Str::uuid7().":{$table}");
+    $read = fn (Environment $environment, int $position = 0): ?string => app(FindExecutionEventAction::class)(
+        EventScope::forEnvironment($environment),
+        ExecutionIdDto::from($execution),
+        OpenLineDto::from(OpenLineDto::idOf($kind, (int) now()->getPreciseTimestamp(6), $position)),
+    )[$name] ?? null;
+
+    $store($other, 'other');
+    expect($read($own))->toBeNull()->and($read($other))->toBe('other');
+
+    $store($own, 'own');
+    expect($read($own))->toBe('own')->and($read($own, 1))->toBeNull()->and($read($other, 1))->toBeNull();
+})->with([['query', 'query_events', 'sql'], ['outgoing_request', 'outgoing_request_events', 'host']]);
 
 it('reads a user of one environment only, also when another has the same id', function (Period $period): void {
     $this->travelTo(now()->setTime(12, 30, 30));

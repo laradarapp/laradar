@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Resources\Events;
 
 use App\DTOs\Events\OpenExceptionDto;
-use App\DTOs\Events\OpenLogLineDto;
+use App\DTOs\Events\OpenLineDto;
 use Illuminate\Http\Request;
 
 /**
@@ -35,15 +35,15 @@ final class ExecutionEventResource extends EventResource
     }
 
     /**
-     * What opens the stack trace of an exception, or the whole of a log line.
+     * What opens the stack trace of an exception, or the whole of a log line, query or outgoing request.
      */
     private function openId(): ?string
     {
         ['kind' => $kind, 'moment' => $moment] = $this->resource;
 
-        return match ($kind) {
-            'exception' => OpenExceptionDto::idOf($this->resource['group'], $moment),
-            'log' => OpenLogLineDto::idOf($moment, $this->resource['position']),
+        return match (true) {
+            $kind === 'exception' => OpenExceptionDto::idOf($this->resource['group'], $moment),
+            OpenLineDto::isNamed($kind) => OpenLineDto::idOf($kind, $moment, $this->resource['position']),
             default => null,
         };
     }

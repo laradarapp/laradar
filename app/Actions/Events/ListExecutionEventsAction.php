@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions\Events;
 
 use App\DTOs\Events\ExecutionIdDto;
+use App\DTOs\Events\OpenLineDto;
 use App\Services\ClickHouse\ClickHouse;
 use App\Services\ClickHouse\EventScope;
 
@@ -54,9 +55,9 @@ final readonly class ListExecutionEventsAction
      *                                                             the first event. It is never below 0. `is_label_cut` and
      *                                                             `is_detail_cut` say whether the text goes on. `attempts` is null for
      *                                                             all but a queued job, and for one whose id is unusable.
-     *                                                             `moment` is null for all but an exception and a log line,
-     *                                                             `position` for all but a log line, whose place it is among
-     *                                                             those of the same moment
+     *                                                             `moment` is null for a line that does not open. `position`
+     *                                                             is its place among those of its kind and moment, and null
+     *                                                             for an exception too
      */
     public function __invoke(EventScope $scope, ExecutionIdDto $id, ?array $execution): array
     {
@@ -70,18 +71,19 @@ final readonly class ListExecutionEventsAction
 
         return [
             'rows' => array_map(function (array $row) use ($origin, $attempts, &$positions): array {
-                $isLog = $row['kind'] === 'log';
-                $positions[$row['moment']] ??= 0;
+                ['kind' => $kind, 'moment' => $moment] = $row;
+                $isNamed = OpenLineDto::isNamed($kind);
+                $positions[$kind][$moment] ??= 0;
 
                 return [
                     // Two clocks can differ by a few microseconds.
-                    'offset' => max(0, $row['moment'] - $origin),
+                    'offset' => max(0, $moment - $origin),
                     ...array_diff_key($row, ['moment' => 0, 'job_id' => 0]),
                     'is_label_cut' => (bool) $row['is_label_cut'],
                     'is_detail_cut' => (bool) $row['is_detail_cut'],
                     // With these, what an open line shows is found.
-                    'moment' => $isLog || $row['kind'] === 'exception' ? $row['moment'] : null,
-                    'position' => $isLog ? $positions[$row['moment']]++ : null,
+                    'moment' => $isNamed || $kind === 'exception' ? $moment : null,
+                    'position' => $isNamed ? $positions[$kind][$moment]++ : null,
                     'attempts' => $attempts[$row['job_id']] ?? null,
                 ];
             }, $rows),
@@ -95,6 +97,17 @@ final readonly class ListExecutionEventsAction
     public static function cut(string $column): string
     {
         return "substringUTF8({$column}, 1, ".self::TEXT_LIMIT.')';
+    }
+
+    /**
+     * @return string the SQL of the order that the timeline gives to events of one table and moment. Those that are equal in all of
+     *                this show the same, so it does not matter which of them opens
+     */
+    public static function orderWithin(string $table): string
+    {
+        [, $label, $detail, $hash, $duration] = self::TABLES[$table];
+
+        return implode(', ', [self::cut($label), self::cut($detail), $hash, $duration]);
     }
 
     private static function isCut(string $column): string
@@ -115,8 +128,8 @@ final readonly class ListExecutionEventsAction
                 'r.kind', 'toUnixTimestamp64Micro(r.timestamp) AS moment', 'r.duration', 'r.label', 'r.is_label_cut', 'r.detail', 'r.is_detail_cut',
                 'r.hash AS group', 'r.job_id',
             ],
-            // FindLogLineAction finds a line by this order.
-            'ORDER BY r.timestamp, r.kind, r.label, r.detail LIMIT '.self::LIMIT,
+            // FindLogLineAction finds a line by this order, and orderWithin() repeats it.
+            'ORDER BY r.timestamp, r.kind, r.label, r.detail, r.hash, r.duration LIMIT '.self::LIMIT,
             $values,
         );
     }

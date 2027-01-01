@@ -44,6 +44,14 @@ export function callerName({ type, name }) {
 }
 
 /**
+ * What ran one event, as its own record says, and the whole of it for the tooltip.
+ *
+ * @param {{execution_type: string|null, execution_name: string}} event
+ */
+export const eventRanBy = ({ execution_type: type, execution_name: name }) =>
+    type === null ? { text: 'Not recorded' } : { text: shortExecutionName(type, name), title: executionName(type, name) };
+
+/**
  * What to call an execution that another page leads to.
  *
  * @param {{type: string|null, name: string|null}|null} execution without a type when it has no record of its own: it may
@@ -137,6 +145,11 @@ export const lineKinds = {
     mail: { word: 'Mail', path: 'mail' },
     notification: { word: 'Notification', path: 'notifications' },
 };
+
+const openNames = { log: 'Log line', exception: 'Stack trace of', query: 'Query', outgoing_request: 'Outgoing request to' };
+
+/** What opens below a line, for the name of its button, or null if nothing does. */
+export const lineOpens = ({ kind, open, label }) => (open ? `${openNames[kind]} ${label}` : null);
 
 /** What to call a line. Mail without a class of its own, such as a raw text, has no label. */
 export const lineLabel = ({ kind, label }) => (kind === 'mail' && label === '' ? 'Mail' : label);

@@ -53,8 +53,8 @@ it('lists every kind of event in the order of time', function (): void {
     $line = fn (int $offset, string $kind, ?int $duration, string $label, string $detail, bool $hasGroup = true): array => [
         'offset' => $offset, 'kind' => $kind, 'duration' => $duration, 'label' => $label, 'is_label_cut' => false, 'detail' => $detail, 'is_detail_cut' => false, 'group' => $hasGroup ? md5('1') : '',
         // Only of what opens.
-        'moment' => in_array($kind, ['exception', 'log'], true) ? (int) now()->addMicroseconds($offset)->getPreciseTimestamp(6) : null,
-        'position' => $kind === 'log' ? 0 : null, 'attempts' => null,
+        'moment' => in_array($kind, ['exception', 'log', 'query', 'outgoing_request'], true) ? (int) now()->addMicroseconds($offset)->getPreciseTimestamp(6) : null,
+        'position' => in_array($kind, ['log', 'query', 'outgoing_request'], true) ? 0 : null, 'attempts' => null,
     ];
 
     expect(($this->list)())->toBe(['rows' => [

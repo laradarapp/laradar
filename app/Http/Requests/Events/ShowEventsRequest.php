@@ -6,8 +6,9 @@ namespace App\Http\Requests\Events;
 
 use App\DTOs\Events\EventPageQueryDto;
 use App\DTOs\Events\OpenExceptionDto;
-use App\DTOs\Events\OpenLogLineDto;
+use App\DTOs\Events\OpenLineDto;
 use App\DTOs\Events\TableQueryDto;
+use App\DTOs\Events\WindowDto;
 use App\Enums\Period;
 use App\Services\ClickHouse\Definitions\EventDefinition;
 use App\Services\ClickHouse\Definitions\HasGroupPage;
@@ -43,6 +44,14 @@ final class ShowEventsRequest extends FormRequest
     public function period(): Period
     {
         return Period::fromQuery($this->text('period'), $this->retentionDays());
+    }
+
+    /**
+     * The time that it covers.
+     */
+    public function window(): WindowDto
+    {
+        return $this->period()->window($this->retentionDays());
     }
 
     public function toDto(EventDefinition $definition): EventPageQueryDto
@@ -99,11 +108,11 @@ final class ShowEventsRequest extends FormRequest
     }
 
     /**
-     * The log line that is open on the page of its execution.
+     * The log line, query or outgoing request that is open on the page of its execution.
      */
-    public function openLogLine(): ?OpenLogLineDto
+    public function openLine(): ?OpenLineDto
     {
-        return OpenLogLineDto::from($this->text('open'));
+        return OpenLineDto::from($this->text('open'));
     }
 
     /**
