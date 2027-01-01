@@ -1,11 +1,13 @@
 import { createInertiaApp } from '@inertiajs/vue3';
 import { createApp, h } from 'vue';
+import { startFocus } from '@/composables/focus.js';
 import { startTheme } from '@/composables/theme.js';
 import AppLayout from '@/Layouts/AppLayout.vue';
 
 const pages = import.meta.glob('./Pages/**/*.vue');
 
 startTheme();
+startFocus();
 
 createInertiaApp({
     title: (title) => (title ? `${title} · Laradar` : 'Laradar'),

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, provide, ref, shallowRef, watch } from 'vue';
+import { computed, provide, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
 import { Activity, Archive, Bell, Bug, Clock, Database, ExternalLink, House, Layers, LayoutDashboard, Mail, Plus, ScrollText, Settings, Terminal, Users } from '@lucide/vue';
 import AppLogo from '@/Components/AppLogo.vue';
@@ -14,6 +14,7 @@ import { describeReceiving, receivingDots } from '@/composables/receiving.js';
 import { useFiguresRequest } from '@/composables/useFiguresRequest.js';
 
 const page = usePage();
+const main = useTemplateRef('main');
 // null for a user without a team, who can only create one and change their profile.
 const team = computed(() => page.props.team);
 const environment = computed(() => page.props.environment);
@@ -153,6 +154,13 @@ const groups = [
 
 <template>
     <div class="flex min-h-screen">
+        <!-- Without the address of the link, which would then be that of the page. -->
+        <a
+            href="#main"
+            class="sr-only rounded-md border border-line bg-surface text-[13px] font-semibold text-accent-ink shadow-lg focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-40 focus:px-3 focus:py-2"
+            @click.prevent="main.focus()"
+            >Skip to the content</a
+        >
         <!-- Above the content, which its menus cover. -->
         <nav
             class="sticky top-0 z-30 flex h-screen w-14 shrink-0 flex-col items-center gap-1.5 border-r border-rail-active bg-rail py-3"
@@ -236,7 +244,7 @@ const groups = [
         </div>
 
         <!-- AppPageHeader puts itself at the top. -->
-        <main class="flex min-w-0 flex-1 flex-col gap-4 px-6 pb-6">
+        <main id="main" ref="main" tabindex="-1" class="flex min-w-0 flex-1 flex-col gap-4 px-6 pb-6 outline-none">
             <AppPipelineBanner
                 v-if="hasWarning"
                 :behind="pipeline.behind"

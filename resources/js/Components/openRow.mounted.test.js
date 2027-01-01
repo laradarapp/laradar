@@ -66,6 +66,7 @@ async function click(element) {
 
 const chevron = (route) => mounted.all('button').find((button) => button.props['aria-label']?.endsWith(route));
 const line = (route) => chevron(route).parent.parent;
+const expandedButton = () => mounted.all('button').find((button) => button.props['aria-expanded'] === true);
 const openRows = () => ['/a', '/b'].filter((route) => chevron(route).props['aria-expanded'] === true);
 /** Whether the shape of what comes is drawn. */
 const isLoading = () => mounted.all('div').some((element) => element.props.role === 'status');
@@ -93,7 +94,7 @@ async function finish() {
 const tryAgain = () => click(mounted.all('button').find(({ children }) => children.some(({ text }) => text.includes('Try again'))));
 
 beforeEach(() => {
-    vi.stubGlobal('document', Object.assign(new EventTarget(), { body: {} }));
+    vi.stubGlobal('document', Object.assign(new EventTarget(), { body: {}, querySelector: () => expandedButton() }));
     router.get.mockClear();
     router.visit.mockClear();
 });
@@ -133,6 +134,8 @@ it('closes the open row with Escape, unless the key is for something else', asyn
 
     await press('Escape', { closest: (selector) => selector === 'table' });
     expect(openRows()).toEqual([]);
+    // What had the focus may have been in what has closed.
+    expect(chevron('/a').isFocused).toBe(true);
     expect(visits()).toHaveLength(1);
 
     // Nothing is open.

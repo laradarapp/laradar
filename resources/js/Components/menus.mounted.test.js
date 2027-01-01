@@ -61,6 +61,28 @@ describe.each([
         root.props.onKeydown({ key: 'Escape' });
         await nextTick();
         expect(menu.all('a')).toHaveLength(0);
+        expect(button.isFocused).toBe(true);
+    });
+
+    it('leaves the focus alone when Escape closes nothing', async () => {
+        button.props.onClick();
+        await nextTick();
+        root.props.onKeydown({ key: 'Escape' });
+
+        expect(button.isFocused).toBeUndefined();
+    });
+
+    it('closes when the focus leaves it, and not when there is none', async () => {
+        for (const relatedTarget of ['inside', null]) {
+            root.props.onFocusout({ relatedTarget });
+            await nextTick();
+            expect(menu.all('a')).not.toHaveLength(0);
+        }
+
+        root.props.onFocusout({ relatedTarget: 'outside' });
+        await nextTick();
+        expect(menu.all('a')).toHaveLength(0);
+        expect(button.isFocused).toBeUndefined();
     });
 
     it('closes with a click outside, and stops listening when it is gone', async () => {

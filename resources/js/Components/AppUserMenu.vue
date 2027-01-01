@@ -10,7 +10,7 @@ const props = defineProps({
     email: { type: String, required: true },
 });
 
-const { isOpen, close, toggle } = useMenu();
+const { isOpen, close, closeWithKey, closeWhenLeft, toggle } = useMenu();
 
 const initial = computed(() => [...props.name.trim()][0]?.toUpperCase());
 
@@ -22,8 +22,9 @@ const themes = [
 </script>
 
 <template>
-    <div ref="root" class="relative" @keydown.esc="close">
+    <div ref="root" class="relative" @keydown.esc="closeWithKey" @focusout="closeWhenLeft">
         <button
+            ref="button"
             type="button"
             class="flex size-8 items-center justify-center rounded-full bg-rail-active text-xs font-semibold text-rail-ink"
             :aria-expanded="isOpen"

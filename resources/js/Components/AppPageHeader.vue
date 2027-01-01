@@ -30,7 +30,8 @@ const receiving = inject('receiving', null);
             >
                 <ArrowLeft class="size-4" :stroke-width="1.8" aria-hidden="true" />
             </Link>
-            <h1 class="truncate text-lg font-semibold tracking-[-0.01em]" :title="title">{{ title }}</h1>
+            <!-- The focus goes here when the page takes the place of another. -->
+            <h1 tabindex="-1" class="truncate text-lg font-semibold tracking-[-0.01em]" :title="title">{{ title }}</h1>
             <!-- A long title gives way first, because the page often has it again. -->
             <p v-if="subtitle" class="max-w-90 shrink-0 truncate text-xs text-ink-muted" :title="subtitle">{{ subtitle }}</p>
         </div>

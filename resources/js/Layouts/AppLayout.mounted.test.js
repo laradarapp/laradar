@@ -42,7 +42,7 @@ async function openedMenu(name, props) {
             .all('a')
             .filter((link) => !linksBefore.includes(link))
             .map(({ props }) => [props.href, props['aria-current']]),
-        links: linksBefore.map(({ props }) => props.href),
+        links: linksBefore.map(({ props }) => props.href).filter((href) => href !== '#main'),
     };
 }
 
@@ -85,13 +85,26 @@ it('offers only their account to a user without a team', async () => {
     });
     const layout = mount(AppLayout);
 
-    expect(layout.all('a')).toHaveLength(0);
+    expect(layout.all('a').map(({ props }) => props.href)).toEqual(['#main']);
     // Only the user menu.
     expect(layout.all('button')).toHaveLength(1);
 
     layout.all('button')[0].props.onClick();
     await nextTick();
-    expect(layout.all('a').map(({ props }) => props.href)).toEqual(['/profile', '/logout']);
+    expect(layout.all('a').map(({ props }) => props.href)).toEqual(['#main', '/profile', '/logout']);
+});
+
+it('has a first link past the navigation, which gives the focus to the page', () => {
+    Object.assign(current, { url: '/', component: '', props: { team: null, user: { name: 'Zoë', email: 'zoe@acme.test' } } });
+    const layout = mount(AppLayout);
+    const [main] = layout.all('main');
+    const event = { preventDefault: vi.fn() };
+
+    expect(layout.all('a')[0].props.href).toBe(`#${main.props.id}`);
+    layout.all('a')[0].props.onClick(event);
+
+    expect(main.isFocused).toBe(true);
+    expect(event.preventDefault).toHaveBeenCalledOnce();
 });
 
 it('does not let its own requests cover the page when they fail, and only those', () => {

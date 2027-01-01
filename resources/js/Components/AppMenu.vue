@@ -13,12 +13,13 @@ defineProps({
     onRail: { type: Boolean, default: false },
 });
 
-const { isOpen, close, toggle } = useMenu();
+const { isOpen, close, closeWithKey, closeWhenLeft, toggle } = useMenu();
 </script>
 
 <template>
-    <div ref="root" class="relative" @keydown.esc="close">
+    <div ref="root" class="relative" @keydown.esc="closeWithKey" @focusout="closeWhenLeft">
         <button
+            ref="button"
             type="button"
             :class="
                 onRail

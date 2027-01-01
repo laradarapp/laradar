@@ -52,6 +52,8 @@ export function useOpenRow(props) {
     // Escape in the table, or where nothing has the focus, as after a click on a row. Elsewhere it is for a menu or the search.
     function closeOnEscape({ key, target }) {
         if (key === 'Escape' && open.value !== null && (target === document.body || target.closest?.('table'))) {
+            // What has the focus may be in what closes. Only one row is open.
+            document.querySelector('table [aria-expanded="true"]')?.focus();
             show(null);
         }
     }

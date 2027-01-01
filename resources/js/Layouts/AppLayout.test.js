@@ -121,7 +121,7 @@ it.each([
 
 it('shows the rail on every page, and the environment on it only inside one', async () => {
     const tiles = (html) =>
-        [...html.split('</nav>')[0].matchAll(/<a([^>]*)>/g)].map(([, attributes]) => [
+        [...html.match(/<nav.*?<\/nav>/s)[0].matchAll(/<a([^>]*)>/g)].map(([, attributes]) => [
             attributes.match(/aria-label="([^"]*)"/)[1],
             attributes.match(/href="([^"]*)"/)[1],
             attributes.match(/aria-current="([^"]*)"/)?.[1],
