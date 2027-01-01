@@ -4,26 +4,35 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width">
+    <meta name="color-scheme" content="light">
     <title>{{ $title }}</title>
 </head>
-<body style="margin:0;padding:0;background-color:#eef2f4;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#eef2f4;">
+<body style="margin:0;padding:0;background-color:#f5f7fa;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f5f7fa;">
     <tr>
-        <td align="center" style="padding:40px 16px;font-family:'IBM Plex Sans',Helvetica,Arial,sans-serif;color:#0f2230;">
+        <td align="center" style="padding:40px 16px;font-family:Inter,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;color:#0f172a;">
             <table role="presentation" width="480" cellpadding="0" cellspacing="0" style="width:480px;max-width:100%;">
                 <tr>
-                    <td style="padding:0 0 20px;font-size:18px;font-weight:600;">Laradar</td>
+                    <td style="padding:0 0 20px;">
+                        <table role="presentation" cellpadding="0" cellspacing="0">
+                            <tr>
+                                {{-- Sent along, because mail programs load nothing from a server unasked. A PNG, because they drop SVG. --}}
+                                <td style="padding:0 10px 0 0;"><img src="{{ $message->embed(resource_path('images/mail-mark.png')) }}" width="28" height="28" alt="" style="display:block;"></td>
+                                <td style="font-size:20px;line-height:28px;font-weight:600;">Laradar</td>
+                            </tr>
+                        </table>
+                    </td>
                 </tr>
                 <tr>
-                    <td style="padding:32px;background-color:#ffffff;border:1px solid #d8e0e5;border-radius:8px;">
+                    <td style="padding:32px;background-color:#ffffff;border:1px solid #e3e8ef;border-radius:10px;">
                         <h1 style="margin:0 0 12px;font-size:20px;line-height:28px;font-weight:600;">{{ $heading }}</h1>
-                        <p style="margin:0 0 24px;font-size:14px;line-height:22px;color:#33485a;">{{ $paragraph }}</p>
+                        <p style="margin:0 0 24px;font-size:14px;line-height:22px;color:#334155;">{{ $paragraph }}</p>
                         <p style="margin:0 0 24px;">
-                            <a href="{{ $link }}" style="display:inline-block;padding:10px 18px;background-color:#087489;border-radius:6px;color:#ffffff;font-size:14px;font-weight:500;text-decoration:none;">{{ $button }}</a>
+                            <a href="{{ $link }}" style="display:inline-block;padding:10px 18px;background-color:#2563eb;border-radius:8px;color:#ffffff;font-size:14px;font-weight:500;text-decoration:none;">{{ $button }}</a>
                         </p>
-                        <p style="margin:0 0 4px;font-size:12px;line-height:18px;color:#5a6e7d;">If the button does not work, open this address:</p>
-                        <p style="margin:0 0 24px;font-size:12px;line-height:18px;word-break:break-all;color:#33485a;">{{ $link }}</p>
-                        <p style="margin:0;padding:16px 0 0;border-top:1px solid #d8e0e5;font-size:12px;line-height:18px;color:#5a6e7d;">{{ $note }}</p>
+                        <p style="margin:0 0 4px;font-size:12px;line-height:18px;color:#5b6779;">If the button does not work, open this address:</p>
+                        <p style="margin:0 0 24px;font-size:12px;line-height:18px;word-break:break-all;color:#334155;">{{ $link }}</p>
+                        <p style="margin:0;padding:16px 0 0;border-top:1px solid #e3e8ef;font-size:12px;line-height:18px;color:#5b6779;">{{ $note }}</p>
                     </td>
                 </tr>
             </table>

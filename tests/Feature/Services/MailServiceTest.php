@@ -106,6 +106,24 @@ it('shows the link as a button and as text, and escapes everything', function ()
     }
 });
 
+it('brings its mark along, and loads nothing from a server', function (): void {
+    Mail::mailer('array')->to('sam@acme.example')->send(new BrandedMail('Subject', 'Heading', 'Paragraph', 'Button', SECRET_LINK, 'Note'));
+
+    $email = Mail::mailer('array')->getSymfonyTransport()->messages()->sole()->getOriginalMessage();
+    $html = $email->getHtmlBody();
+
+    expect($email->getAttachments())->toHaveCount(1);
+    [$mark] = $email->getAttachments();
+    expect($mark->getMediaType().'/'.$mark->getMediaSubtype())->toBe('image/png')
+        ->and($mark->getDisposition())->toBe('inline')
+        ->and($mark->getBody())->toBe(file_get_contents(resource_path('images/mail-mark.png')))
+        ->and(substr_count($html, '<img '))->toBe(1)
+        ->and($html)->toContain('<img src="cid:'.$mark->getContentId().'"')
+        // The button and the address below it.
+        ->and(substr_count($html, 'http'))->toBe(2)
+        ->and(substr_count($html, SECRET_LINK))->toBe(2);
+});
+
 it('makes links on APP_URL, whatever host the request names', function (): void {
     config(['app.url' => 'https://laradar.example/']);
     Route::get('/link-of-a-test/{token}', fn (string $token): string => app(MailService::class)->link('link-of-a-test', ['token' => $token]))
