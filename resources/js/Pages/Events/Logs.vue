@@ -34,11 +34,11 @@ const series = [
 ];
 
 const columns = [
-    { key: 'toggle', label: '', class: 'w-[46px]' },
-    { key: 'time', label: 'Time', class: 'w-[162px]', sortable: true },
-    { key: 'level', label: 'Level', class: 'w-[92px]' },
-    { key: 'message', label: 'Message' },
-    { key: 'execution_name', label: 'Written during', class: 'w-[266px]' },
+    { key: 'toggle', label: '' },
+    { key: 'time', label: 'Time', sortable: true },
+    { key: 'level', label: 'Level' },
+    { key: 'message', label: 'Message', takesRest: true },
+    { key: 'execution_name', label: 'Written during', canBeLong: true },
 ];
 
 const dots = { error: 'bg-error', warning: 'bg-warning', info: 'bg-ink-muted' };
@@ -110,7 +110,7 @@ const choices = computed(() => [{ value: '', label: 'All levels' }, ...props.lev
             :rows="rows"
             row-key="id"
             :empty="empty"
-            row-class="h-[41px]"
+            row-class="min-h-[41px]"
             :is-open="(id) => open.has(id)"
             :query="query"
             :paging="table"

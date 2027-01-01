@@ -52,11 +52,11 @@ function hrefOf(row) {
     </div>
     <AppTable
         v-else
-        class="shrink-0 [&_table]:table-fixed"
+        class="shrink-0"
         :columns="table.columns"
         :rows="rows"
         row-key="id"
-        row-class="h-9"
+        row-class="min-h-9"
         empty="Nothing recorded in this period. Events stored by an older laradar-beacon do not say what ran them."
     >
         <template #heading>

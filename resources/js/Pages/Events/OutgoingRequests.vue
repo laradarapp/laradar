@@ -24,15 +24,15 @@ const definition = drillDown['outgoing-requests'];
 const { isOpen, opened: openedRow, hasFailed, toggle, retry, alsoAsk } = useOpenRow(props);
 
 const columns = [
-    { key: 'host', label: 'Host', sortable: true },
-    countColumn('success', '1/2/3xx', 'w-28'),
-    countColumn('client_errors', '4xx', 'w-[102px]'),
-    troubleColumn('server_errors', '5xx', 'w-23'),
+    { key: 'host', label: 'Host', takesRest: true, sortable: true },
+    countColumn('success', '1/2/3xx'),
+    countColumn('client_errors', '4xx'),
+    troubleColumn('server_errors', '5xx'),
     // Calls that got no response at all.
-    troubleColumn('failed', 'Failed', 'w-23'),
-    mainColumn('total', 'Total', 'w-[122px]'),
-    durationColumn('average', 'Average', 'w-[102px]'),
-    durationColumn('p95', 'p95', 'w-[116px]'),
+    troubleColumn('failed', 'Failed'),
+    mainColumn('total', 'Total'),
+    durationColumn('average', 'Average'),
+    durationColumn('p95', 'p95'),
 ];
 </script>
 

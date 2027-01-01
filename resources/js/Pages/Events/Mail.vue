@@ -24,11 +24,11 @@ const definition = drillDown.mail;
 const { isOpen, opened: openedRow, hasFailed, toggle, retry, alsoAsk } = useOpenRow(props);
 
 const columns = [
-    { key: 'mailable', label: 'Mailable', sortable: true },
-    mainColumn('sent', 'Sent', 'w-[122px]'),
-    durationColumn('average', 'Average', 'w-[102px]'),
-    durationColumn('p95', 'p95', 'w-[102px]'),
-    agoColumn('last_sent', 'Last sent', 'w-[146px]'),
+    { key: 'mailable', label: 'Mailable', takesRest: true, sortable: true },
+    mainColumn('sent', 'Sent'),
+    durationColumn('average', 'Average'),
+    durationColumn('p95', 'p95'),
+    agoColumn('last_sent', 'Last sent'),
 ];
 </script>
 

@@ -24,12 +24,12 @@ const definition = drillDown.notifications;
 const { isOpen, opened: openedRow, hasFailed, toggle, retry, alsoAsk } = useOpenRow(props);
 
 const columns = [
-    { key: 'notification', label: 'Notification', sortable: true },
-    { key: 'channel', label: 'Channel', class: 'w-[122px]', cell: 'text-xs text-ink-muted', sortable: true },
-    mainColumn('sent', 'Sent', 'w-[122px]'),
-    durationColumn('average', 'Average', 'w-[102px]'),
-    durationColumn('p95', 'p95', 'w-[102px]'),
-    agoColumn('last_sent', 'Last sent', 'w-[146px]'),
+    { key: 'notification', label: 'Notification', takesRest: true, sortable: true },
+    { key: 'channel', label: 'Channel', canBeLong: true, cell: 'text-xs text-ink-muted', sortable: true },
+    mainColumn('sent', 'Sent'),
+    durationColumn('average', 'Average'),
+    durationColumn('p95', 'p95'),
+    agoColumn('last_sent', 'Last sent'),
 ];
 </script>
 

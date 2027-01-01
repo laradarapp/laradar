@@ -122,6 +122,20 @@ it('shows the order, the count and the pages of an event table', async () => {
     expect(html.match(/<button[^>]* disabled(?!:)/g)).toHaveLength(1);
 });
 
+it('is a grid that keeps the roles of a table when a column takes the rest, with the whole of what may be cut', async () => {
+    const props = { rows: [{ id: 'a', job: 'Sync', queue: 'exports', total: 2 }], rowKey: 'id', empty: 'None.', isOpen: () => true };
+    const columns = (job) => [{ key: 'job', label: 'Job', ...job }, { key: 'queue', label: 'Queue', canBeLong: true }, { key: 'total', label: 'Total' }];
+    const grid = await render(AppTable, { ...props, columns: columns({ takesRest: true }) }, { detail: () => 'more' });
+    const plain = await render(AppTable, { ...props, columns: columns() }, { detail: () => 'more' });
+
+    expect(grid).toContain('grid-template-columns:minmax(28%, auto) minmax(64px, max-content) max-content');
+    expect(grid.match(/role="(table|rowgroup|row|columnheader|cell)"/g)).toHaveLength(1 + 2 + 3 + 3 + 4);
+    expect(grid).toContain('title="exports"').not.toContain('title="Sync"');
+    // What opens must not make the columns wider, and a row may grow with its text.
+    expect(grid).toContain('contain-inline-size').toContain('min-h-11');
+    expect(plain.replace(/<!--.*?-->/gs, '')).not.toMatch(/grid|contain-inline-size|min-h-11|title=/);
+});
+
 it('stays a plain table without a query', async () => {
     const html = await render(AppTable, { columns: [{ key: 'name', label: 'Name' }], rows: [], rowKey: 'name', empty: 'None yet.' });
 

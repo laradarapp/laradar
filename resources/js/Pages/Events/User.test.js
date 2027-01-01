@@ -45,7 +45,7 @@ const title = (html) => html.match(/<h1[^>]*>([^<]*)</)[1];
 const textOf = (html) => html.replace(/<[^>]*>/g, '\n').replace(/\s*\n\s*/g, '\n');
 /** The text of the list, by line, from its tabs on. */
 const listText = (html) => textOf(html.split('aria-label="Lists">')[1]);
-const headings = (html) => [...html.split('<thead>')[1].matchAll(/<th [^>]*>([^<]*)/g)].map(([, label]) => label);
+const headings = (html) => [...html.split('<thead')[1].matchAll(/<th [^>]*>([^<]*)/g)].map(([, label]) => label);
 const markedTab = (html) => textOf(html.match(/<button[^>]*aria-current="true"[^>]*>.*?<\/button>/s)[0]).trim();
 const executionLinks = (html) =>
     [...html.matchAll(/<a href="([^"]*\/executions\/[^"]*)"[^>]*title="([^"]*)"[^>]*>([^<]*)</g)].map(([, ...parts]) => parts);

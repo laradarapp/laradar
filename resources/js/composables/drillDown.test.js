@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { drillDown, eventHref } from './drillDown.js';
+import { drillDown, eventHref, workTables } from './drillDown.js';
 
 it.each([
     ['requests', { method: 'GET', route: '/orders' }, 'GET /orders', null],
@@ -179,4 +179,13 @@ it('leads from any other column to the execution of the event, if its id leads s
 
     expect(eventHref(time, { user_group: 'u1', execution: { id: 'e1' } }, 'abc', '7D')).toBe('/environments/abc/executions/e1?period=7D');
     expect(eventHref(time, { user_group: 'u1', execution: null }, 'abc', '7D')).toBeNull();
+});
+
+it('has one column that takes the rest in every table of events, callers and work', () => {
+    const tables = Object.entries(drillDown).flatMap(([type, definition]) =>
+        // An open row lists the events of a user, and their page has two lists instead.
+        type === 'users' ? Object.values(definition.lists) : [definition, ...workTables(definition)],
+    );
+
+    expect(tables.map(({ columns }) => columns.filter(({ takesRest }) => takesRest).length)).toEqual(tables.map(() => 1));
 });

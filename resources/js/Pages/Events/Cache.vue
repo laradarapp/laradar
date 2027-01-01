@@ -27,18 +27,18 @@ const { isOpen, opened: openedRow, hasFailed, toggle, retry, alsoAsk } = useOpen
 const quiet = 'text-xs text-ink-muted';
 
 const columns = [
-    { key: 'key', label: 'Key', sortable: true },
-    countColumn('hits', 'Hits', 'w-[122px]'),
-    countColumn('misses', 'Misses', 'w-[122px]'),
+    { key: 'key', label: 'Key', takesRest: true, sortable: true },
+    countColumn('hits', 'Hits'),
+    countColumn('misses', 'Misses'),
     {
-        ...countColumn('hit_rate', 'Hit rate', 'w-[102px]'),
+        ...countColumn('hit_rate', 'Hit rate'),
         cell: 'font-medium',
         // A key that was never read has no rate.
         format: (rate) => (rate === null ? '–' : formatPercent(rate)),
     },
-    { ...countColumn('writes', 'Writes', 'w-28'), cell: quiet },
-    { ...countColumn('deletes', 'Deletes', 'w-[102px]'), cell: quiet },
-    troubleColumn('failures', 'Failures', 'w-[116px]'),
+    { ...countColumn('writes', 'Writes'), cell: quiet },
+    { ...countColumn('deletes', 'Deletes'), cell: quiet },
+    troubleColumn('failures', 'Failures'),
 ];
 </script>
 

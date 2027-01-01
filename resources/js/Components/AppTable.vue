@@ -3,12 +3,16 @@ import { computed, ref, watch } from 'vue';
 import { ChevronDown, ChevronRight, ChevronUp, Search } from '@lucide/vue';
 import AppBadge from '@/Components/AppBadge.vue';
 import AppButton from '@/Components/AppButton.vue';
+import { gridOf } from '@/composables/eventColumns.js';
 import { formatCount, formatNumberOf } from '@/composables/formatCount.js';
 import { sortsDescending } from '@/composables/sortOrder.js';
 import { onVisitEnd, typed, useEventQuery } from '@/composables/useEventQuery.js';
 
 const props = defineProps({
     // { key, label, align: 'right' (optional), class: applied to the column's header (optional),
+    //   takesRest: whether it gets the room that the others leave, for the one that names the row (optional). With such a column
+    //   the table is a grid, and these two count: canBeLong: whether it gives way where there is no room for everything
+    //   (optional), width: a fixed one (optional),
     //   cell: classes of its cells, or a function of the value that returns them (optional),
     //   format: a function of the value that returns the text (optional), sortable (optional),
     //   tone: a function of the value that returns that of a badge around the text (optional) }
@@ -16,7 +20,8 @@ const props = defineProps({
     rows: { type: Array, required: true },
     rowKey: { type: String, required: true },
     empty: { type: String, required: true },
-    rowClass: { type: String, default: 'h-11' },
+    // the height of a row, which for a grid is its least height, as in 'min-h-11'
+    rowClass: { type: String, default: null },
     // Whether the slot `detail` is shown below a row, given its key.
     isOpen: { type: Function, default: () => false },
     // What opens below a row, for the name of its button, given the row. It makes every row open with a click, for which
@@ -56,6 +61,12 @@ if (props.searchLabel) {
     });
 }
 
+const grid = computed(() => gridOf(props.columns, props.openLabel !== null));
+// In a grid a row has the columns of the table, and what opens below it takes no part in how wide they are.
+const line = computed(() => (grid.value ? 'col-span-full grid grid-cols-subgrid items-center' : ''));
+const across = computed(() => (grid.value ? 'col-span-full block contain-inline-size' : ''));
+const height = computed(() => props.rowClass ?? (grid.value ? 'min-h-11' : 'h-11'));
+
 const columnCount = computed(() => props.columns.length + (props.openLabel ? 1 : 0));
 
 function isSorted(column) {
@@ -85,6 +96,8 @@ function type(event) {
 function cellClass(column, row) {
     return typeof column.cell === 'function' ? column.cell(row[column.key]) : column.cell;
 }
+
+const textOf = ({ key, format }, row) => (format ? format(row[key]) : row[key]);
 
 function rangeText() {
     const { total, page, per_page: perPage } = props.paging;
@@ -121,15 +134,17 @@ function rangeText() {
             </div>
             <p class="text-xs text-ink-muted" aria-live="polite">{{ formatNumberOf(paging.total, noun) }}</p>
         </div>
-        <table class="w-full text-[13px]" :class="{ 'table-fixed': query }">
-            <thead>
-                <tr class="h-9 text-xs text-ink-muted">
+        <!-- Without the roles a grid is no table to a screen reader. -->
+        <table class="w-full text-[13px]" :class="{ grid }" :style="grid" role="table">
+            <thead :class="{ contents: grid }" role="rowgroup">
+                <tr class="h-9 text-xs text-ink-muted" :class="line" role="row">
                     <th
                         v-for="column in columns"
                         :key="column.key"
                         scope="col"
-                        class="px-1.5 font-medium first:pl-4 last:pr-4"
-                        :class="[column.align === 'right' ? 'text-right' : 'text-left', column.class]"
+                        class="font-medium first:pl-4 last:pr-4"
+                        :class="[column.align === 'right' ? 'text-right' : 'text-left', grid ? 'truncate' : 'px-1.5', column.class]"
+                        role="columnheader"
                         :aria-sort="ariaSort(column)"
                     >
                         <button
@@ -150,38 +165,46 @@ function rangeText() {
                         </button>
                         <template v-else>{{ column.label }}</template>
                     </th>
-                    <th v-if="openLabel" scope="col" class="w-11"><span class="sr-only">Details</span></th>
+                    <th v-if="openLabel" scope="col" :class="{ 'w-11': !grid }" role="columnheader"><span class="sr-only">Details</span></th>
                 </tr>
             </thead>
-            <tbody>
+            <tbody :class="{ contents: grid }" role="rowgroup">
                 <template v-for="row in rows" :key="row[rowKey]">
                     <!-- The click on the button arrives here too. -->
                     <tr
                         class="relative border-t border-line"
                         :class="[
-                            rowClass,
+                            line,
+                            height,
                             {
                                 'bg-sunken': isOpen(row[rowKey]),
                                 'cursor-pointer hover:bg-sunken': openLabel?.(row),
                                 'shadow-[inset_2px_0_0_var(--accent)]': openLabel?.(row) && isOpen(row[rowKey]),
                             },
                         ]"
+                        role="row"
                         v-on="openLabel?.(row) ? { click: (event) => toggle(event, row) } : {}"
                     >
                         <td
                             v-for="column in columns"
                             :key="column.key"
-                            class="px-1.5 first:pl-4 last:pr-4"
-                            :class="[column.align === 'right' ? 'text-right tabular-nums' : 'text-left', cellClass(column, row)]"
+                            class="first:pl-4 last:pr-4"
+                            :class="[
+                                column.align === 'right' ? 'text-right tabular-nums' : 'text-left',
+                                grid ? 'truncate' : 'px-1.5',
+                                cellClass(column, row),
+                            ]"
+                            :title="grid && column.canBeLong && !$slots[column.key] ? textOf(column, row) : undefined"
+                            role="cell"
                         >
                             <slot :name="column.key" :row="row">
                                 <AppBadge v-if="column.tone" :tone="column.tone(row[column.key])">
-                                    {{ column.format(row[column.key]) }}
+                                    {{ textOf(column, row) }}
                                 </AppBadge>
-                                <template v-else>{{ column.format ? column.format(row[column.key]) : row[column.key] }}</template>
+                                <template v-else>{{ textOf(column, row) }}</template>
                             </slot>
                         </td>
-                        <td v-if="openLabel" class="pr-3">
+                        <td v-if="openLabel" class="pr-3" role="cell">
                             <button
                                 v-if="openLabel(row)"
                                 type="button"
@@ -198,12 +221,12 @@ function rangeText() {
                             </button>
                         </td>
                     </tr>
-                    <tr v-if="isOpen(row[rowKey])" class="bg-sunken">
-                        <td :colspan="columnCount" class="p-0"><slot name="detail" :row="row" /></td>
+                    <tr v-if="isOpen(row[rowKey])" class="bg-sunken" :class="across" role="row">
+                        <td :colspan="columnCount" class="p-0" :class="{ block: grid }" role="cell"><slot name="detail" :row="row" /></td>
                     </tr>
                 </template>
-                <tr v-if="rows.length === 0" class="h-11 border-t border-line">
-                    <td :colspan="columnCount" class="px-4 text-ink-muted">{{ empty }}</td>
+                <tr v-if="rows.length === 0" class="h-11 border-t border-line" :class="across" role="row">
+                    <td :colspan="columnCount" class="px-4 text-ink-muted" :class="{ 'flex h-full items-center': grid }" role="cell">{{ empty }}</td>
                 </tr>
             </tbody>
         </table>

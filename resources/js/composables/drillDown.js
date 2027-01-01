@@ -154,23 +154,23 @@ const cacheTones = { hit: 'ok', miss: 'warning', write_failed: 'error', delete_f
 const capitalise = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /*
- * The columns of one event. A width includes the space between columns. One with `leadsTo` is a link, and this gives the tooltip.
- * It leads to the execution of the event, or to the page of the environment whose path `path` gives. Either may be null. One with
- * `canBeLong` gives way in an open row, where the others are as wide as what they hold.
+ * The columns of one event, as AppTable has them. One with `leadsTo` is a link, and this gives the tooltip.
+ * It leads to the execution of the event, or to the page of the environment whose path `path` gives. Either may be null. In an open
+ * row those with `canBeLong` give way, and `takesRest` means nothing.
  */
 const time = {
     key: 'time',
     label: 'Time',
-    class: 'w-[168px]',
     cell: 'font-mono text-xs whitespace-nowrap text-ink-muted',
     format: (moment) => formatExactTime(new Date(moment)),
     sortable: true,
 };
-const status = { key: 'status', label: 'Status', class: 'w-[100px]', format: formatStatus, tone: toneOfStatus };
+const status = { key: 'status', label: 'Status', format: formatStatus, tone: toneOfStatus };
 const ranBy = {
     key: 'execution',
     label: 'Ran by',
     canBeLong: true,
+    takesRest: true,
     cell: 'font-mono text-xs',
     format: linkedExecution,
     leadsTo: ({ execution }) => linkedExecutionTitle(execution),
@@ -179,16 +179,16 @@ const user = {
     key: 'user',
     label: 'User',
     canBeLong: true,
+    takesRest: true,
     path: ({ user_group: group }) => (group ? `users/${group}` : null),
     // The name again, because a long one is cut off.
     leadsTo: ({ user: name }) => name,
 };
-const duration = durationColumn('duration', 'Duration', 'w-[116px]');
+const duration = durationColumn('duration', 'Duration');
 
 /** Of a request its status, and of an exception whether it was handled. */
 const outcome = {
     key: 'outcome',
-    class: 'w-[100px]',
     format: (result) => (typeof result === 'number' ? formatStatus(result) : capitalise(result)),
     tone(result) {
         if (typeof result === 'number') {
@@ -205,9 +205,9 @@ const leadsToOfUser = { request: 'What happened during this request', exception:
 
 /** The number, the total time and the average of each row of the tables of callers and of work. */
 const usage = [
-    { ...countColumn('total', 'Count', 'w-[104px]'), sortable: false },
-    { ...durationColumn('total_time', 'Total time', 'w-[116px]'), sortable: false },
-    { ...durationColumn('average', 'Average', 'w-[108px]'), sortable: false },
+    { ...countColumn('total', 'Count'), sortable: false },
+    { ...durationColumn('total_time', 'Total time'), sortable: false },
+    { ...durationColumn('average', 'Average'), sortable: false },
 ];
 const what = { cell: 'font-mono text-xs' };
 
@@ -220,8 +220,8 @@ const callers = {
     title: 'Ran by',
     noun: ['caller', 'callers'],
     columns: [
-        { key: 'kind', label: 'Kind', class: 'w-[138px]', cell: 'text-xs text-ink-secondary' },
-        { ...what, key: 'name', label: 'Name' },
+        { key: 'kind', label: 'Kind', cell: 'text-xs text-ink-secondary' },
+        { ...what, key: 'name', label: 'Name', takesRest: true },
         ...usage,
     ],
     rowOf: (row) => ({ ...row, id: `${row.type}:${row.name}`, kind: callerKind(row), name: callerName(row), title: row.name || undefined }),
@@ -233,7 +233,7 @@ const ranQueries = {
     prop: 'queries',
     title: 'Queries it ran',
     noun: ['query', 'queries'],
-    columns: [{ ...what, key: 'name', label: 'Query' }, { key: 'detail', label: 'Connection', class: 'w-[104px]', cell: 'truncate text-xs text-ink-muted' }, ...usage],
+    columns: [{ ...what, key: 'name', label: 'Query', takesRest: true }, { key: 'detail', label: 'Connection', canBeLong: true, cell: 'text-xs text-ink-muted' }, ...usage],
     rowOf: (row) => ({ ...row, id: row.group, name: row.label, title: row.label }),
     leadsTo: ({ group }) => `queries/${group}`,
 };
@@ -241,7 +241,7 @@ const ranRequests = {
     prop: 'outgoing_requests',
     title: 'Outgoing requests it made',
     noun: ['host', 'hosts'],
-    columns: [{ ...what, key: 'name', label: 'Host' }, ...usage],
+    columns: [{ ...what, key: 'name', label: 'Host', takesRest: true }, ...usage],
     rowOf: ranQueries.rowOf,
     leadsTo: ({ group }) => `outgoing-requests/${group}`,
 };
@@ -301,7 +301,7 @@ export const drillDown = {
         figureCount: 4,
         series: [{ key: 'total', label: 'Queries', colour: '--chart-bar' }],
         chartTitle: (period) => `Queries per ${names[period].unit}`,
-        columns: [time, { key: 'connection', label: 'Connection', canBeLong: true, class: 'w-[88px]', cell: 'text-xs text-ink-muted' }, ranBy, duration],
+        columns: [time, { key: 'connection', label: 'Connection', canBeLong: true, cell: 'text-xs text-ink-muted' }, ranBy, duration],
     },
     'outgoing-requests': {
         title: 'Outgoing requests',
@@ -338,9 +338,9 @@ export const drillDown = {
                 ...time,
                 leadsTo: ({ outcome }) => (outcome === 'queued' ? 'What queued this job' : 'What happened during this attempt'),
             },
-            { key: 'outcome', label: 'Outcome', class: 'w-[130px]', format: capitalise, tone: (outcome) => outcomeTones[outcome] ?? null },
-            { ...countColumn('attempt', 'Attempt', 'w-[84px]'), sortable: false, format: (attempt) => (attempt === null ? '–' : formatCount(attempt)) },
-            { key: 'queue', label: 'Queue', canBeLong: true, class: 'pl-5', cell: 'pl-5 text-xs text-ink-muted' },
+            { key: 'outcome', label: 'Outcome', format: capitalise, tone: (outcome) => outcomeTones[outcome] ?? null },
+            { ...countColumn('attempt', 'Attempt'), sortable: false, format: (attempt) => (attempt === null ? '–' : formatCount(attempt)) },
+            { key: 'queue', label: 'Queue', canBeLong: true, takesRest: true, cell: 'text-xs text-ink-muted' },
             duration,
         ],
     },
@@ -364,17 +364,16 @@ export const drillDown = {
         chartClass: 'w-[25%]',
         columns: [
             time,
-            { key: 'message', label: 'Message', canBeLong: true },
+            { key: 'message', label: 'Message', canBeLong: true, takesRest: true },
             {
                 key: 'handled',
                 label: 'State',
-                class: 'w-[100px]',
                 format: (handled) => (handled ? 'Handled' : 'Unhandled'),
                 tone: (handled) => (handled ? null : 'error'),
             },
             // One in a job or a command has no visitor at all, so nobody is not a guest.
-            { ...user, class: 'w-[110px]', cell: 'truncate', format: (name) => name ?? '–' },
-            { ...ranBy, class: 'w-[130px]' },
+            { ...user, takesRest: false, format: (name) => name ?? '–' },
+            { ...ranBy, takesRest: false },
         ],
     },
     commands: {
@@ -395,7 +394,7 @@ export const drillDown = {
         chartClass: 'w-[46%]',
         columns: [
             { ...time, leadsTo: () => 'What happened during this run' },
-            { key: 'outcome', label: 'Outcome', format: capitalise, tone: (outcome) => commandTones[outcome] ?? null },
+            { key: 'outcome', label: 'Outcome', takesRest: true, format: capitalise, tone: (outcome) => commandTones[outcome] ?? null },
             duration,
         ],
     },
@@ -424,6 +423,7 @@ export const drillDown = {
             {
                 key: 'outcome',
                 label: 'Outcome',
+                takesRest: true,
                 format: (outcome) => `${capitalise(timedOutcome(outcome))}${isUntimed(outcome) ? ' in the background' : ''}`,
                 tone: (outcome) => taskTones[timedOutcome(outcome)] ?? null,
             },
@@ -479,7 +479,6 @@ export const drillDown = {
             {
                 key: 'event',
                 label: 'Event',
-                class: 'w-[130px]',
                 format: (event) => capitalise(event.replaceAll('_', ' ')),
                 tone: (event) => cacheTones[event] ?? null,
             },
@@ -517,7 +516,7 @@ export const drillDown = {
                 columns: [
                     { ...timeOfUser, leadsTo: () => leadsToOfUser.request },
                     { ...outcome, label: 'Status' },
-                    { ...what, key: 'label', label: 'Request' },
+                    { ...what, key: 'label', label: 'Request', takesRest: true },
                     durationOfUser,
                 ],
             },
@@ -527,8 +526,8 @@ export const drillDown = {
                 empty: 'No exceptions in this period.',
                 columns: [
                     { ...timeOfUser, leadsTo: () => leadsToOfUser.exception },
-                    { ...what, key: 'label', label: 'Exception', class: 'w-[34%]' },
-                    { key: 'message', label: 'Message' },
+                    { ...what, key: 'label', label: 'Exception', takesRest: true },
+                    { key: 'message', label: 'Message', canBeLong: true },
                     { ...outcome, label: 'State' },
                 ],
             },

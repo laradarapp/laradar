@@ -24,15 +24,15 @@ const definition = drillDown.jobs;
 const { isOpen, opened: openedRow, hasFailed, toggle, retry, alsoAsk } = useOpenRow(props);
 
 const columns = [
-    { key: 'job', label: 'Job', sortable: true },
-    { key: 'queue', label: 'Queue', class: 'w-[122px]', cell: 'text-xs text-ink-muted', sortable: true },
-    countColumn('queued', 'Queued', 'w-[102px]'),
-    mainColumn('processed', 'Processed', 'w-[102px]'),
-    countColumn('released', 'Released', 'w-23'),
-    troubleColumn('failed', 'Failed', 'w-[82px]'),
-    countColumn('total', 'Total', 'w-23'),
-    durationColumn('average', 'Average', 'w-23'),
-    durationColumn('p95', 'p95', 'w-[106px]'),
+    { key: 'job', label: 'Job', takesRest: true, sortable: true },
+    { key: 'queue', label: 'Queue', canBeLong: true, cell: 'text-xs text-ink-muted', sortable: true },
+    countColumn('queued', 'Queued'),
+    mainColumn('processed', 'Processed'),
+    countColumn('released', 'Released'),
+    troubleColumn('failed', 'Failed'),
+    countColumn('total', 'Total'),
+    durationColumn('average', 'Average'),
+    durationColumn('p95', 'p95'),
 ];
 </script>
 

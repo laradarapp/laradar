@@ -74,16 +74,15 @@ const count = computed(() =>
 );
 
 const columns = computed(() => [
-    { key: 'offset', label: 'After', class: 'w-[100px]', cell: 'font-mono text-xs text-ink-muted', format: formatDuration },
-    { key: 'kind', label: 'Kind', class: 'w-[138px]', cell: 'text-xs text-ink-secondary', format: (kind) => lineKinds[kind].word },
-    { key: 'label', label: 'What' },
+    { key: 'offset', label: 'After', cell: 'font-mono text-xs text-ink-muted', format: formatDuration },
+    { key: 'kind', label: 'Kind', cell: 'text-xs text-ink-secondary', format: (kind) => lineKinds[kind].word },
+    { key: 'label', label: 'What', takesRest: true },
     // Without a duration there is nothing to be proportional to.
-    ...(total.value ? [{ key: 'bar', label: 'When', class: 'w-[34%]' }] : []),
+    ...(total.value ? [{ key: 'bar', label: 'When', width: '28%' }] : []),
     {
         key: 'duration',
         label: 'Duration',
         align: 'right',
-        class: 'w-[100px]',
         cell: 'text-xs text-ink-muted',
         format: (duration) => (duration === null ? '–' : formatDuration(duration)),
     },
@@ -119,11 +118,10 @@ const barColour = (kind) => (kind === 'exception' ? 'bg-error' : 'bg-chart-bar')
             The record of the execution itself is not here (yet). Times count from the first event below.
         </p>
         <AppTable
-            class="[&_table]:table-fixed"
             :columns="columns"
             :rows="rows"
             row-key="id"
-            row-class="h-9"
+            row-class="min-h-9"
             :open-label="rows.some(openLabel) ? openLabel : null"
             :is-open="(id) => Boolean(rows[id].open) && isOpen(rows[id].open)"
             :empty="`Nothing else was recorded during this ${type?.noun}.`"

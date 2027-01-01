@@ -24,14 +24,14 @@ const definition = drillDown.requests;
 const { isOpen, opened: openedRow, hasFailed, toggle, retry, alsoAsk } = useOpenRow(props);
 
 const columns = [
-    { key: 'method', label: 'Method', class: 'w-[90px]', cell: 'font-mono text-[11px] font-medium text-ink-muted', sortable: true },
-    { key: 'route', label: 'Route', sortable: true },
-    countColumn('success', '1/2/3xx', 'w-28'),
-    countColumn('client_errors', '4xx', 'w-[102px]'),
-    troubleColumn('server_errors', '5xx', 'w-23'),
-    mainColumn('total', 'Total', 'w-[122px]'),
-    durationColumn('average', 'Average', 'w-[102px]'),
-    durationColumn('p95', 'p95', 'w-[116px]'),
+    { key: 'method', label: 'Method', cell: 'font-mono text-[11px] font-medium text-ink-muted', sortable: true },
+    { key: 'route', label: 'Route', takesRest: true, sortable: true },
+    countColumn('success', '1/2/3xx'),
+    countColumn('client_errors', '4xx'),
+    troubleColumn('server_errors', '5xx'),
+    mainColumn('total', 'Total'),
+    durationColumn('average', 'Average'),
+    durationColumn('p95', 'p95'),
 ];
 </script>
 

@@ -24,12 +24,12 @@ const definition = drillDown.exceptions;
 const { isOpen, opened: openedRow, hasFailed, toggle, retry, alsoAsk } = useOpenRow(props);
 
 const columns = [
-    { key: 'exception', label: 'Exception', sortable: true },
-    { key: 'location', label: 'Thrown in', class: 'w-[262px]', sortable: true },
-    { key: 'is_unhandled', label: 'State', class: 'w-28' },
-    mainColumn('total', 'Count', 'w-[82px]'),
-    countColumn('users', 'Users', 'w-18'),
-    agoColumn('last_seen', 'Last seen', 'w-[116px]'),
+    { key: 'exception', label: 'Exception', takesRest: true, sortable: true },
+    { key: 'location', label: 'Thrown in', canBeLong: true, sortable: true },
+    { key: 'is_unhandled', label: 'State' },
+    mainColumn('total', 'Count'),
+    countColumn('users', 'Users'),
+    agoColumn('last_seen', 'Last seen'),
 ];
 
 /** The end of a path such as "app/Http/Controllers/CheckoutController.php:88". */
@@ -60,7 +60,7 @@ const fileName = (location) => location.split('/').pop();
             :rows="table.rows"
             row-key="id"
             empty="No exception matches this search."
-            row-class="h-[59px]"
+            row-class="min-h-[59px]"
             :query="query"
             :paging="table"
             :noun="['group', 'groups']"

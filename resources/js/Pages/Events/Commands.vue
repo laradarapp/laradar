@@ -24,12 +24,12 @@ const definition = drillDown.commands;
 const { isOpen, opened: openedRow, hasFailed, toggle, retry, alsoAsk } = useOpenRow(props);
 
 const columns = [
-    { key: 'command', label: 'Command', sortable: true },
-    countColumn('successful', 'Successful', 'w-[122px]'),
-    troubleColumn('failed', 'Failed', 'w-[102px]'),
-    mainColumn('total', 'Total', 'w-[122px]'),
-    durationColumn('average', 'Average', 'w-[102px]'),
-    durationColumn('p95', 'p95', 'w-[116px]'),
+    { key: 'command', label: 'Command', takesRest: true, sortable: true },
+    countColumn('successful', 'Successful'),
+    troubleColumn('failed', 'Failed'),
+    mainColumn('total', 'Total'),
+    durationColumn('average', 'Average'),
+    durationColumn('p95', 'p95'),
 ];
 </script>
 

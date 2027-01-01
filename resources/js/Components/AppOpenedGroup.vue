@@ -77,11 +77,10 @@ const href = computed(() =>
                             class="col-span-full grid h-[30px] grid-cols-subgrid items-center border-t border-line"
                             role="row"
                         >
-                            <!-- The space between columns is the gap, and not that of the page of one group. -->
                             <td
                                 v-for="column in definition.columns"
                                 :key="column.key"
-                                class="truncate p-0!"
+                                class="truncate"
                                 :class="[column.cell, { 'text-right tabular-nums': column.align === 'right' }]"
                                 :title="textOf(column, event)"
                                 role="cell"

@@ -24,13 +24,13 @@ const definition = drillDown['scheduled-tasks'];
 const { isOpen, opened: openedRow, hasFailed, toggle, retry, alsoAsk } = useOpenRow(props);
 
 const columns = [
-    { key: 'task', label: 'Task', sortable: true },
-    { key: 'schedule', label: 'Schedule', class: 'w-[142px]', cell: 'truncate font-mono text-xs text-ink-muted', sortable: true },
-    mainColumn('processed', 'Processed', 'w-28'),
-    countColumn('skipped', 'Skipped', 'w-[102px]'),
-    troubleColumn('failed', 'Failed', 'w-23'),
-    durationColumn('average', 'Average', 'w-[102px]'),
-    agoColumn('last_run', 'Last run', 'w-[136px]'),
+    { key: 'task', label: 'Task', takesRest: true, sortable: true },
+    { key: 'schedule', label: 'Schedule', canBeLong: true, cell: 'truncate font-mono text-xs text-ink-muted', sortable: true },
+    mainColumn('processed', 'Processed'),
+    countColumn('skipped', 'Skipped'),
+    troubleColumn('failed', 'Failed'),
+    durationColumn('average', 'Average'),
+    agoColumn('last_run', 'Last run'),
 ];
 </script>
 

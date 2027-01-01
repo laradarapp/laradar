@@ -107,7 +107,7 @@ it.each([
     expect(html).toMatch(new RegExp(`Last 7 days, to \\d\\d:\\d\\d today${addition ? ` · ${RegExp.escape(addition)}` : ''}</p>`));
     // The way back keeps the period, and nothing else.
     expect(html).toContain(`href="/environments/abc/${type}?period=7D"`).toContain(count);
-    const row = html.match(/<tbody>.*?<\/tbody>/s)[0].replace(/<[^>]*>/g, '\n');
+    const row = html.match(/<tbody[^>]*>.*?<\/tbody>/s)[0].replace(/<[^>]*>/g, '\n');
     cells.forEach((cell) => expect(row).toMatch(new RegExp(`\\n\\s*${RegExp.escape(cell)}\\s*\\n`)));
     expect(html).not.toContain('type="search"');
 });

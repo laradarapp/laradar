@@ -86,7 +86,7 @@ it('shows each kind of event, with a link to its group if it has one', async () 
         line({ kind: 'mail', label: '', detail: '' }),
         line({ kind: 'notification', label: 'App\\Notifications\\Paid', detail: 'slack' }),
     ]);
-    const table = html.slice(html.indexOf('<tbody>'));
+    const table = html.slice(html.indexOf('<tbody'));
 
     expect(textOf(table)).toBe(
         [
@@ -119,7 +119,7 @@ it('links the attempts of a queued job, the latest first', async () => {
         job({ total: 0, rows: [] }),
         job(null),
     ]);
-    const table = html.slice(html.indexOf('<tbody>'));
+    const table = html.slice(html.indexOf('<tbody'));
 
     expect(textOf(table)).toBe(
         [

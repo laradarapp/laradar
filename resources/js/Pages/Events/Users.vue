@@ -43,11 +43,11 @@ const figures = computed(() => {
 const series = [{ key: 'users', label: 'Active users', colour: '--chart-bar' }];
 
 const columns = [
-    { key: 'name', label: 'User', sortable: true },
-    { key: 'id', label: 'User ID', class: 'w-[276px]', sortable: true },
-    mainColumn('total', 'Requests', 'w-28'),
-    troubleColumn('exceptions', 'Exceptions', 'w-28'),
-    agoColumn('last_seen', 'Last seen', 'w-[136px]'),
+    { key: 'name', label: 'User', takesRest: true, sortable: true },
+    { key: 'id', label: 'User ID', canBeLong: true, sortable: true },
+    mainColumn('total', 'Requests'),
+    troubleColumn('exceptions', 'Exceptions'),
+    agoColumn('last_seen', 'Last seen'),
 ];
 </script>
 
@@ -76,7 +76,7 @@ const columns = [
             :rows="table.rows"
             row-key="group"
             empty="No user matches this search."
-            row-class="h-[59px]"
+            row-class="min-h-[59px]"
             :query="query"
             :paging="table"
             :noun="['user', 'users']"

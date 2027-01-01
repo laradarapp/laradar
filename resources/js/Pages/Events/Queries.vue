@@ -24,12 +24,12 @@ const definition = drillDown.queries;
 const { isOpen, opened: openedRow, hasFailed, toggle, retry, alsoAsk } = useOpenRow(props);
 
 const columns = [
-    { key: 'query', label: 'Query', sortable: true },
-    { key: 'connection', label: 'Connection', class: 'w-[102px]', cell: 'text-xs text-ink-muted', sortable: true },
-    mainColumn('total', 'Calls', 'w-28'),
-    { ...durationColumn('total_time', 'Total time', 'w-28'), cell: 'text-ink-secondary' },
-    durationColumn('average', 'Average', 'w-23'),
-    durationColumn('p95', 'p95', 'w-[106px]'),
+    { key: 'query', label: 'Query', takesRest: true, sortable: true },
+    { key: 'connection', label: 'Connection', canBeLong: true, cell: 'text-xs text-ink-muted', sortable: true },
+    mainColumn('total', 'Calls'),
+    { ...durationColumn('total_time', 'Total time'), cell: 'text-ink-secondary' },
+    durationColumn('average', 'Average'),
+    durationColumn('p95', 'p95'),
 ];
 </script>
 
