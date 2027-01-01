@@ -151,6 +151,22 @@ export function lineDetail({ kind, detail }) {
 }
 
 /**
+ * The tooltips of both. A line has only the beginning of a long text, such as a statement or a message, and then says where the
+ * rest is.
+ *
+ * @param {{open?: string|null, is_label_cut?: boolean, is_detail_cut?: boolean}} line `open` is there for one that opens in
+ *     place. All others with a long text lead to a page that has it
+ */
+export const lineTitles = (line) => {
+    const rest = `… (cut here: ${line.open ? 'open this line' : 'follow the link'} to see all of it)`;
+
+    return {
+        label: lineLabel(line) + (line.is_label_cut ? rest : ''),
+        detail: lineDetail(line) + (line.is_detail_cut ? rest : ''),
+    };
+};
+
+/**
  * The attempts to run a queued job, the latest first.
  *
  * @param {{total: number, rows: {id: string|null, outcome: string, attempt: number|null, moment: number}[]}} attempts moments in

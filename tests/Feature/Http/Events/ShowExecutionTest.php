@@ -67,8 +67,8 @@ it('shows what an execution was, and what was recorded during it', function (str
         ->and($timeline['total'])->toBe(2)
         ->and($timeline['rows'][0]['group'])->toMatch('/^[0-9a-f]{32}$/')
         ->and(array_map(fn (array $row): array => array_diff_key($row, ['group' => 0]), $timeline['rows']))->toBe([
-            ['offset' => 340, 'kind' => 'query', 'label' => 'select 1', 'detail' => 'pgsql', 'duration' => 90, 'attempts' => null, 'open' => null],
-            ['offset' => 341, 'kind' => 'log', 'label' => 'Done', 'detail' => 'info', 'duration' => null, 'attempts' => null, 'open' => 'log.'.($start + 341).'.0'],
+            ['offset' => 340, 'kind' => 'query', 'label' => 'select 1', 'is_label_cut' => false, 'detail' => 'pgsql', 'is_detail_cut' => false, 'duration' => 90, 'attempts' => null, 'open' => null],
+            ['offset' => 341, 'kind' => 'log', 'label' => 'Done', 'is_label_cut' => false, 'detail' => 'info', 'is_detail_cut' => false, 'duration' => null, 'attempts' => null, 'open' => 'log.'.($start + 341).'.0'],
         ])
         ->and($timeline['rows'][1]['group'])->toBeNull();
 })->with([

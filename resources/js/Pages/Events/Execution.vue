@@ -17,6 +17,7 @@ import {
     lineDetail,
     lineKinds,
     lineLabel,
+    lineTitles,
     placeLine,
 } from '@/composables/execution.js';
 import { formatCount, formatNumberOf } from '@/composables/formatCount.js';
@@ -157,10 +158,10 @@ const barColour = (kind) => (kind === 'exception' ? 'bg-error' : 'bg-chart-bar')
                             :href="row.group ? hrefOf(`${lineKinds[row.kind].path}/${row.group}`) : undefined"
                             class="truncate font-mono text-xs"
                             :class="{ 'text-accent-ink hover:underline': row.group }"
-                            :title="lineLabel(row)"
+                            :title="lineTitles(row).label"
                             >{{ lineLabel(row) }}</component
                         >
-                        <span v-if="row.detail" class="max-w-1/2 shrink-0 truncate text-xs text-ink-muted" :title="lineDetail(row)">{{
+                        <span v-if="row.detail" class="max-w-1/2 shrink-0 truncate text-xs text-ink-muted" :title="lineTitles(row).detail">{{
                             lineDetail(row)
                         }}</span>
                     </span>

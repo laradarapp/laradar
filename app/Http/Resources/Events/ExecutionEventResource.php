@@ -22,7 +22,9 @@ final class ExecutionEventResource extends EventResource
             'offset' => $this->resource['offset'],
             'kind' => $this->resource['kind'],
             'label' => $this->resource['label'],
+            'is_label_cut' => $this->resource['is_label_cut'],
             'detail' => $this->resource['detail'],
+            'is_detail_cut' => $this->resource['is_detail_cut'],
             'duration' => $this->resource['duration'],
             // Log lines have no groups.
             'group' => $this->resource['group'] === '' ? null : $this->resource['group'],

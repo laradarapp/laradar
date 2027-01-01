@@ -51,7 +51,7 @@ it('lists every kind of event in the order of time', function (): void {
     ($this->store)('query_events', [['at' => 340, 'sql' => 'select 1', 'connection' => 'pgsql', 'duration' => 0]]);
 
     $line = fn (int $offset, string $kind, ?int $duration, string $label, string $detail, bool $hasGroup = true): array => [
-        'offset' => $offset, 'kind' => $kind, 'duration' => $duration, 'label' => $label, 'detail' => $detail, 'group' => $hasGroup ? md5('1') : '',
+        'offset' => $offset, 'kind' => $kind, 'duration' => $duration, 'label' => $label, 'is_label_cut' => false, 'detail' => $detail, 'is_detail_cut' => false, 'group' => $hasGroup ? md5('1') : '',
         // Only of what opens.
         'moment' => in_array($kind, ['exception', 'log'], true) ? (int) now()->addMicroseconds($offset)->getPreciseTimestamp(6) : null,
         'position' => $kind === 'log' ? 0 : null, 'attempts' => null,
@@ -153,10 +153,20 @@ it('has the first 500 events, and says how many there are', function (): void {
         ->and($list['rows'][499])->toMatchArray(['offset' => 500, 'label' => 'key:500']);
 });
 
-it('cuts a long label', function (): void {
-    ($this->store)('query_events', [['at' => 0, 'sql' => str_repeat('ë', 501)]]);
+it('cuts a long label or detail, and says so', function (): void {
+    // "Handled: " counts too.
+    $message = fn (int $length): string => str_repeat('ë', $length - strlen('Handled: '));
+    ($this->store)('query_events', [['at' => 0, 'sql' => str_repeat('ë', 501)], ['at' => 1, 'sql' => str_repeat('ë', 500)]]);
+    ($this->store)('exception_events', [
+        ['at' => 2, 'class' => 'A', 'message' => $message(501), 'handled' => 1], ['at' => 3, 'class' => 'A', 'message' => $message(500), 'handled' => 1],
+    ]);
 
-    expect(($this->list)()['rows'][0]['label'])->toBe(str_repeat('ë', 500));
+    $rows = ($this->list)()['rows'];
+
+    expect(array_column($rows, 'label'))->toBe([str_repeat('ë', 500), str_repeat('ë', 500), 'A', 'A'])
+        ->and(array_column($rows, 'is_label_cut'))->toBe([true, false, false, false])
+        ->and(array_column($rows, 'detail'))->toBe(['', '', 'Handled: '.$message(500), 'Handled: '.$message(500)])
+        ->and(array_column($rows, 'is_detail_cut'))->toBe([false, false, true, false]);
 });
 
 it('fails instead of returning nothing when ClickHouse is unreachable', function (): void {

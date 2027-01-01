@@ -6,6 +6,7 @@ import {
     executionName,
     lineDetail,
     lineLabel,
+    lineTitles,
     momentLabel,
     placeLine,
     shortExecutionName,
@@ -71,4 +72,17 @@ it('words the parts of a line', () => {
     expect(lineDetail({ kind: 'outgoing_request', detail: '503' })).toBe('503');
     expect(lineDetail({ kind: 'cache_event', detail: 'write_failed' })).toBe('Write failed');
     expect(lineDetail({ kind: 'query', detail: 'pgsql' })).toBe('pgsql');
+});
+
+it('says in a tooltip when the text goes on, and where', () => {
+    const query = { kind: 'query', label: 'select 1', detail: 'pgsql', open: null, is_label_cut: false, is_detail_cut: false };
+    expect(lineTitles(query)).toEqual({ label: 'select 1', detail: 'pgsql' });
+    expect(lineTitles({ ...query, is_label_cut: true })).toEqual({
+        label: 'select 1… (cut here: follow the link to see all of it)',
+        detail: 'pgsql',
+    });
+    expect(lineTitles({ ...query, kind: 'exception', label: 'E', detail: 'Handled: Odd', open: 'b2.1', is_detail_cut: true })).toEqual({
+        label: 'E',
+        detail: 'Handled: Odd… (cut here: open this line to see all of it)',
+    });
 });

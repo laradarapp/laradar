@@ -16,6 +16,9 @@ final readonly class ListExecutionEventsAction
 {
     public const int LIMIT = 500;
 
+    /** Characters of a label or a detail. */
+    private const int TEXT_LIMIT = 500;
+
     private const int HOUR = 3_600;
 
     private const int DAY = 86_400;
@@ -48,7 +51,8 @@ final readonly class ListExecutionEventsAction
      * @param  array<string, mixed>|null  $execution  as FindExecutionsAction gives it, or null if it has no record of its own
      * @return array{rows: list<array<string, mixed>>, total: int} the first rows only. `offset` is in whole microseconds from
      *                                                             the start of the execution or, where that is unknown, from
-     *                                                             the first event. It is never below 0. `attempts` is null for
+     *                                                             the first event. It is never below 0. `is_label_cut` and
+     *                                                             `is_detail_cut` say whether the text goes on. `attempts` is null for
      *                                                             all but a queued job, and for one whose id is unusable.
      *                                                             `moment` is null for all but an exception and a log line,
      *                                                             `position` for all but a log line, whose place it is among
@@ -73,6 +77,8 @@ final readonly class ListExecutionEventsAction
                     // Two clocks can differ by a few microseconds.
                     'offset' => max(0, $row['moment'] - $origin),
                     ...array_diff_key($row, ['moment' => 0, 'job_id' => 0]),
+                    'is_label_cut' => (bool) $row['is_label_cut'],
+                    'is_detail_cut' => (bool) $row['is_detail_cut'],
                     // With these, what an open line shows is found.
                     'moment' => $isLog || $row['kind'] === 'exception' ? $row['moment'] : null,
                     'position' => $isLog ? $positions[$row['moment']]++ : null,
@@ -88,7 +94,12 @@ final readonly class ListExecutionEventsAction
      */
     public static function cut(string $column): string
     {
-        return "substringUTF8({$column}, 1, 500)";
+        return "substringUTF8({$column}, 1, ".self::TEXT_LIMIT.')';
+    }
+
+    private static function isCut(string $column): string
+    {
+        return "lengthUTF8({$column}) > ".self::TEXT_LIMIT;
     }
 
     /**
@@ -100,7 +111,10 @@ final readonly class ListExecutionEventsAction
         return $this->clickHouse->select(
             $scope,
             $this->events(),
-            ['r.kind', 'toUnixTimestamp64Micro(r.timestamp) AS moment', 'r.duration', 'r.label', 'r.detail', 'r.hash AS group', 'r.job_id'],
+            [
+                'r.kind', 'toUnixTimestamp64Micro(r.timestamp) AS moment', 'r.duration', 'r.label', 'r.is_label_cut', 'r.detail', 'r.is_detail_cut',
+                'r.hash AS group', 'r.job_id',
+            ],
             // FindLogLineAction finds a line by this order.
             'ORDER BY r.timestamp, r.kind, r.label, r.detail LIMIT '.self::LIMIT,
             $values,
@@ -136,8 +150,8 @@ final readonly class ListExecutionEventsAction
         $parts = array_map(function (array $columns, string $table): string {
             [$kind, $label, $detail, $hash, $duration, $jobId] = $columns;
 
-            return "SELECT environment_uuid, timestamp, {$kind} AS kind, ".self::cut($label).' AS label, '
-                .self::cut($detail)." AS detail, {$hash} AS hash, {$duration} AS duration, {$jobId} AS job_id FROM {$table} ".self::CONDITION;
+            return "SELECT environment_uuid, timestamp, {$kind} AS kind, ".self::cut($label).' AS label, '.self::isCut($label).' AS is_label_cut, '
+                .self::cut($detail).' AS detail, '.self::isCut($detail)." AS is_detail_cut, {$hash} AS hash, {$duration} AS duration, {$jobId} AS job_id FROM {$table} ".self::CONDITION;
         }, self::TABLES, array_keys(self::TABLES));
 
         return '('.implode(' UNION ALL ', $parts).') AS r';
