@@ -39,7 +39,7 @@ async function render(props) {
 
 it('shows the chart, the latest events, and the way to all of them in the same period', async () => {
     const html = await render({ opened });
-    const cells = html.match(/<tbody>.*<\/tbody>/s)[0].replace(/<[^>]*>/g, '\n').split('\n').map((text) => text.trim()).filter(Boolean);
+    const cells = html.match(/<tbody[^>]*>.*<\/tbody>/s)[0].replace(/<[^>]*>/g, '\n').split('\n').map((text) => text.trim()).filter(Boolean);
 
     expect(html).toContain('POST /checkout over the last 7 days').toContain('Latest requests');
     expect(html).toMatch(/<a href="\/environments\/abc\/requests\/a1\?period=7D"[^>]*>All 40,110<\/a>/);
@@ -143,18 +143,56 @@ it.each([
         row: { id: 'a1', ...names },
         opened: { id: 'a1', chart: { starts: [], series: {} }, rows: [event], total: 7 },
     });
-    const shown = html.match(/<tbody>.*<\/tbody>/s)[0].replace(/<[^>]*>/g, '\n').split('\n').map((text) => text.trim()).filter(Boolean);
+    const shown = html.match(/<tbody[^>]*>.*<\/tbody>/s)[0].replace(/<[^>]*>/g, '\n').split('\n').map((text) => text.trim()).filter(Boolean);
 
     expect(html).toContain(title).toContain(heading).toContain(`href="/environments/abc/${type}/a1?period=7D"`);
     expect(shown.slice(1)).toEqual(cells);
     expect(executionLinks(html)).toEqual([['e1?period=7D', tooltip, expect.any(String)]]);
 });
 
+const noEvents = { id: 'a1', chart: { starts: [], series: {} }, rows: [], total: 0 };
+
 it.each([
-    ['requests', 'w-[46%]'],
-    ['exceptions', 'w-[30%]'],
+    ['requests', { method: 'GET', route: '/' }, ['Time', 'Status', 'User', 'Duration'], ['User'], ['Duration']],
+    ['queries', { query: 'select 1' }, ['Time', 'Connection', 'Ran by', 'Duration'], ['Connection', 'Ran by'], ['Duration']],
+    ['outgoing-requests', { host: 'a.test' }, ['Time', 'Status', 'Ran by', 'Duration'], ['Ran by'], ['Duration']],
+    ['jobs', { job: 'App\\Sync', queue: '' }, ['Time', 'Outcome', 'Attempt', 'Queue', 'Duration'], ['Queue'], ['Attempt', 'Duration']],
+    ['exceptions', { exception: 'E' }, ['Time', 'Message', 'State', 'User', 'Ran by'], ['Message', 'User', 'Ran by'], []],
+    ['commands', { command: 'a' }, ['Time', 'Outcome', 'Duration'], [], ['Duration']],
+    ['scheduled-tasks', { task: 'a' }, ['Time', 'Outcome', 'Duration'], [], ['Duration']],
+    ['mail', { mailable: 'a' }, ['Time', 'Ran by', 'Duration'], ['Ran by'], ['Duration']],
+    ['notifications', { notification: 'a', channel: '' }, ['Time', 'Ran by', 'Duration'], ['Ran by'], ['Duration']],
+    ['cache', { key: 'a' }, ['Time', 'Event', 'Ran by'], ['Ran by'], []],
+    ['users', { name: 'a' }, ['Time', 'Result', 'What', 'Duration'], ['What'], ['Duration']],
+])('names every column of %s, and cuts only those that can be long', async (type, names, labels, long, right) => {
+    const html = await render({ type, row: { id: 'a1', ...names }, opened: noEvents });
+    const heads = [...html.matchAll(/<th [^>]*class="([^"]*)"[^>]*>([^<]*)</g)].map(([, classes, text]) => ({ classes, text: text.trim() }));
+
+    expect(html).not.toContain('sr-only');
+    expect(heads.map(({ text }) => text)).toEqual(labels);
+    expect(heads.filter(({ classes }) => classes.includes('text-right')).map(({ text }) => text)).toEqual(right);
+    expect(html.match(/grid-template-columns:([^;"]*)/)[1]).toBe(
+        labels.map((label) => (long.includes(label) ? 'minmax(0, max-content)' : 'max-content')).join(' '),
+    );
+});
+
+it('keeps the whole of a text that may be cut in its title', async () => {
+    const message = 'No stock '.repeat(40);
+    const html = await render({
+        type: 'exceptions',
+        row: { id: 'a1', exception: 'E' },
+        opened: { ...noEvents, rows: [{ time, message, handled: true, user: null, execution: null }] },
+    });
+
+    expect(html).toContain(`title="${message}"`);
+});
+
+it.each([
+    ['requests', 'w-[36%]'],
+    ['commands', 'w-[46%]'],
+    ['exceptions', 'w-[25%]'],
 ])('gives the chart of %s its width, also while it loads', async (type, width) => {
-    const names = { exception: 'RuntimeException', location: 'a.php:1' };
+    const names = { exception: 'RuntimeException', location: 'a.php:1', command: 'orders:export' };
 
     for (const loaded of [undefined, { ...opened, rows: [] }]) {
         expect(await render({ type, row: { ...row, ...names }, opened: loaded })).toMatch(new RegExp(`class="${RegExp.escape(width)} `));
@@ -175,7 +213,7 @@ it('mixes the requests and exceptions of a user, and leads to the page of the us
             total: 7,
         },
     });
-    const shown = html.match(/<tbody>.*<\/tbody>/s)[0].replace(/<[^>]*>/g, '\n').split('\n').map((text) => text.trim()).filter(Boolean);
+    const shown = html.match(/<tbody[^>]*>.*<\/tbody>/s)[0].replace(/<[^>]*>/g, '\n').split('\n').map((text) => text.trim()).filter(Boolean);
 
     expect(html).toContain('Zoë over the last 7 days').toContain('Latest requests and exceptions');
     expect(html).toMatch(/<a href="\/environments\/abc\/users\/a1\?period=7D"[^>]*>All 7<\/a>/);

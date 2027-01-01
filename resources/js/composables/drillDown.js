@@ -155,7 +155,8 @@ const capitalise = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /*
  * The columns of one event. A width includes the space between columns. One with `leadsTo` is a link, and this gives the tooltip.
- * It leads to the execution of the event, or to the page of the environment whose path `path` gives. Either may be null.
+ * It leads to the execution of the event, or to the page of the environment whose path `path` gives. Either may be null. One with
+ * `canBeLong` gives way in an open row, where the others are as wide as what they hold.
  */
 const time = {
     key: 'time',
@@ -169,6 +170,7 @@ const status = { key: 'status', label: 'Status', class: 'w-[100px]', format: for
 const ranBy = {
     key: 'execution',
     label: 'Ran by',
+    canBeLong: true,
     cell: 'font-mono text-xs',
     format: linkedExecution,
     leadsTo: ({ execution }) => linkedExecutionTitle(execution),
@@ -176,6 +178,7 @@ const ranBy = {
 const user = {
     key: 'user',
     label: 'User',
+    canBeLong: true,
     path: ({ user_group: group }) => (group ? `users/${group}` : null),
     // The name again, because a long one is cut off.
     leadsTo: ({ user: name }) => name,
@@ -298,7 +301,7 @@ export const drillDown = {
         figureCount: 4,
         series: [{ key: 'total', label: 'Queries', colour: '--chart-bar' }],
         chartTitle: (period) => `Queries per ${names[period].unit}`,
-        columns: [time, { key: 'connection', label: 'Connection', class: 'w-[88px]', cell: 'text-xs text-ink-muted' }, ranBy, duration],
+        columns: [time, { key: 'connection', label: 'Connection', canBeLong: true, class: 'w-[88px]', cell: 'text-xs text-ink-muted' }, ranBy, duration],
     },
     'outgoing-requests': {
         title: 'Outgoing requests',
@@ -330,7 +333,6 @@ export const drillDown = {
         ],
         chartTitle: (period) => `Job attempts per ${names[period].unit}`,
         covers: () => 'Covers this job on all of its queues.',
-        chartClass: 'w-[41%]',
         columns: [
             {
                 ...time,
@@ -338,7 +340,7 @@ export const drillDown = {
             },
             { key: 'outcome', label: 'Outcome', class: 'w-[130px]', format: capitalise, tone: (outcome) => outcomeTones[outcome] ?? null },
             { ...countColumn('attempt', 'Attempt', 'w-[84px]'), sortable: false, format: (attempt) => (attempt === null ? '–' : formatCount(attempt)) },
-            { key: 'queue', label: 'Queue', class: 'pl-5', cell: 'pl-5 text-xs text-ink-muted' },
+            { key: 'queue', label: 'Queue', canBeLong: true, class: 'pl-5', cell: 'pl-5 text-xs text-ink-muted' },
             duration,
         ],
     },
@@ -358,11 +360,11 @@ export const drillDown = {
             { key: 'unhandled', label: 'Unhandled', colour: '--error' },
         ],
         chartTitle: (period) => `Exceptions per ${names[period].unit}`,
-        // the width of the chart in an open row, where the columns below need more room than usual (optional)
-        chartClass: 'w-[30%]',
+        // the width of the chart in an open row, where the columns below need more or less room than usual (optional)
+        chartClass: 'w-[25%]',
         columns: [
             time,
-            { key: 'message', label: 'Message' },
+            { key: 'message', label: 'Message', canBeLong: true },
             {
                 key: 'handled',
                 label: 'State',
@@ -390,6 +392,7 @@ export const drillDown = {
         ],
         chartTitle: (period) => `Command runs per ${names[period].unit}`,
         covers: () => null,
+        chartClass: 'w-[46%]',
         columns: [
             { ...time, leadsTo: () => 'What happened during this run' },
             { key: 'outcome', label: 'Outcome', format: capitalise, tone: (outcome) => commandTones[outcome] ?? null },
@@ -412,6 +415,7 @@ export const drillDown = {
         ],
         chartTitle: (period) => `Task runs per ${names[period].unit}`,
         covers: () => 'Covers this task on all of its schedules.',
+        chartClass: 'w-[46%]',
         columns: [
             {
                 ...time,
@@ -498,11 +502,10 @@ export const drillDown = {
         figureCount: 2,
         series: [{ key: 'requests', label: 'Requests', colour: '--chart-bar' }],
         chartTitle: (period) => `Requests per ${names[period].unit}`,
-        chartClass: 'w-[41%]',
         columns: [
             { ...timeOfUser, leadsTo: ({ outcome: result }) => leadsToOfUser[typeof result === 'number' ? 'request' : 'exception'] },
             { ...outcome, label: 'Result' },
-            { ...what, key: 'label', label: 'What' },
+            { ...what, key: 'label', label: 'What', canBeLong: true },
             durationOfUser,
         ],
         // the tabs of the page of one user, by their name in the address

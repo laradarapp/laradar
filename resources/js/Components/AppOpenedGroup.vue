@@ -26,7 +26,11 @@ defineEmits(['retry']);
 
 const page = usePage();
 const definition = computed(() => drillDown[props.type]);
-const chartClass = computed(() => definition.value.chartClass ?? 'w-[46%]');
+const chartClass = computed(() => definition.value.chartClass ?? 'w-[36%]');
+// Of the list: as wide as what it holds, or less if it can be long.
+const widths = computed(() =>
+    definition.value.columns.map(({ canBeLong }) => (canBeLong ? 'minmax(0, max-content)' : 'max-content')).join(' '),
+);
 const isLoaded = computed(() => props.opened?.id === props.row.id);
 const title = computed(() => `${definition.value.nameOf(props.row)} over the last ${names[props.period.value].name}`);
 const textOf = ({ key, format }, event) => (format ? format(event[key]) : event[key]);
@@ -44,29 +48,43 @@ const href = computed(() =>
                 <AppEventChart :title="title" :chart="opened.chart" :width="period.width" :series="definition.series" />
             </section>
             <section class="min-w-0 flex-1 p-4">
-                <div class="mb-1.5 flex justify-between gap-4">
+                <div class="flex justify-between gap-4">
                     <h3 class="font-semibold">Latest {{ definition.lines[1] }}</h3>
                     <Link :href="href" class="font-semibold text-accent-ink hover:underline">All {{ formatCount(opened.total) }}</Link>
                 </div>
-                <table class="w-full table-fixed">
-                    <!-- The widths stand here, because the first row is hidden and would make all columns equal. -->
-                    <colgroup>
-                        <col v-for="column in definition.columns" :key="column.key" :class="column.class" />
-                    </colgroup>
-                    <thead class="sr-only">
-                        <tr>
-                            <th v-for="column in definition.columns" :key="column.key" scope="col">{{ column.label }}</th>
+                <!-- A grid, because it gives every column its whole text while there is room, and then cuts the longest first. It is no
+                table to a screen reader without the roles. -->
+                <table class="grid justify-between gap-x-4" :style="{ gridTemplateColumns: widths }" role="table">
+                    <thead class="contents" role="rowgroup">
+                        <tr class="col-span-full grid h-7 grid-cols-subgrid items-center text-ink-muted" role="row">
+                            <th
+                                v-for="column in definition.columns"
+                                :key="column.key"
+                                scope="col"
+                                class="truncate font-medium"
+                                :class="column.align === 'right' ? 'text-right' : 'text-left'"
+                                role="columnheader"
+                            >
+                                {{ column.label }}
+                            </th>
                         </tr>
                     </thead>
-                    <tbody>
+                    <tbody class="contents" role="rowgroup">
                         <!-- Two events can be equal in every column. -->
-                        <tr v-for="(event, index) in opened.rows" :key="index" class="h-[30px] not-first:border-t not-first:border-line">
+                        <tr
+                            v-for="(event, index) in opened.rows"
+                            :key="index"
+                            class="col-span-full grid h-[30px] grid-cols-subgrid items-center border-t border-line"
+                            role="row"
+                        >
+                            <!-- The space between columns is the gap, and not that of the page of one group. -->
                             <td
                                 v-for="column in definition.columns"
                                 :key="column.key"
-                                class="px-1.5 first:pl-0 last:pr-0"
-                                :class="[column.cell, column.align === 'right' ? 'text-right tabular-nums' : 'truncate']"
+                                class="truncate p-0!"
+                                :class="[column.cell, { 'text-right tabular-nums': column.align === 'right' }]"
                                 :title="textOf(column, event)"
+                                role="cell"
                             >
                                 <AppBadge v-if="column.tone" :tone="column.tone(event[column.key])">
                                     {{ textOf(column, event) }}
