@@ -14,7 +14,8 @@ RELEASE="https://raw.githubusercontent.com/laradarapp/laradar/v$VERSION"
 ```
 
 **Install:** [Before you begin](#before-you-begin) · [First steps](#first-steps) · [Settings](#settings) ·
-[Address, certificates and a proxy](#address-certificates-and-a-proxy) · [Mail](#mail) · [Users](#users)
+[Address, certificates and a proxy](#address-certificates-and-a-proxy) · [A name in your own network](#a-name-in-your-own-network) ·
+[Mail](#mail) · [Users](#users)
 
 **Connect an app:** [Connecting an app](#connecting-an-app) · [Shared file permissions](#shared-file-permissions) ·
 [Apps in containers](#apps-in-containers) · [Measured overhead](#measured-overhead) ·
@@ -34,7 +35,8 @@ RELEASE="https://raw.githubusercontent.com/laradarapp/laradar/v$VERSION"
   a rename surviving a power cut.
 - **More than 5 GB free on that disk, or no event is accepted.** Laradar keeps this much free on the disk of its spool.
 - At least 4 GB of memory for ClickHouse, 8 GB recommended, and about 1 GB for the rest. See [Sizing](#sizing).
-- A host name that leads to the server, with ports 80 and 443 reachable from the internet. Or a proxy that has one already.
+- A host name that leads to the server. A public one needs ports 80 and 443 reachable from the internet, and
+  [one of your own network](#a-name-in-your-own-network) does not. Or a proxy that has a name and a certificate already.
 
 Three pieces of software run in four containers:
 
@@ -57,6 +59,9 @@ An event counts as accepted once it is in the spool. So none is lost while Click
    curl --fail --location --output .env "$RELEASE/compose.env.example"
    chmod 600 .env
    ```
+
+   **A second install on the same server needs a name of its own before anything is started,** such as `COMPOSE_PROJECT_NAME=laradar-2` in its `.env`, and other
+   ports. Otherwise it takes over the containers and volumes of the first.
 
 2. Make the secrets: the first line is for `APP_KEY`, the others are for `DB_PASSWORD` and `CLICKHOUSE_PASSWORD`.
 
@@ -116,8 +121,9 @@ While a required one is empty, Compose refuses `up`, `run` and `pull`, and names
 
 ## Address, certificates and a proxy
 
-**Laradar has its own certificate.** Set `LARADAR_ADDRESS` to the host name. The certificate is fetched and renewed by itself, for which
-ports 80 and 443 must be reachable from the internet.
+**Laradar has its own certificate.** Set `LARADAR_ADDRESS` to the host name. The certificate is fetched and renewed by itself. For a public name,
+ports 80 and 443 must be reachable from the internet for that. For a name that only your own network knows, see
+[A name in your own network](#a-name-in-your-own-network).
 
 **A proxy in front has the certificate,** such as nginx or Caddy on the same server:
 
@@ -151,6 +157,47 @@ LARADAR_TRUSTED_PROXIES=172.18.0.1
 
 **Plain HTTP without a proxy** is for a trial only. Passwords and tokens cross the network readable, and ingest tokens stay readable in the
 browser's history even after logging out.
+
+### A name in your own network
+
+Laradar can run under a name that only your own network resolves, such as `laradar.internal`. Its web server then signs the certificate with an authority of
+its own, and no port has to be reachable from the internet. Your apps and browsers must reach ports 80 and 443.
+
+```ini
+APP_URL=https://laradar.internal
+LARADAR_ADDRESS=laradar.internal
+```
+
+**Choose a name that ends in `.internal`.** That was tried. According to the web server, Caddy, the same holds for `localhost`, names that end in `.local` or `.home.arpa`, and
+IP addresses. For any other name, such as `laradar.corp`, it asks a public authority, which refuses, and there is no certificate.
+
+Nobody knows this authority yet, so each app has to be told to trust it:
+
+1. Once Laradar runs, copy the certificate of the authority out of it, in the directory of the install and as a user who may write to `/etc/ssl`, such as root:
+
+   ```bash
+   docker compose cp app:/data/caddy/pki/authorities/local/root.crt /etc/ssl/laradar-authority.pem
+   chmod 644 /etc/ssl/laradar-authority.pem
+   ```
+
+   The second command lets the user of the app read it. Take only this file: the key beside it, `root.key`, must never leave the server.
+2. Copy the file to the same place on each server of an app. If the app runs in a container, mount it there.
+3. In the app's `.env`, beside the token:
+
+   ```ini
+   LARADAR_URL=https://laradar.internal
+   LARADAR_CA_FILE=/etc/ssl/laradar-authority.pem
+   ```
+
+   If its configuration is cached, run `php artisan optimize` again. Then restart `laradar:watch`.
+
+This needs laradar-beacon 0.2.2, or laradar-watcher 0.2.1 as a service of its own.
+
+- **Before that,** `php artisan laradar:watch --check` says `the certificate of the server is not trusted` and names `LARADAR_CA_FILE`. The events wait on the server of the
+  app, and nothing is lost. **Afterwards** every line begins with `ok:`.
+- **Browsers show a warning** until they, or the systems they run on, trust the same certificate.
+- The certificate of the authority is valid for about ten years. It lies in the volume `laradar_certificates`. If that volume is lost, Laradar makes another authority, and
+  every app needs the new file.
 
 ## Mail
 
@@ -219,6 +266,9 @@ guide, which sends them. It downloads that program the first time.
 - **As a service of its own:** the watcher also runs without PHP, under a user of its own. The README of
   [laradar-watcher](https://github.com/laradarapp/laradar-watcher#readme) explains it. The app then needs
   `LARADAR_ENABLED=true` instead of the address and the token, and the [shared directory](#shared-file-permissions).
+- **If the certificate of Laradar comes from an authority of your own,** set `LARADAR_CA_FILE` to the full path of a PEM file with the certificate of that authority, on
+  the app's server. It needs laradar-beacon 0.2.2, or laradar-watcher 0.2.1 as a service of its own. If Laradar made the authority itself, see
+  [A name in your own network](#a-name-in-your-own-network).
 
 ## Shared file permissions
 
@@ -663,7 +713,7 @@ A watcher that runs as a service of its own is upgraded by itself: replace its p
 - While every PHP thread is busy, `/up` does not answer, and a batch that waited for more than 30 seconds can be refused with `408`. The watcher keeps it and sends
   it again: when this was measured, the batch came 56 seconds late and nothing was lost.
 - The watcher reaches Laradar through an outgoing proxy only if `LARADAR_PROXY` names it, and only through an HTTP proxy. It
-  accepts only certificates of public authorities.
+  accepts only certificates of public authorities, and from laradar-watcher 0.2.1 also of those in the file that `LARADAR_CA_FILE` names.
 - What the package cannot record stands in the README of laradar-beacon, *Settings for what is recorded* and *What is never recorded*.
 - The pages are made for a desktop screen.
 
@@ -675,6 +725,9 @@ This section goes once each point was shown with the released image.
 - **XFS below the volumes.** The server had ext4.
 - **A proxy on a Linux server, outside of Docker,** and the address of the gateway that it seems to come from. This was shown on the Mac.
 - **Limits of their own for two visitors over IPv4** who come from two other machines.
+- **A name in your own network that does not end in `.internal`,** and an IP address as the address of Laradar.
+- **The renewal of the authority** that Laradar makes for such a name, before its ten years are over.
+- **Two installs on one server.**
 - **A server whose kernel was started without IPv6.** The network of Laradar asks for it. With IPv6 only switched off by `sysctl`, everything starts.
 - **A power cut.** The server was restarted in the orderly way only. ClickHouse and `drain` were killed 32 times with `docker kill` while 2,500 batches arrived, and every
   event was stored exactly once. That is not a power cut: what the system had not yet written to the disk survives a kill.
