@@ -156,9 +156,10 @@ final readonly class Spool
      * A batch that is part of a quarantined drain batch is passed over: some of its rows may be stored already,
      * and it has no receipt until that drain batch is replayed.
      *
+     * @param  array<string, int>  $turns  when each environment had its last turn, as a growing number. See inTurns()
      * @return list<string> the batches in incoming/ that can be claimed, in the order in which to claim them
      */
-    public function waiting(): array
+    public function waiting(array $turns = []): array
     {
         $this->createDirectories();
 
@@ -170,7 +171,7 @@ final readonly class Spool
             fn (string $file): bool => ! isset($passedOver[basename($file)]),
         ));
 
-        return $this->inTurns($waiting);
+        return $this->inTurns($waiting, $turns);
     }
 
     /**
@@ -430,16 +431,20 @@ final readonly class Spool
     }
 
     /**
-     * Puts one batch of each environment first, then a second of each, and so on, so that none holds up the others.
-     * Within an environment they go by their id, which starts with a time.
+     * Puts one batch of each environment first, then a second of each, and so on. Within an environment they go by
+     * their id, which starts with a time.
      *
-     * The sender chooses that id. So which environment comes first is decided by when Laradar received the batch that is
-     * its next. Renames keep that time, so after a kill the same files are in the same order.
+     * The environment whose last turn is longest ago comes first, and before it those that had none. So however much the
+     * others have waiting, an environment waits at most until each of them has had about one turn.
+     *
+     * Among those without a turn it counts when Laradar received the batch that is their next, because the sender chooses
+     * the id. Renames keep that time, so after a kill the same files are in the same order.
      *
      * @param  list<string>  $files
+     * @param  array<string, int>  $turns
      * @return list<string>
      */
-    private function inTurns(array $files): array
+    private function inTurns(array $files, array $turns): array
     {
         // All begin with the directory and the environment, so this sorts the batches of each environment by their id.
         sort($files, SORT_STRING);
@@ -450,7 +455,12 @@ final readonly class Spool
             $queues[strstr(basename($file), '_', before_needle: true)][] = $file;
         }
 
-        $next = array_map(fn (array $queue): array => [@filemtime($queue[0]), strrchr($queue[0], '_')], $queues);
+        $next = [];
+
+        foreach ($queues as $environmentUuid => $queue) {
+            $next[$environmentUuid] = [$turns[$environmentUuid] ?? 0, @filemtime($queue[0]), strrchr($queue[0], '_')];
+        }
+
         uksort($queues, fn (string $a, string $b): int => $next[$a] <=> $next[$b]);
 
         $inTurns = [];

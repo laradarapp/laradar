@@ -250,6 +250,69 @@ it('stores the batches of environments that take turns exactly once wherever the
     );
 });
 
+it('gives an environment its turn beside five with a longer backlog, wherever the drainer is killed', function (): void {
+    $sequences = [];
+
+    killAtEveryChange(
+        // Four drain batches.
+        prepare: function (): array {
+            $batches = [];
+
+            foreach (['a', 'b', 'c', 'd', 'e', 'calm'] as $position => $name) {
+                $environmentUuid = (string) Str::uuid();
+
+                foreach (range(1, $name === 'calm' ? 1 : 3) as $number) {
+                    $batch = $this->acceptBatch(
+                        gzencode(requestRecord(['duration' => 10 ** $number])), $environmentUuid, sprintf('00000000-%04x-7000-8000-000000000000', $number),
+                    );
+                    // The calm one arrived last.
+                    touch($this->spoolPath('incoming/'.implode('_', $batch).'.gz'), 1_000 * $number + $position + ($name === 'calm' ? 9_000 : 0));
+                }
+
+                $batches[$name] = $environmentUuid;
+            }
+
+            return $batches;
+        },
+        assert: function (array $environmentUuids, string $when) use (&$sequences): void {
+            $calm = $environmentUuids['calm'];
+            $busy = array_values(array_diff($environmentUuids, [$calm]));
+
+            expect($this->storedFigures($busy))->toBe([
+                'rows' => 15, 'duration' => 5_550, 'summarised_rows' => 15, 'summarised_duration' => 5_550, 'received' => 15, 'receipts' => 15,
+            ], $when)
+                ->and($this->storedFigures([$calm]))->toBe([
+                    'rows' => 1, 'duration' => 10, 'summarised_rows' => 1, 'summarised_duration' => 10, 'received' => 1, 'receipts' => 1,
+                ], $when)
+                ->and([...$this->spoolFiles('*'), ...$this->spoolFiles('quarantine/records')])->toBe([], $when);
+
+            // The batches of one claim have the same time.
+            $claims = [];
+
+            foreach ($this->clickHouseRows(
+                "SELECT toString(environment_uuid) AS environment, toString(batch_id) AS batch, toString(received_at) AS claim FROM ingest_receipts
+                WHERE environment_uuid IN ('".implode("', '", $environmentUuids)."') ORDER BY received_at, environment, batch",
+            ) as $row) {
+                $claims[$row['claim']][] = array_search($row['environment'], $environmentUuids, true).(int) substr($row['batch'], 9, 4);
+            }
+
+            $claims = array_map(function (array $names): string {
+                sort($names);
+
+                return implode(' ', $names);
+            }, array_values($claims));
+
+            $sequences[implode(', ', $claims)] = true;
+        },
+    );
+
+    // The next drainer does not know whose turn it was. So after a kill the calm one waits one claim longer at most.
+    expect(array_keys($sequences))->toEqualCanonicalizing([
+        'a1 b1 c1 d1 e1, a2 b2 c2 calm1 d2, a3 b3 c3 d3 e2, e3',
+        'a1 b1 c1 d1 e1, a2 b2 c2 d2 e2, a3 b3 c3 calm1 d3, e3',
+    ]);
+});
+
 it('stores a batch of every type exactly once wherever the drainer is killed', function (): void {
     killAtEveryChange(
         prepare: fn (): array => $this->acceptBatch(gzencode(implode("\n", [
