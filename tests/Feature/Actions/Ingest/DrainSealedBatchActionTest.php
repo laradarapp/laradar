@@ -6,6 +6,7 @@ use App\Actions\Ingest\ApplyRetentionAction;
 use App\Actions\Ingest\DrainSealedBatchAction;
 use App\Services\ClickHouse\ClickHouse;
 use App\Services\ClickHouse\ClickHouseException;
+use App\Services\Spool\RecordDecoder;
 use App\Services\Spool\SetAsideFile;
 use App\Services\Spool\Spool;
 use Illuminate\Support\Facades\File;
@@ -257,8 +258,9 @@ it('sets records aside one by one up to 1 MB, or four times the batch', function
     ],
 ]);
 
-it('keeps the earlier decision about single records, however much they take', function (): void {
-    $content = gzencode(requestRecord().str_repeat("\nx", 20_000));
+it('keeps the earlier decision about single records, however much they take', function (bool $isMarked): void {
+    $record = requestRecord(['duration' => 7]);
+    $content = gzencode($record.str_repeat("\nx", 20_000));
     $batch = $this->acceptBatch($content);
     $sealed = ($this->seal)();
     [$source] = app(Spool::class)->sources($sealed);
@@ -269,18 +271,27 @@ it('keeps the earlier decision about single records, however much they take', fu
     // As an older release left it.
     app(Spool::class)->decide($source, $entries);
 
+    if ($isMarked) {
+        $row = app(RecordDecoder::class)->decode($record, $batch[0], (int) now()->getPreciseTimestamp(6))->toRow();
+        // With another token, the row would be stored twice if the marker were ignored.
+        app(ClickHouse::class)->insert('request_events', [$row], Str::uuid7().':request_events');
+        app(Spool::class)->markStored($sealed, 'request_events');
+    }
+
     ($this->drain)($sealed);
 
-    expect($this->storedFigures([$batch[0]]))->toMatchArray(['rows' => 1, 'received' => 1, 'receipts' => 1])
+    $figures = ['rows' => 1, 'duration' => 7, 'summarised_rows' => 1, 'summarised_duration' => 7, 'received' => 1, 'receipts' => 1];
+    expect($this->storedFigures([$batch[0]]))->toBe($figures)
         ->and(($this->setAside)(...$batch) === $entries)->toBeTrue();
 
     $this->artisan('laradar:drain --retry-quarantined')->assertSuccessful();
     $this->artisan('laradar:drain --once')->assertSuccessful();
 
-    expect($this->storedFigures([$batch[0]]))->toMatchArray(['rows' => 1, 'received' => 1])
+    // The replay has a receipt of its own.
+    expect($this->storedFigures([$batch[0]]))->toBe([...$figures, 'receipts' => 2])
         ->and(($this->setAside)(...$batch) === $entries)->toBeTrue()
         ->and($this->spoolFiles('*'))->toBe([]);
-});
+})->with(['before the insert' => [false], 'after the marker' => [true]]);
 
 it('sets a batch with too much unreadable aside whole again when it is replayed, unchanged', function (): void {
     $content = gzencode(requestRecord().str_repeat("\nx", 99_999));
