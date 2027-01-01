@@ -6,6 +6,7 @@ use App\Actions\Teams\ChangeRoleAction;
 use App\Enums\TeamRole;
 use App\Models\Environment;
 use App\Models\Team;
+use App\Models\TeamInvitation;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -56,7 +57,8 @@ it('refuses a role that does not exist', function (mixed $role): void {
 it('lets an owner remove a member, whose account stays', function (): void {
     $this->actingAs($this->owner)->delete("{$this->url}/members/{$this->member->id}")
         ->assertRedirect("{$this->url}/members")
-        ->assertInertiaFlash('notice', 'Rafael is removed from Acme.');
+        ->assertInertiaFlash('notice', 'Rafael is removed from Acme. They could see the ingest tokens of its environments: rotate those '
+            .'if nobody outside the team may know them.');
 
     expect(($this->roles)())->toBe([$this->owner->id => 'owner'])->and($this->member->fresh())->not->toBeNull();
 });
@@ -95,6 +97,38 @@ it('tells the only owner to make somebody else an owner first', function (string
     'demoted' => ['PUT', '/members/{user}', ['role' => 'member']],
     'removed' => ['DELETE', '/members/{user}', []],
     'leaving' => ['DELETE', '/membership', []],
+]);
+
+it('ends the invitations that somebody made who is no longer an owner', function (Closure $end): void {
+    $this->team->users()->updateExistingPivot($this->member, ['role' => 'owner']);
+    $invite = fn (Team $team, User $inviter): int => TeamInvitation::factory()->for($team)->create(['invited_by' => $inviter->id])->id;
+    $invite($this->team, $this->member);
+    $invite($this->team, $this->member);
+    $kept = [
+        $invite($this->team, $this->owner),
+        $invite(Team::factory()->withMember($this->member, TeamRole::Owner)->create(), $this->member),
+    ];
+
+    $end->call($this)->assertRedirect()->assertSessionHasNoErrors();
+
+    expect(TeamInvitation::query()->orderBy('id')->pluck('id')->all())->toBe($kept);
+})->with([
+    'removed' => [fn () => $this->actingAs($this->owner)->delete("{$this->url}/members/{$this->member->id}")],
+    'demoted' => [fn () => $this->actingAs($this->owner)->put("{$this->url}/members/{$this->member->id}", ['role' => 'member'])],
+    'leaving' => [fn () => $this->actingAs($this->member)->delete("{$this->url}/membership")],
+]);
+
+it('keeps the invitations of an owner who stays one', function (string $method, string $path, array $data): void {
+    TeamInvitation::factory()->for($this->team)->create(['invited_by' => $this->owner->id]);
+
+    // The only owner cannot go, and making an owner an owner changes nothing.
+    $this->actingAs($this->owner)->call($method, $this->url.str_replace('{user}', (string) $this->owner->id, $path), $data)->assertRedirect();
+
+    expect($this->team->invitations()->count())->toBe(1);
+})->with([
+    'not demoted' => ['PUT', '/members/{user}', ['role' => 'member']],
+    'not removed' => ['DELETE', '/members/{user}', []],
+    'an owner as before' => ['PUT', '/members/{user}', ['role' => 'owner']],
 ]);
 
 it('refuses a member who changes or removes anybody', function (string $method): void {

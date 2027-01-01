@@ -30,7 +30,13 @@ final class RemoveMemberController extends Controller
     ): RedirectResponse {
         $removeMember($team, $user);
 
-        Inertia::flash('notice', "{$user->name} is removed from {$team->name}.");
+        $notice = "{$user->name} is removed from {$team->name}.";
+
+        if (! $user->is($currentUser)) {
+            $notice .= ' They could see the ingest tokens of its environments: rotate those if nobody outside the team may know them.';
+        }
+
+        Inertia::flash('notice', $notice);
 
         // Owners who removed themselves can no longer open the team.
         return $user->is($currentUser) ? to_route('home') : to_route('members.index', $team);

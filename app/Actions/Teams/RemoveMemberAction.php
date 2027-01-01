@@ -10,7 +10,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Removes a member, or lets them leave. Their account stays.
+ * Removes a member, or lets them leave. Their account stays. The invitations they made stop working, because they may have
+ * kept a link.
  */
 final readonly class RemoveMemberAction
 {
@@ -27,6 +28,7 @@ final readonly class RemoveMemberAction
             ($this->requireAnotherOwner)($team, $member);
 
             $team->users()->detach($member);
+            $team->invitations()->where('invited_by', $member->id)->delete();
         });
     }
 }

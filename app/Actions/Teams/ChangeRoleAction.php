@@ -30,6 +30,11 @@ final readonly class ChangeRoleAction
             }
 
             $team->users()->updateExistingPivot($member, ['role' => $dto->role->value]);
+
+            if ($dto->role !== TeamRole::Owner) {
+                // They may have kept the link of one, and could join by it as an owner again.
+                $team->invitations()->where('invited_by', $member->id)->delete();
+            }
         });
     }
 }
