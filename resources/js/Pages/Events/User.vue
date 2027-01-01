@@ -6,7 +6,8 @@ import AppFigureCard from '@/Components/AppFigureCard.vue';
 import AppTable from '@/Components/AppTable.vue';
 import { changeQuery } from '@/composables/changeQuery.js';
 import { drillDown, eventHref } from '@/composables/drillDown.js';
-import { formatLength } from '@/composables/formatCount.js';
+import { formatCount, formatLength } from '@/composables/formatCount.js';
+import { useEventQuery } from '@/composables/useEventQuery.js';
 
 defineOptions({ inheritAttrs: false });
 
@@ -19,9 +20,8 @@ const props = defineProps({
     person: { type: [Object, null], default: undefined },
     summary: { type: [Object, null], default: undefined },
     chart: { type: [Object, null], default: undefined },
-    // the requests
+    // the requests or the exceptions, as `query.list` says
     table: { type: [Object, null], default: undefined },
-    exceptions: { type: [Object, null], default: undefined },
 });
 
 const page = usePage();
@@ -33,18 +33,17 @@ const back = computed(() => ({
     label: 'All users',
 }));
 
-const lists = [
-    { ...definition.lists.table, prop: 'table', page: 'page' },
-    { ...definition.lists.exceptions, prop: 'exceptions', page: 'exceptions_page' },
-].map((list) => ({ ...list, linked: list.columns.filter(({ leadsTo }) => leadsTo) }));
+const { filter } = useEventQuery();
+// It arrives together with its rows, so the tab that is marked is always the one that they belong to.
+const list = computed(() => definition.lists[props.query.list]);
+const linked = computed(() => list.value.columns.filter(({ leadsTo }) => leadsTo));
 const hrefOf = (column, row) => eventHref(column, row, page.props.environment.uuid, props.period.value);
 
 // Two events can be equal in every column, so each is known by its place on the page.
-const rowsOf = ({ rows }) => rows.map((row, id) => ({ id, ...row }));
+const rows = computed(() => props.table.rows.map((row, id) => ({ id, ...row })));
 </script>
 
 <template>
-    <!-- Without the exceptions the page is as unavailable as without the requests. -->
     <AppEventPage
         :title="title"
         :noun="definition.noun"
@@ -54,10 +53,10 @@ const rowsOf = ({ rows }) => rows.map((row, id) => ({ id, ...row }));
         :periods="periods"
         :summary="summary"
         :chart="chart"
-        :table="exceptions && table"
+        :table="table"
         :back="back"
         :addition="person ? definition.additionOf(person) : null"
-        :also-ask="['person', 'exceptions']"
+        :also-ask="['person']"
     >
         <AppFigureCard
             :title="definition.chartTitle(period.value)"
@@ -67,24 +66,38 @@ const rowsOf = ({ rows }) => rows.map((row, id) => ({ id, ...row }));
             :series="definition.series"
         />
         <AppTable
-            v-for="list in lists"
-            :key="list.prop"
             :columns="list.columns"
-            :rows="rowsOf(props[list.prop])"
+            :rows="rows"
             row-key="id"
             :empty="list.empty"
             :query="query"
-            :paging="props[list.prop]"
+            :paging="table"
             :noun="list.lines"
-            :list="{ prop: list.prop, page: list.page }"
         >
             <template #heading>
                 <div class="flex h-11 items-center justify-between border-b border-line px-4">
-                    <h2 class="text-sm font-semibold">All {{ list.lines[1] }}</h2>
-                    <p class="text-xs text-ink-muted" aria-live="polite">{{ formatLength(props[list.prop], list.lines) }}</p>
+                    <nav class="flex gap-0.5 rounded-[7px] border border-line bg-segment p-[3px]" aria-label="Lists">
+                        <button
+                            v-for="({ label }, name) in definition.lists"
+                            :key="name"
+                            type="button"
+                            :aria-current="name === query.list ? 'true' : undefined"
+                            class="flex h-[26px] items-center gap-1.5 rounded-[5px] px-3 text-xs"
+                            :class="
+                                name === query.list
+                                    ? 'bg-surface font-semibold text-ink ring-1 ring-line'
+                                    : 'font-medium text-ink-muted hover:text-ink'
+                            "
+                            @click="filter({ list: name === 'requests' ? null : name })"
+                        >
+                            {{ label }}
+                            <span class="font-normal text-ink-muted tabular-nums">{{ formatCount(summary[name]) }}</span>
+                        </button>
+                    </nav>
+                    <p class="text-xs text-ink-muted" aria-live="polite">{{ formatLength(table, list.lines) }}</p>
                 </div>
             </template>
-            <template v-for="column in list.linked" :key="column.key" #[column.key]="{ row }">
+            <template v-for="column in linked" :key="column.key" #[column.key]="{ row }">
                 <Link
                     v-if="hrefOf(column, row)"
                     :href="hrefOf(column, row)"

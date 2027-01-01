@@ -68,7 +68,7 @@ final class ShowEventsRequest extends FormRequest
     }
 
     /**
-     * What the page of one user shows: their requests, the newest first.
+     * What the page of one user shows: one of their two lists, the newest first.
      *
      * @param  string  $group  the hash of the user's id
      */
@@ -78,11 +78,13 @@ final class ShowEventsRequest extends FormRequest
     }
 
     /**
-     * That page has a second list, which turns its pages by itself.
+     * Which of the two that is.
+     *
+     * @return string `requests` or `exceptions`
      */
-    public function exceptionsPage(): int
+    public function userList(): string
     {
-        return $this->pageNumber('exceptions_page');
+        return $this->text('list') === 'exceptions' ? 'exceptions' : 'requests';
     }
 
     /**
@@ -118,16 +120,16 @@ final class ShowEventsRequest extends FormRequest
                 search: $search,
                 sort: $isKnown ? $sort : $defaultSort,
                 descending: ! $isKnown || $this->text('direction') !== 'asc',
-                page: $this->pageNumber('page'),
+                page: $this->pageNumber(),
                 level: $level,
             ),
             group: $group,
         );
     }
 
-    private function pageNumber(string $parameter): int
+    private function pageNumber(): int
     {
-        return filter_var($this->text($parameter), FILTER_VALIDATE_INT, [
+        return filter_var($this->text('page'), FILTER_VALIDATE_INT, [
             'options' => ['min_range' => 1, 'max_range' => self::LAST_PAGE, 'default' => 1],
         ]);
     }

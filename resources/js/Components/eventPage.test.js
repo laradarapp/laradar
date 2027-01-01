@@ -47,13 +47,13 @@ it('links every offered period, keeps the search and order, and drops the page',
     expect(html.match(/aria-current="true"/g)).toHaveLength(1);
 });
 
-it('drops the pages of both lists of a user with the period', async () => {
-    shared.url = '/environments/1/users/a1?period=7D&page=3&exceptions_page=2';
+it('keeps the list of a user that is shown, and drops its page', async () => {
+    shared.url = '/environments/1/users/a1?period=7D&list=exceptions&page=3';
     const selector = await render(AppPeriodSelector, { periods: ['14D'], current: '7D' });
     const empty = await render(AppEventPage, { ...page, ...figures, summary: { events: 0 } });
 
     for (const html of [selector, empty]) {
-        expect(html).toContain('href="/environments/1/users/a1?period=14D"');
+        expect(html).toContain('href="/environments/1/users/a1?period=14D&amp;list=exceptions"');
     }
 });
 

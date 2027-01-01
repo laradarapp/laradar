@@ -505,9 +505,10 @@ export const drillDown = {
             { ...what, key: 'label', label: 'What' },
             durationOfUser,
         ],
-        // the tables of the page of one user, by the prop that holds each
+        // the tabs of the page of one user, by their name in the address
         lists: {
-            table: {
+            requests: {
+                label: 'Requests',
                 lines: ['request', 'requests'],
                 empty: 'No requests in this period.',
                 columns: [
@@ -518,6 +519,7 @@ export const drillDown = {
                 ],
             },
             exceptions: {
+                label: 'Exceptions',
                 lines: ['exception', 'exceptions'],
                 empty: 'No exceptions in this period.',
                 columns: [

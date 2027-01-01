@@ -153,11 +153,11 @@ it('leaves out of one group what only several have', () => {
 });
 
 it('lists the requests and the exceptions of a user apart, in one order', () => {
-    const { table, exceptions } = drillDown.users.lists;
+    const { requests, exceptions } = drillDown.users.lists;
 
-    expect(table.columns.map(({ label }) => label)).toEqual(['Time', 'Status', 'Request', 'Duration']);
+    expect(requests.columns.map(({ label }) => label)).toEqual(['Time', 'Status', 'Request', 'Duration']);
     expect(exceptions.columns.map(({ label }) => label)).toEqual(['Time', 'Exception', 'Message', 'State']);
-    expect([...table.columns, ...exceptions.columns].filter(({ sortable }) => sortable)).toEqual([]);
+    expect([...requests.columns, ...exceptions.columns].filter(({ sortable }) => sortable)).toEqual([]);
 });
 
 it('leads from the user of a request or an exception to their page, and from a guest nowhere', () => {

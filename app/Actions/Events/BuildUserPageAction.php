@@ -8,7 +8,6 @@ use App\DTOs\Events\EventPageQueryDto;
 use App\Http\Resources\Events\UserEventResource;
 use App\Services\ClickHouse\Definitions\UserDefinition;
 use App\Services\ClickHouse\EventScope;
-use Closure;
 
 /**
  * The props of the page of one user. The browser asks for the figures after it has opened the page.
@@ -26,27 +25,28 @@ final readonly class BuildUserPageAction
 
     /**
      * @param  EventPageQueryDto  $query  whose group is the hash of the user's id
-     * @param  int  $exceptionsPage  of the second list, counted from 1
+     * @param  string  $list  the only one to read: `requests` or `exceptions`
      * @return array<string, mixed> `person` is who it is: the name `user` belongs to who is signed in, on every page. It is
      *                              null when nothing is stored of the user. It and the others are null when ClickHouse is
-     *                              unavailable. The requests are in `table`
+     *                              unavailable. The chosen list is in `table`
      */
-    public function __invoke(EventScope $scope, EventPageQueryDto $query, int $exceptionsPage): array
+    public function __invoke(EventScope $scope, EventPageQueryDto $query, string $list): array
     {
         $table = $query->table;
         $group = (string) $query->group;
-        // Three props need it, so the first one to ask reads it.
+        // Two props need it, so the first one to ask reads it.
         $found = null;
         $find = function () use ($scope, $group, &$found): ?array {
             $found ??= ['user' => ($this->findUser)($scope, $group)];
 
             return $found['user'];
         };
-        $list = fn (string $events, int $page): Closure => function () use ($scope, $group, $table, $find, $events, $page): array {
+        $listChosen = function () use ($scope, $group, $table, $find, $list): array {
             $user = $find();
+            $events = $list === 'exceptions' ? ListUserEventsAction::EXCEPTIONS : ListUserEventsAction::REQUESTS;
             $result = $user === null
                 ? ['rows' => [], 'total' => 0, 'page' => 1, 'last_page' => 1]
-                : ($this->listEvents)($scope, $events, $group, $user['id'], $table->window, $page);
+                : ($this->listEvents)($scope, $events, $group, $user['id'], $table->window, $table->page);
 
             return [
                 ...$result,
@@ -57,7 +57,7 @@ final readonly class BuildUserPageAction
 
         return [
             ...$query->periodProps(),
-            'query' => ['sort' => $table->sort, 'descending' => $table->descending],
+            'query' => ['sort' => $table->sort, 'descending' => $table->descending, 'list' => $list],
             ...($this->deferFigures)([
                 // First, so that a failure here leaves out the others too: only then does null not mean an unknown user.
                 'person' => $find,
@@ -65,8 +65,7 @@ final readonly class BuildUserPageAction
                 'chart' => fn (): array => ($this->chart)(
                     $scope, $this->definition, $table->window, $this->definition->seriesOfOne(), $group,
                 ),
-                'table' => $list(ListUserEventsAction::REQUESTS, $table->page),
-                'exceptions' => $list(ListUserEventsAction::EXCEPTIONS, $exceptionsPage),
+                'table' => $listChosen,
             ]),
         ];
     }

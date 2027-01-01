@@ -30,14 +30,11 @@ const props = defineProps({
     // one of what the rows are, and several, such as ['route', 'routes']
     noun: { type: Array, default: null },
     searchLabel: { type: String, default: null },
-    // { prop, page }: the prop that holds these rows, and the parameter of their page, unless they are those of "table"
-    // (see useEventQuery)
-    list: { type: Object, default: undefined },
 });
 
 const emit = defineEmits(['toggle']);
 
-const eventQuery = props.query ? useEventQuery(props.list) : null;
+const eventQuery = props.query ? useEventQuery() : null;
 const search = ref(props.query?.search ?? '');
 
 // "Back" changes the search without typing.

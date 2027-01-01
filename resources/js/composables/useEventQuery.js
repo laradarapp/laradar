@@ -17,9 +17,6 @@ export const typed = ref({});
  */
 const pending = shallowRef(null);
 
-/** The first page of every list, as a change of the query string: the page of one user has two of them. */
-const firstPages = { page: null, exceptions_page: null };
-
 /**
  * Where a link to another period leads: to the same view, with every change that is still typed or loading. Only the open row
  * is that of the page, as if nothing were loading.
@@ -30,7 +27,7 @@ const firstPages = { page: null, exceptions_page: null };
 export function periodHref(url, period) {
     const open = new URLSearchParams(url.split('?')[1]).get('open');
 
-    return changeQuery(pending.value?.url ?? url, { ...typed.value, ...firstPages, open, period });
+    return changeQuery(pending.value?.url ?? url, { ...typed.value, page: null, open, period });
 }
 
 /**
@@ -54,11 +51,8 @@ export function onVisitEnd(callback) {
 /**
  * Searches, filters, sorts and pages the table of an event page, and opens a row of it. Each writes to the query string, so
  * that the view can be shared, and loads only what it changes.
- *
- * @param {{prop?: string, page?: string}} list the prop that holds the table, and the parameter of its page, where a page has
- *     several tables. The others stay as they are
  */
-export function useEventQuery({ prop = 'table', page: pageParameter = 'page' } = {}) {
+export function useEventQuery() {
     const page = usePage();
     let timer;
 
@@ -68,12 +62,12 @@ export function useEventQuery({ prop = 'table', page: pageParameter = 'page' } =
     }
 
     function visit(changes, options = {}) {
-        const url = changeQuery(pending.value?.url ?? page.url, { [pageParameter]: null, open: null, ...typed.value, ...changes });
+        const url = changeQuery(pending.value?.url ?? page.url, { page: null, open: null, ...typed.value, ...changes });
         // The row that was about to open closes again with any other change.
         const unanswered = (pending.value?.only ?? []).filter((name) => name !== 'opened' || changes.open);
         const current = {
             url,
-            only: [...new Set([...(options.only ?? [prop, 'query']), ...unanswered])],
+            only: [...new Set([...(options.only ?? ['table', 'query']), ...unanswered])],
             // A change that "back" would undo keeps its place in the history.
             replace: options.replace === true && pending.value?.replace !== false,
         };
@@ -119,7 +113,7 @@ export function useEventQuery({ prop = 'table', page: pageParameter = 'page' } =
             visit(changes);
         },
         goTo(number) {
-            visit({ [pageParameter]: number === 1 ? null : number });
+            visit({ page: number === 1 ? null : number });
         },
         /**
          * @param {string|null} id of the row. The others close, because only one is open; null closes it too. After any
@@ -128,12 +122,12 @@ export function useEventQuery({ prop = 'table', page: pageParameter = 'page' } =
          */
         open(id, options = {}) {
             const isSearching = typed.value.search !== undefined;
-            const number = new URLSearchParams((pending.value?.url ?? page.url).split('?')[1]).get(pageParameter);
+            const number = new URLSearchParams((pending.value?.url ?? page.url).split('?')[1]).get('page');
 
             // A search that still waits is made along with it, or the address and the table would disagree.
             visit(
-                { open: id, [pageParameter]: isSearching ? null : number },
-                { only: [...(isSearching ? [prop] : []), 'opened', 'query'], ...options },
+                { open: id, page: isSearching ? null : number },
+                { only: [...(isSearching ? ['table'] : []), 'opened', 'query'], ...options },
             );
         },
     };

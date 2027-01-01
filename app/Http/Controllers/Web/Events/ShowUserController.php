@@ -37,7 +37,7 @@ final class ShowUserController extends Controller
             ...$buildUserPage(
                 EventScope::forEnvironment($environment),
                 $request->toUserDto($group),
-                $request->exceptionsPage(),
+                $request->userList(),
             ),
         ]);
     }

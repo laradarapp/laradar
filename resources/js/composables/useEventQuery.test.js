@@ -155,22 +155,6 @@ it('makes a search that still waits when a row opens', () => {
     expect(router.get.mock.calls[0][2].only).toEqual(['table', 'opened', 'query']);
 });
 
-it('turns the pages of one of two lists, and leaves the other', () => {
-    page.url = '/users/a1?period=7D&page=3&exceptions_page=2';
-    const exceptions = scope.run(() => useEventQuery({ prop: 'exceptions', page: 'exceptions_page' }));
-    exceptions.goTo(3);
-    finish();
-    exceptions.goTo(1);
-    finish();
-    query.goTo(4);
-
-    expect(router.get.mock.calls.map(([url, , { only }]) => [url, only])).toEqual([
-        ['/users/a1?period=7D&page=3&exceptions_page=3', ['exceptions', 'query']],
-        ['/users/a1?period=7D&page=3', ['exceptions', 'query']],
-        ['/users/a1?period=7D&page=4&exceptions_page=2', ['table', 'query']],
-    ]);
-});
-
 it('filters from the first page, with a search that still waits', () => {
     query.filter({ level: 'error' });
     query.search('new');
@@ -204,16 +188,6 @@ it('keeps a search that is loading when the lines are filtered or sorted, and th
     expect(visited()[1]).toBe('/requests?period=7D&search=new&sort=p95&direction=asc&level=error');
     // "Back" still leads to the lines before the choice.
     expect(router.get.mock.calls.map(([, , { replace }]) => replace)).toEqual([false, false]);
-});
-
-it('asks for both lists when the second turns its page while the first loads', () => {
-    page.url = '/users/a1?period=7D';
-    const exceptions = scope.run(() => useEventQuery({ prop: 'exceptions', page: 'exceptions_page' }));
-    query.goTo(2);
-    exceptions.goTo(2);
-
-    expect(visited()[1]).toBe('/users/a1?period=7D&page=2&exceptions_page=2');
-    expect(router.get.mock.calls[1][2].only).toEqual(['exceptions', 'query', 'table']);
 });
 
 it('forgets a visit that has ended, also when it failed', () => {
