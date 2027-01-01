@@ -2,7 +2,7 @@ import { createRenderer, h } from 'vue';
 
 const node = (type, text = '') => ({ type, text, props: {}, children: [], parent: null });
 
-const renderer = createRenderer({
+const host = {
     createElement(type) {
         const element = node(type);
         element.focus = () => (element.isFocused = true);
@@ -21,13 +21,21 @@ const renderer = createRenderer({
         child.parent = parent;
         siblings.splice(anchor ? siblings.indexOf(anchor) : siblings.length, 0, child);
     },
+    // Markup that never changes is inserted as it is, once there is enough of it. Here only its text counts.
+    insertStaticContent(content, parent, anchor) {
+        const child = node('#static', content.replace(/<[^>]*>/g, ''));
+        host.insert(child, parent, anchor);
+
+        return [child, child];
+    },
     remove(child) {
         child.parent?.children.splice(child.parent.children.indexOf(child), 1);
         child.parent = null;
     },
     parentNode: (child) => child.parent,
     nextSibling: (child) => child.parent?.children[child.parent.children.indexOf(child) + 1] ?? null,
-});
+};
+const renderer = createRenderer(host);
 
 /**
  * Mounts a component without a browser, for tests of what happens after the first rendering. renderToString() is

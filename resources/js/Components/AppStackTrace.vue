@@ -1,7 +1,6 @@
 <script setup>
 import { computed } from 'vue';
 import AppBadge from '@/Components/AppBadge.vue';
-import AppLoading from '@/Components/AppLoading.vue';
 import AppOpenedError from '@/Components/AppOpenedError.vue';
 import { describeFrame } from '@/composables/frames.js';
 import { useDelayed } from '@/composables/useDelayed.js';
@@ -47,6 +46,17 @@ const frames = computed(() => props.opened?.frames.map(describeFrame));
             </li>
         </ol>
         <AppOpenedError v-else-if="hasFailed || opened === null" noun="stack trace" :has-failed="hasFailed" @retry="$emit('retry')" />
-        <AppLoading v-else class="h-32" />
+        <!-- The message, and the first lines below it. -->
+        <div v-else class="h-32 overflow-hidden motion-safe:animate-pulse" role="status">
+            <span class="sr-only">Loading</span>
+            <div class="border-b border-line p-4"><span class="block h-3 w-4/5 rounded bg-skeleton" /></div>
+            <div class="py-2">
+                <span v-for="line in 2" :key="line" class="flex h-7 items-center gap-4 px-4">
+                    <span class="h-3 w-6 shrink-0 rounded bg-skeleton" />
+                    <span class="h-3 w-[36%] shrink-0 rounded bg-skeleton" />
+                    <span class="h-3 w-1/4 rounded bg-skeleton" />
+                </span>
+            </div>
+        </div>
     </div>
 </template>

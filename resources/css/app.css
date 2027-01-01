@@ -31,6 +31,7 @@
     --on-accent: #ffffff;
     --nav-active: #ebeef3;
     --chart-bar: #3b82f6;
+    --skeleton: #e9edf2;
     --ok: #16a34a;
     --warning: #f59e0b;
     --warning-surface: #fffbeb;
@@ -62,6 +63,7 @@
     --on-accent: #0a0a0a;
     --nav-active: #1f1f1f;
     --chart-bar: #3b82f6;
+    --skeleton: #242424;
     --ok: #4ade80;
     --warning: #fbbf24;
     --warning-surface: #1d1810;
@@ -97,6 +99,7 @@
     --color-on-accent: var(--on-accent);
     --color-nav-active: var(--nav-active);
     --color-chart-bar: var(--chart-bar);
+    --color-skeleton: var(--skeleton);
     --color-ok: var(--ok);
     --color-warning: var(--warning);
     --color-warning-surface: var(--warning-surface);

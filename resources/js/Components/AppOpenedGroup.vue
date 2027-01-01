@@ -4,7 +4,6 @@ import { Link, usePage } from '@inertiajs/vue3';
 import AppBadge from '@/Components/AppBadge.vue';
 import AppButton from '@/Components/AppButton.vue';
 import AppEventChart from '@/Components/AppEventChart.vue';
-import AppLoading from '@/Components/AppLoading.vue';
 import { changeQuery } from '@/composables/changeQuery.js';
 import { drillDown, eventHref } from '@/composables/drillDown.js';
 import { formatCount } from '@/composables/formatCount.js';
@@ -117,6 +116,23 @@ const href = computed(() =>
             </p>
             <AppButton variant="secondary" size="small" @click="$emit('retry')">Try again</AppButton>
         </div>
-        <AppLoading v-else class="h-full" />
+        <!-- The shape of what comes, line for line. It is there at once: in a small place the change is not in the way. -->
+        <div v-else class="flex h-full motion-safe:animate-pulse" role="status">
+            <span class="sr-only">Loading</span>
+            <div class="flex shrink-0 flex-col gap-2.5 border-r border-line p-4" :class="chartClass">
+                <span class="flex h-4 items-center"><span class="h-3 w-3/5 rounded bg-skeleton" /></span>
+                <span class="flex-1 rounded bg-skeleton" />
+            </div>
+            <div class="min-w-0 flex-1 p-4">
+                <span class="flex h-4 items-center justify-between">
+                    <span class="h-3 w-24 rounded bg-skeleton" />
+                    <span class="h-3 w-12 rounded bg-skeleton" />
+                </span>
+                <span class="flex h-7 items-center"><span class="h-3 w-full rounded bg-skeleton" /></span>
+                <span v-for="line in 6" :key="line" class="flex h-[30px] items-center border-t border-line">
+                    <span class="h-3 w-full rounded bg-skeleton" />
+                </span>
+            </div>
+        </div>
     </div>
 </template>

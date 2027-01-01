@@ -67,7 +67,7 @@ async function click(element) {
 const chevron = (route) => mounted.all('button').find((button) => button.props['aria-label']?.endsWith(route));
 const line = (route) => chevron(route).parent.parent;
 const openRows = () => ['/a', '/b'].filter((route) => chevron(route).props['aria-expanded'] === true);
-/** Whether there is a place for the spinner, which comes only after a moment. */
+/** Whether the shape of what comes is drawn. */
 const isLoading = () => mounted.all('div').some((element) => element.props.role === 'status');
 const visits = () => router.get.mock.calls.map(([url, , { only }]) => [url, only]);
 

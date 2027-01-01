@@ -1,5 +1,4 @@
 <script setup>
-import AppLoading from '@/Components/AppLoading.vue';
 import AppLogContext from '@/Components/AppLogContext.vue';
 import AppLogLevel from '@/Components/AppLogLevel.vue';
 import AppOpenedError from '@/Components/AppOpenedError.vue';
@@ -33,6 +32,18 @@ const isDimmed = useDelayed(() => props.isOld);
         </div>
         <p v-else-if="opened" class="p-4 text-ink-muted">This log line is not stored any more.</p>
         <AppOpenedError v-else-if="hasFailed || opened === null" noun="log line" :has-failed="hasFailed" @retry="$emit('retry')" />
-        <AppLoading v-else class="h-32" />
+        <!-- The level and the time, the message, and the context. -->
+        <div v-else class="flex h-32 flex-col gap-4 overflow-hidden p-4 motion-safe:animate-pulse" role="status">
+            <span class="sr-only">Loading</span>
+            <span class="flex h-4 items-center gap-4">
+                <span class="h-3 w-14 rounded bg-skeleton" />
+                <span class="h-3 w-24 rounded bg-skeleton" />
+            </span>
+            <span class="flex flex-col gap-1.5">
+                <span class="h-3 w-full rounded bg-skeleton" />
+                <span class="h-3 w-3/5 rounded bg-skeleton" />
+            </span>
+            <span class="h-3 w-16 rounded bg-skeleton" />
+        </div>
     </div>
 </template>

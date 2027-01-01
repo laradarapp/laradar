@@ -267,6 +267,47 @@ it('leaves the rows alone while only one of them opens', async () => {
 const openedOf = (id, total) => ({ id, chart, rows: [], total });
 const open = { ...frame.query, open: 'a1' };
 
+const shapes = () => everything().filter((element) => classesOf(element).includes('animate-pulse')).length;
+
+it('draws the shape of an open row at once, and no spinner', async () => {
+    await visit(Requests, `${shop}?open=a1`, { period: periods['24H'], query: open });
+    await arrive(figuresOf('/a'));
+    const area = () => everything().filter((element) => classesOf(element).includes('h-[266px]')).length;
+    const chartPlaces = () => everything().concat(mounted.all('section')).filter((element) => classesOf(element).includes('w-[36%]')).length;
+    // The chart already has its width.
+    expect([shapes(), area(), chartPlaces()]).toEqual([1, 1, 1]);
+    expect(mounted.text()).toContain('Loading');
+    await wait(150);
+    expect([shapes(), spinners()]).toEqual([1, 0]);
+
+    await arrive({ opened: openedOf('a1', 40) });
+    expect([shapes(), area(), chartPlaces(), hasPlace()]).toEqual([0, 1, 1, false]);
+    expect(mounted.text()).toContain('All 40').not.toContain('Loading');
+
+    // The same row over another period.
+    await visit(Requests, `${shop}?open=a1&period=7D`, { period: periods['7D'], query: open });
+    await arrive(figuresOf('/a'));
+    await wait(150);
+    expect([shapes(), isDimmed()]).toEqual([0, true]);
+});
+
+it.each([
+    ['a stack trace', 'exception', 'g1.5', { message: 'No total', frames: [] }],
+    ['a log line', 'log', 'log.5.0', { line: { time: '2026-12-29T14:02:11.482000Z', level: 'error', message: 'No total', context: [] } }],
+])('draws the shape of %s at once, and no spinner', async (_, kind, id, opened) => {
+    const line = { offset: 1, kind, label: 'Same', detail: '', duration: null, group: null, attempts: null, open: id };
+    await visit(Execution, `/environments/abc/executions/e1?open=${id}`, { period: '24H', query: { open: id } });
+    expect(shapes()).toBe(0);
+    await arrive({ execution: { id: 'e1', type: null, name: null, duration: null }, timeline: { rows: [line], total: 1 } });
+    expect(shapes()).toBe(1);
+    await wait(150);
+    expect([shapes(), spinners()]).toEqual([1, 0]);
+
+    await arrive({ opened: { id, ...opened } });
+    expect([shapes(), hasPlace()]).toEqual([0, false]);
+    expect(mounted.text()).toContain('No total');
+});
+
 it('keeps what an open row shows, with its period, until the new events are there', async () => {
     await visit(Requests, `${shop}?open=a1`, { period: periods['24H'], query: open });
     await arrive({ ...figuresOf('/a'), opened: openedOf('a1', 40) });
