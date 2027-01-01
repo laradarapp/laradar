@@ -1,7 +1,7 @@
 // @vitest-environment mounted
 import { nextTick, reactive } from 'vue';
 import { router } from '@inertiajs/vue3';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mount } from '@/testing/mount.js';
 import Logs from './Logs.vue';
 
@@ -205,4 +205,67 @@ it('goes back too when it was the search that took the choice along and failed',
 
     await finish();
     expect(select(mounted)['model-value']).toBe('');
+});
+
+describe('the search box', () => {
+    const shown = (mounted) => mounted.all('input')[0].props.value;
+    const search = (mounted, text) => {
+        type(mounted, text);
+        vi.advanceTimersByTime(300);
+    };
+
+    beforeEach(() => vi.useFakeTimers());
+
+    it('goes back to the search of the lines when they could not be loaded', async () => {
+        const { mounted } = show({}, { query: { ...query, search: 'old' } });
+        search(mounted, 'foo');
+        await nextTick();
+        expect(shown(mounted)).toBe('foo');
+
+        await finish();
+        expect(shown(mounted)).toBe('old');
+    });
+
+    it('goes back too when it was a level that took the search along and failed', async () => {
+        const { mounted } = show();
+        search(mounted, 'foo');
+        choose(mounted, 'error');
+        await nextTick();
+        expect(shown(mounted)).toBe('foo');
+
+        await finish();
+        expect([shown(mounted), select(mounted)['model-value']]).toEqual(['', '']);
+    });
+
+    it('keeps what was typed while the request ran that failed, and searches for it', async () => {
+        const { mounted } = show();
+        search(mounted, 'foo');
+        type(mounted, 'foo bar');
+        await finish();
+        expect(shown(mounted)).toBe('foo bar');
+
+        vi.advanceTimersByTime(300);
+        expect(visited().at(-1)).toBe('/logs?period=7D&search=foo+bar');
+    });
+
+    it('keeps its text after a search, with a space at the end', async () => {
+        const { props, mounted } = show();
+        search(mounted, 'foo ');
+        props.query = { ...query, search: 'foo' };
+        await finish();
+
+        expect(shown(mounted)).toBe('foo ');
+    });
+
+    it.each([
+        ['loads the figures', { async: true, interrupted: false }],
+        ['was interrupted', { async: false, interrupted: true }],
+    ])('keeps its text when a visit ends that %s', async (_, visit) => {
+        const { mounted } = show();
+        search(mounted, 'foo');
+        await Promise.all([...listeners.finish].map((listener) => listener({ detail: { visit: { only: [], ...visit } } })));
+        await nextTick();
+
+        expect(shown(mounted)).toBe('foo');
+    });
 });

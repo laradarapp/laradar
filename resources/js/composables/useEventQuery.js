@@ -1,4 +1,4 @@
-import { onScopeDispose, ref, shallowRef } from 'vue';
+import { nextTick, onScopeDispose, ref, shallowRef } from 'vue';
 import { router, usePage } from '@inertiajs/vue3';
 import { changeQuery } from '@/composables/changeQuery.js';
 
@@ -31,6 +31,24 @@ export function periodHref(url, period) {
     const open = new URLSearchParams(url.split('?')[1]).get('open');
 
     return changeQuery(pending.value?.url ?? url, { ...typed.value, ...firstPages, open, period });
+}
+
+/**
+ * Calls back when a visit has ended and the page shows what it brought, for a control that shows a choice before its answer
+ * arrives. A visit that fails changes nothing, so the choice then has to go back to what the page shows. It may be a later
+ * visit that took the choice along. The figures load in visits of their own, which are asynchronous.
+ *
+ * @param {() => void} callback
+ */
+export function onVisitEnd(callback) {
+    onScopeDispose(
+        router.on('finish', async ({ detail: { visit } }) => {
+            if (!visit.async && !visit.interrupted) {
+                await nextTick();
+                callback();
+            }
+        }),
+    );
 }
 
 /**

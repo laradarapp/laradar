@@ -5,7 +5,7 @@ import AppBadge from '@/Components/AppBadge.vue';
 import AppButton from '@/Components/AppButton.vue';
 import { formatCount, formatNumberOf } from '@/composables/formatCount.js';
 import { sortsDescending } from '@/composables/sortOrder.js';
-import { useEventQuery } from '@/composables/useEventQuery.js';
+import { onVisitEnd, typed, useEventQuery } from '@/composables/useEventQuery.js';
 
 const props = defineProps({
     // { key, label, align: 'right' (optional), class: applied to the column's header (optional),
@@ -49,6 +49,15 @@ watch(
         }
     },
 );
+
+// After a search that failed. A text that is still being typed stays, and so does a space at its end.
+if (props.searchLabel) {
+    onVisitEnd(() => {
+        if (typed.value.search === undefined && search.value.trim() !== props.query.search) {
+            search.value = props.query.search;
+        }
+    });
+}
 
 const columnCount = computed(() => props.columns.length + (props.openLabel ? 1 : 0));
 
