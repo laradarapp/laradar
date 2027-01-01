@@ -34,22 +34,56 @@ const columns = [
         cell: 'text-ink-secondary',
         format: (time) => (time === null ? '–' : formatDate(new Date(time))),
     },
-    { key: 'actions', label: '', align: 'right' },
+    { key: 'actions', label: 'Actions', hidesLabel: true, align: 'right' },
 ];
 
 const page = usePage();
 const error = computed(() => page.props.errors?.member);
 
-// Makes the selects anew after a refusal, because the browser goes on showing what was chosen.
-const refusals = ref(0);
+// { id, role } that a select shows until the change is made, refused or cancelled.
+const chosen = ref(null);
+const isChanging = ref(false);
+// { member, role }, kept while the dialog closes, as `leaving` is.
+const change = ref(null);
 
-function changeRole(member, role) {
+function choose(member, role) {
+    chosen.value = { id: member.id, role };
+    change.value = { member, role };
+    isChanging.value = true;
+}
+
+// The dialog also says that it has closed after the change was confirmed.
+function cancelChange() {
+    if (isChanging.value) {
+        isChanging.value = false;
+        chosen.value = null;
+    }
+}
+
+function changeRole() {
+    const { member, role } = change.value;
+
+    isChanging.value = false;
     router.put(
         `/teams/${props.team.id}/members/${member.id}`,
         { role },
-        { preserveScroll: true, onError: () => refusals.value++ },
+        { preserveScroll: true, onFinish: () => (chosen.value = null) },
     );
 }
+
+const question = computed(() => {
+    if (!change.value) {
+        return '';
+    }
+
+    const { member, role } = change.value;
+
+    if (role === 'owner') {
+        return `Make ${member.name} an owner of ${props.team.name}?`;
+    }
+
+    return member.is_you ? `Stop being an owner of ${props.team.name}?` : `Make ${member.name} a member of ${props.team.name}?`;
+});
 
 const isAsking = ref(false);
 // Kept while the dialog closes, so that its text does not change on the way.
@@ -79,7 +113,7 @@ function remove() {
                 <h2 class="text-sm font-semibold">{{ formatNumberOf(members.length, ['member', 'members']) }}</h2>
                 <p class="text-xs text-ink-muted">Owners manage members. A team always keeps one owner.</p>
             </div>
-            <p v-if="error" role="alert" class="px-4 pb-3.5 text-[13px] text-error">{{ error }}</p>
+            <p v-if="error" role="alert" class="px-4 pb-3.5 text-[13px] text-error-ink">{{ error }}</p>
             <div class="border-b border-line" />
         </template>
         <template #name="{ row }">
@@ -89,13 +123,13 @@ function remove() {
             </span>
         </template>
         <template #role="{ row }">
-            <div v-if="can_manage" :key="refusals" class="w-30">
+            <div v-if="can_manage" class="w-30">
                 <AppSelect
                     :label="`Role of ${row.name}`"
                     hide-label
                     :options="roles"
-                    :model-value="row.role"
-                    @update:model-value="changeRole(row, $event)"
+                    :model-value="chosen?.id === row.id ? chosen.role : row.role"
+                    @update:model-value="choose(row, $event)"
                 />
             </div>
             <template v-else>{{ roles.find(({ value }) => value === row.role).label }}</template>
@@ -110,7 +144,7 @@ function remove() {
             <button
                 v-if="row.is_you || can_manage"
                 type="button"
-                class="font-medium text-error hover:underline"
+                class="font-medium text-error-ink hover:underline"
                 :aria-label="row.is_you ? 'Leave the team' : `Remove ${row.name}`"
                 @click="ask(row)"
             >
@@ -120,6 +154,22 @@ function remove() {
     </AppTable>
 
     <InvitationsCard v-if="invitations" :team="team" :invitations="invitations" :roles="roles" />
+
+    <AppConfirm
+        :open="isChanging"
+        :title="question"
+        :action="change?.role === 'owner' ? 'Make owner' : 'Make member'"
+        @confirm="changeRole"
+        @close="cancelChange"
+    >
+        <template v-if="change?.role === 'owner'">
+            Owners invite and remove people, change roles, and can delete the team and its environments.
+        </template>
+        <template v-else>
+            Members cannot invite or remove people, change roles, or delete anything. Invitations that are still open and were sent
+            by {{ change?.member.is_you ? 'you' : 'them' }} end.
+        </template>
+    </AppConfirm>
 
     <AppConfirm
         :open="isAsking"

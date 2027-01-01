@@ -32,12 +32,14 @@ const members = [
 
 function open(canManage) {
     const page = mount(Members, { team: { id: 1, name: 'Acme' }, members, can_manage: canManage });
-    const [dialog] = page.all('dialog');
-    Object.assign(dialog, { showModal: vi.fn(), close: vi.fn() });
-    const button = (text) => page.all('button').find(({ children }) => children.some((child) => child.text.includes(text)));
+    const [roleDialog, dialog] = page.all('dialog').map((each) => Object.assign(each, { showModal: vi.fn(), close: vi.fn() }));
+    const buttons = (text) => page.all('button').filter(({ children }) => children.some((child) => child.text.includes(text)));
 
-    return { page, dialog, press: (text) => (button(text).props.onClick(), nextTick()) };
+    return { page, roleDialog, dialog, press: (text, index = 0) => (buttons(text).at(index).props.onClick(), nextTick()) };
 }
+
+/** Presses the button that confirms in one of the dialogs: that of the role, or that of leaving. */
+const confirm = (page, index) => page.vnodes().filter(({ props }) => props?.onConfirm)[index].props.onConfirm();
 
 beforeEach(() => {
     inertia.page = { props: {} };
@@ -59,19 +61,49 @@ it('leads only owners to the deletion of the team', () => {
     expect(links(true)).toEqual(['/teams/1/delete']);
 });
 
-it('changes a role as soon as it is chosen, and shows the stored one again after a refusal', async () => {
-    const { page } = open(true);
+it('asks before it changes a role, and shows the stored one again once the change has ended', async () => {
+    const { page, roleDialog } = open(true);
     const [, select] = page.all('select');
     expect(select.props.label).toBe('Role of Rafael');
 
     select.props.choose('owner');
-
-    expect(inertia.put).toHaveBeenCalledWith('/teams/1/members/8', { role: 'owner' }, expect.anything());
-
-    inertia.put.mock.calls[0][2].onError();
     await nextTick();
 
-    expect(page.all('select')[1]).not.toBe(select);
+    expect(roleDialog.showModal).toHaveBeenCalledOnce();
+    expect(page.text()).toContain('Make Rafael an owner of Acme?');
+    expect(select.props.value).toBe('owner');
+    expect(inertia.put).not.toHaveBeenCalled();
+
+    confirm(page, 0);
+    await nextTick();
+    // As a browser does for every dialog that closes.
+    roleDialog.props.onClose();
+    await nextTick();
+
+    expect(inertia.put).toHaveBeenCalledWith('/teams/1/members/8', { role: 'owner' }, expect.anything());
+    expect(select.props.value).toBe('owner');
+
+    // Refused: the members are as before.
+    inertia.put.mock.calls[0][2].onFinish();
+    await nextTick();
+
+    expect(select.props.value).toBe('member');
+});
+
+it('puts the role back when the change is cancelled', async () => {
+    const { page, roleDialog } = open(true);
+    const [select] = page.all('select');
+
+    select.props.choose('member');
+    await nextTick();
+    expect(page.text()).toContain('Stop being an owner of Acme?');
+
+    roleDialog.props.onClose();
+    await nextTick();
+
+    expect(select.props.value).toBe('owner');
+    expect(roleDialog.close).toHaveBeenCalledOnce();
+    expect(inertia.put).not.toHaveBeenCalled();
 });
 
 it.each([
@@ -86,13 +118,13 @@ it.each([
     expect(page.text()).toContain(question);
     expect(inertia.delete).not.toHaveBeenCalled();
 
-    await press('Cancel');
+    await press('Cancel', -1);
 
     expect(dialog.close).toHaveBeenCalledOnce();
     expect(inertia.delete).not.toHaveBeenCalled();
 
     await press(action);
-    page.vnodes().find(({ props }) => props?.onConfirm).props.onConfirm();
+    confirm(page, 1);
     await nextTick();
 
     expect(inertia.delete).toHaveBeenCalledWith(url, expect.anything());
