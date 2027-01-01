@@ -21,6 +21,15 @@ use Throwable;
  */
 final readonly class Spool
 {
+    /**
+     * The free space that the drainer needs before it takes more, 256 MB. A full disk would stop it half-way through a drain
+     * batch, again at every start, and everything behind would wait for a person.
+     *
+     * The most that one can leave in quarantine is 225 MB: five batches of 9 MB, each with as much as is set aside one by one
+     * (DrainSealedBatchAction::SET_ASIDE_FACTOR, so 36 MB) beside its own size. The rest is for directories and markers.
+     */
+    public const int RESERVE_BYTES = 268_435_456;
+
     private const array DIRECTORIES = [
         'tmp', 'incoming', 'sealing', 'sealed', 'replaying', 'quarantine', 'quarantine/records',
     ];
@@ -51,12 +60,14 @@ final readonly class Spool
     /**
      * @param  Closure|null  $afterChange  for the tests that kill the drainer: called after every rename,
      *                                     finished write, new directory of a replay and deletion
+     * @param  Closure|null  $freeBytes  for tests: what disk_free_space() would answer
      */
     public function __construct(
         private string $root,
         private int $minimumFreeBytes,
         private SetAsideFile $setAside = new SetAsideFile,
         private ?Closure $afterChange = null,
+        private ?Closure $freeBytes = null,
     ) {}
 
     /**
@@ -370,6 +381,17 @@ final readonly class Spool
     }
 
     /**
+     * Ask this before sealing anything, and never before finishing what is sealed. It does not depend on the floor below
+     * which batches are refused, because that can be set to nothing.
+     */
+    public function hasRoomToDrain(): bool
+    {
+        $this->createDirectories();
+
+        return $this->freeBytes() >= self::RESERVE_BYTES;
+    }
+
+    /**
      * Seals everything in quarantine again. Nothing goes through incoming/, where the receipts of these batches
      * would make them look like resends.
      *
@@ -563,15 +585,16 @@ final readonly class Spool
 
     private function checkFreeSpace(): void
     {
-        $free = @disk_free_space($this->root);
-
-        if ($free === false) {
-            throw new RuntimeException("Could not read the free space of {$this->root}.");
-        }
-
-        if ($free < $this->minimumFreeBytes) {
+        if ($this->freeBytes() < $this->minimumFreeBytes) {
             throw new InsufficientSpaceException("Too little free space for {$this->root}.");
         }
+    }
+
+    private function freeBytes(): float
+    {
+        $free = $this->freeBytes === null ? @disk_free_space($this->root) : ($this->freeBytes)();
+
+        return $free === false ? throw new RuntimeException("Could not read the free space of {$this->root}.") : $free;
     }
 
     /**

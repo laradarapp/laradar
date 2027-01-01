@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Spool;
 
 use App\DTOs\Ingest\SpoolStatusDto;
+use Closure;
 use Generator;
 use Illuminate\Container\Attributes\Config;
 use Illuminate\Support\Str;
@@ -16,7 +17,13 @@ use RuntimeException;
  */
 final readonly class SpoolStatus
 {
-    public function __construct(#[Config('laradar.spool.path')] private string $root) {}
+    /**
+     * @param  Closure|null  $freeBytes  for tests: what disk_free_space() would answer
+     */
+    public function __construct(
+        #[Config('laradar.spool.path')] private string $root,
+        private ?Closure $freeBytes = null,
+    ) {}
 
     /**
      * @param  int|null  $limit  stop counting waiting batches, and quarantined ones, at this many each
@@ -62,7 +69,18 @@ final readonly class SpoolStatus
             waitingBytes: $bytes,
             oldestAgeSeconds: $oldest === null ? null : max(0, (int) now()->timestamp - $oldest),
             quarantined: $quarantined,
+            isFull: $this->isFull(),
         );
+    }
+
+    /**
+     * Whether the drainer waits for free space. A spool that does not exist yet has no figure, and is not full.
+     */
+    private function isFull(): bool
+    {
+        $free = $this->freeBytes === null ? @disk_free_space($this->root) : ($this->freeBytes)();
+
+        return $free !== false && $free < Spool::RESERVE_BYTES;
     }
 
     /**

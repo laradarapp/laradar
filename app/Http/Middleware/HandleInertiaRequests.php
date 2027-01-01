@@ -110,7 +110,7 @@ final class HandleInertiaRequests extends Middleware
      * What waits for longer than usual may wait for its tables. Whether any are missing is a question to ClickHouse, so it
      * is asked in a request of its own, after the page.
      *
-     * @return array{behind: string|null, quarantined: int, missing: DeferProp}|null null when nothing waits for long or is in quarantine
+     * @return array{behind: string|null, quarantined: int, isFull: bool, missing: DeferProp}|null null when nothing waits for long or is in quarantine
      */
     private function pipelineWarning(): ?array
     {
@@ -130,6 +130,7 @@ final class HandleInertiaRequests extends Middleware
         return [
             'behind' => $status->oldestAgeSeconds > self::BEHIND_AFTER_SECONDS ? $status->oldestAge : null,
             'quarantined' => $status->quarantined,
+            'isFull' => $status->isFull,
             ...($this->deferFigures)(['missing' => fn (): array => ($this->findMissingTables)(ClickHouse::ASIDE_SECONDS)], 'pipeline'),
         ];
     }

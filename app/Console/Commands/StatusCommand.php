@@ -6,6 +6,7 @@ namespace App\Console\Commands;
 
 use App\Actions\Ingest\FindMissingTablesAction;
 use App\Services\ClickHouse\ClickHouse;
+use App\Services\Spool\Spool;
 use App\Services\Spool\SpoolStatus;
 use Closure;
 use Illuminate\Console\Attributes\Description;
@@ -21,8 +22,8 @@ use Throwable;
 final class StatusCommand extends Command
 {
     /**
-     * A backlog or a quarantine is reported but is not a failure of this command. A missing table is one: nothing is
-     * stored until it exists.
+     * A backlog or a quarantine is reported but is not a failure of this command. A missing table or a full disk is one:
+     * nothing is stored until that is repaired.
      */
     public function handle(SpoolStatus $spool, ClickHouse $clickHouse, FindMissingTablesAction $findMissingTables): int
     {
@@ -55,7 +56,13 @@ final class StatusCommand extends Command
             $this->components->info('To store what is in quarantine again: php artisan laradar:drain --retry-quarantined');
         }
 
-        return true;
+        if ($status->isFull) {
+            $this->components->twoColumnDetail('Disk of the spool', '<fg=red>almost full</>');
+            $this->line('  The drainer waits until '.Number::fileSize(Spool::RESERVE_BYTES).' are free. Nothing is lost: accepted events wait '
+                .'in the spool. What is in quarantine may take the space: see "Purging quarantine" in the guide.');
+        }
+
+        return ! $status->isFull;
     }
 
     private function reportClickHouse(ClickHouse $clickHouse, FindMissingTablesAction $findMissingTables): bool

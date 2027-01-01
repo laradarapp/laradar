@@ -9,6 +9,7 @@ use App\Actions\Ingest\DrainSealedBatchAction;
 use App\Actions\Ingest\FindMissingTablesAction;
 use App\Actions\Ingest\SealNextBatchAction;
 use App\Services\ClickHouse\ClickHouseException;
+use App\Services\Spool\InsufficientSpaceException;
 use App\Services\Spool\Spool;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -116,18 +117,25 @@ final class DrainCommand extends Command
 
                 // Finish what is sealed before taking more: until then its batches have no receipts, and a
                 // resend of one would be stored again.
-                $this->sealed = $spool->nextSealed();
-
-                if ($this->sealed === null && $spool->isReplayRequested()) {
-                    $spool->replayQuarantined();
-                    $this->sealed = $spool->nextSealed();
-                }
-
-                $this->sealed ??= $seal();
+                $this->sealed = $spool->nextSealed() ?? $this->sealNext($spool, $seal);
 
                 if ($this->sealed !== null) {
                     $drain($this->sealed);
                 }
+            } catch (InsufficientSpaceException) {
+                Log::error(
+                    'The disk of the spool is almost full, so nothing more is stored. Nothing is lost: accepted events wait. Free '
+                        .'space on that disk. What is in quarantine may take it: see "Purging quarantine" in the guide.',
+                    ['needed_bytes' => Spool::RESERVE_BYTES],
+                );
+
+                if ($this->option('once')) {
+                    return self::FAILURE;
+                }
+
+                Sleep::for(self::RETRY_SECONDS)->seconds();
+
+                continue;
             } catch (ClickHouseException $exception) {
                 if ($this->sealed !== null && $exception->isBadData()) {
                     // A retry would be refused again, and everything behind this drain batch would wait for it.
@@ -171,6 +179,33 @@ final class DrainCommand extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Seals what was asked to be replayed, or else what waits. Both can write as much to quarantine, so both need the room
+     * for it. Without it a request stays, and is acted on later.
+     *
+     * @return string|null the sealed directory to drain, or null when there is nothing to do
+     *
+     * @throws InsufficientSpaceException when there is something to do. Nothing has been moved or deleted then
+     */
+    private function sealNext(Spool $spool, SealNextBatchAction $seal): ?string
+    {
+        $isReplayRequested = $spool->isReplayRequested();
+
+        if (! $spool->hasRoomToDrain()) {
+            if (! $isReplayRequested && $spool->waiting() === []) {
+                return null;
+            }
+
+            throw new InsufficientSpaceException('Too little free space to drain.');
+        }
+
+        if ($isReplayRequested) {
+            $spool->replayQuarantined();
+        }
+
+        return $spool->nextSealed() ?? $seal();
     }
 
     /**

@@ -11,6 +11,7 @@ use App\Services\ClickHouse\ClickHouse;
 use App\Services\ClickHouse\ClickHouseException;
 use App\Services\Spool\SetAsideFile;
 use App\Services\Spool\Spool;
+use Illuminate\Console\Signals;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
@@ -57,6 +58,12 @@ beforeEach(function (): void {
     };
     // So that no drainer in these tests changes it, unless the test is about that.
     ($this->keep)(30);
+
+    // Gives the spool a disk of which a test sets the free space.
+    $this->free = Spool::RESERVE_BYTES;
+    $this->limitDisk = fn () => app()->instance(Spool::class, new Spool(
+        $this->spoolPath(), minimumFreeBytes: 0, freeBytes: fn (): int => $this->free,
+    ));
 
     $this->logged = [];
     Log::listen(function ($message): void {
@@ -798,6 +805,101 @@ it('waits and retries the same batch, and stops after an hour', function (): voi
         ->and($this->storedFigures([$environmentUuid]))
         ->toMatchArray(['rows' => 4, 'summarised_rows' => 4, 'received' => 4, 'receipts' => 1]);
 });
+
+it('takes nothing more while the disk of the spool is almost full, and goes on once there is space', function (Closure $prepare, array $expected): void {
+    ($this->limitDisk)();
+    $environmentUuid = $prepare->call($this);
+    $before = [...$this->spoolFiles('*'), ...$this->spoolFiles('quarantine/records')];
+    $this->free = Spool::RESERVE_BYTES - 1;
+
+    $waits = [];
+    Sleep::fake(syncWithCarbon: true);
+    Sleep::whenFakingSleep(function ($duration) use (&$waits, $before): void {
+        $waits[] = [
+            (int) $duration->totalSeconds,
+            [...$this->spoolFiles('*'), ...$this->spoolFiles('quarantine/records')] === $before,
+        ];
+
+        if (count($waits) === 2) {
+            $this->free = Spool::RESERVE_BYTES;
+        }
+    });
+
+    $this->artisan('laradar:drain')->assertSuccessful();
+
+    expect(array_slice($waits, 0, 3))->toBe([[5, true], [5, true], [1, false]])
+        ->and(array_map(fn ($message): array => [$message->level, $message->context], array_slice($this->logged, 0, 2)))
+        ->toBe(array_fill(0, 2, ['error', ['needed_bytes' => 268_435_456]]))
+        ->and($this->logged[0]->message)->toStartWith('The disk of the spool is almost full')
+        ->and($this->storedFigures([$environmentUuid]))->toMatchArray($expected)
+        ->and($this->spoolFiles('*'))->toBe([]);
+})->with([
+    'a batch that waits' => [
+        fn (): string => ($this->accept)(),
+        ['rows' => 4, 'summarised_rows' => 4, 'received' => 4, 'receipts' => 1],
+    ],
+    'a replay that was asked for' => [
+        function (): string {
+            [$environmentUuid] = $this->setAsideRecords([[1, requestRecord()]]);
+            Artisan::call('laradar:drain --retry-quarantined');
+
+            return $environmentUuid;
+        },
+        ['rows' => 1, 'summarised_rows' => 1, 'received' => 1, 'receipts' => 1],
+    ],
+]);
+
+it('finishes what is sealed when the disk of the spool is almost full, and only then waits', function (): void {
+    ($this->limitDisk)();
+    $sealed = ($this->accept)();
+    app(SealNextBatchAction::class)();
+    $waiting = ($this->accept)();
+    $this->free = 0;
+
+    $this->artisan('laradar:drain --once')->assertFailed();
+
+    expect($this->storedFigures([$sealed]))->toMatchArray(['rows' => 4, 'receipts' => 1])
+        ->and($this->storedFigures([$waiting]))->toMatchArray(['rows' => 0, 'receipts' => 0])
+        ->and($this->spoolFiles('sealed'))->toBe([])
+        ->and($this->spoolFiles('incoming'))->toHaveCount(1)
+        ->and($this->logged)->toHaveCount(1);
+});
+
+it('says nothing about an almost full disk while nothing waits', function (): void {
+    ($this->limitDisk)();
+    $this->free = 0;
+
+    $this->artisan('laradar:drain --once')->assertSuccessful();
+
+    expect($this->logged)->toBe([]);
+});
+
+it('ends by itself when it is told to stop while it waits for free space', function (int $signal): void {
+    ($this->limitDisk)();
+    ($this->accept)();
+    $this->free = 0;
+    $waits = 0;
+    // While tests run, Laravel would not listen to signals.
+    Signals::resolveAvailabilityUsing(fn (): bool => true);
+    Sleep::fake(syncWithCarbon: true);
+    Sleep::whenFakingSleep(function () use (&$waits, $signal): void {
+        if (++$waits === 2) {
+            posix_kill(posix_getpid(), $signal);
+        }
+    });
+
+    // The drainer also calls the handler it finds, and that of Pest ends the run.
+    $handler = pcntl_signal_get_handler($signal);
+    pcntl_signal($signal, SIG_DFL);
+
+    try {
+        $this->artisan('laradar:drain')->assertSuccessful();
+    } finally {
+        pcntl_signal($signal, $handler);
+    }
+
+    expect($waits)->toBe(2)->and($this->spoolFiles('incoming'))->toHaveCount(1);
+})->with(['SIGTERM' => SIGTERM, 'SIGINT' => SIGINT]);
 
 it('ends by itself when it is told to stop', function (int $signal): void {
     $environmentUuid = ($this->accept)();

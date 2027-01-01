@@ -5,6 +5,8 @@ import { TriangleAlert } from '@lucide/vue';
 const props = defineProps({
     behind: { type: [String, null], required: true },
     quarantined: { type: Number, required: true },
+    // whether the disk of the spool has too little space for the drainer to go on
+    isFull: { type: Boolean, default: false },
     // the tables and views that ClickHouse lacks
     missing: { type: Array, default: () => [] },
 });
@@ -25,8 +27,9 @@ const lacks = computed(() => {
     >
         <TriangleAlert class="size-4 shrink-0 text-warning" :stroke-width="1.8" aria-hidden="true" />
         <p v-if="behind" class="font-medium text-ink">Stored events are {{ behind }} behind.</p>
-        <p v-if="missing.length > 0" :class="{ 'font-medium text-ink': !behind }">ClickHouse lacks {{ lacks }} that Laradar needs.</p>
-        <p v-if="quarantined > 0" :class="{ 'font-medium text-ink': !behind && missing.length === 0 }">
+        <p v-if="isFull" :class="{ 'font-medium text-ink': !behind }">The disk of the spool is almost full, so no more events are stored.</p>
+        <p v-if="missing.length > 0" :class="{ 'font-medium text-ink': !behind && !isFull }">ClickHouse lacks {{ lacks }} that Laradar needs.</p>
+        <p v-if="quarantined > 0" :class="{ 'font-medium text-ink': !behind && !isFull && missing.length === 0 }">
             {{ quarantined === 1 ? '1 batch is in quarantine and needs' : `${quarantined} batches are in quarantine and need` }}
             a look.
         </p>

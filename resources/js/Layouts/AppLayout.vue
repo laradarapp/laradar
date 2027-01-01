@@ -33,7 +33,9 @@ watch(
     { immediate: true },
 );
 const hasWarning = computed(
-    () => Boolean(pipeline.value) && (pipeline.value.behind !== null || pipeline.value.quarantined > 0 || missing.value.length > 0),
+    () =>
+        Boolean(pipeline.value) &&
+        (pipeline.value.behind !== null || pipeline.value.quarantined > 0 || pipeline.value.isFull || missing.value.length > 0),
 );
 
 // A failure of either request must not cover the page.
@@ -235,7 +237,13 @@ const groups = [
 
         <!-- AppPageHeader puts itself at the top. -->
         <main class="flex min-w-0 flex-1 flex-col gap-4 px-6 pb-6">
-            <AppPipelineBanner v-if="hasWarning" :behind="pipeline.behind" :quarantined="pipeline.quarantined" :missing="missing" />
+            <AppPipelineBanner
+                v-if="hasWarning"
+                :behind="pipeline.behind"
+                :quarantined="pipeline.quarantined"
+                :is-full="pipeline.isFull"
+                :missing="missing"
+            />
             <slot />
         </main>
         <AppToast />

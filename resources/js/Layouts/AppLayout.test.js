@@ -182,6 +182,20 @@ it.each([
     ]);
 });
 
+it('says that the disk of the spool is almost full', async () => {
+    await links('/environments/abc/requests', 'Events/Requests');
+    const full = 'The disk of the spool is almost full, so no more events are stored.';
+
+    for (const [isFull, behind, quarantined, isSaid] of [
+        [true, null, 0, true],
+        [true, '6 minutes', 2, true],
+        [false, '6 minutes', 2, false],
+    ]) {
+        current.props.pipeline = { behind, quarantined, isFull, missing: [] };
+        expect((await render()).includes(full)).toBe(isSaid);
+    }
+});
+
 it('shows no banner for a batch on its way', async () => {
     await links('/environments/abc/requests', 'Events/Requests');
 
