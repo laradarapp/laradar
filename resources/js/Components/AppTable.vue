@@ -163,8 +163,11 @@ function rangeText() {
                                  numbers is the space before their column: there are many of them, and the name needs the width. -->
                             <component
                                 :is="isSorted(column) && !query.descending ? ChevronUp : ChevronDown"
-                                class="size-3 shrink-0"
-                                :class="{ invisible: !isSorted(column), 'absolute right-full': column.align === 'right' }"
+                                class="shrink-0"
+                                :class="[
+                                    column.align === 'right' ? 'absolute right-full size-2.5' : 'size-3',
+                                    { invisible: !isSorted(column) },
+                                ]"
                                 :stroke-width="1.8"
                                 aria-hidden="true"
                             />

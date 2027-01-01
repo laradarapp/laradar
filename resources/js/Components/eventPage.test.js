@@ -164,7 +164,7 @@ it('is a grid that keeps the roles of a table when a column takes the rest, with
     const grid = await render(AppTable, { ...props, columns: columns({ takesRest: true }) }, { detail: () => 'more' });
     const plain = await render(AppTable, { ...props, columns: columns() }, { detail: () => 'more' });
 
-    expect(grid).toContain('grid-template-columns:minmax(28%, auto) minmax(64px, max-content) max-content');
+    expect(grid).toContain('grid-template-columns:minmax(28%, auto) minmax(84px, max-content) max-content');
     expect(grid.match(/role="(table|rowgroup|row|columnheader|cell)"/g)).toHaveLength(1 + 2 + 3 + 3 + 4);
     expect(grid).toContain('title="exports"').not.toContain('title="Sync"');
     // What opens must not make the columns wider, and a row may grow with its text.

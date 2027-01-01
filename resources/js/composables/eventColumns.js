@@ -44,8 +44,8 @@ export const agoColumn = (key, label) => ({
 
 /**
  * How AppTable lays out columns of which one takes the rest. Numbers are as wide as what they hold. The others get their whole text
- * while there is room. Where there is not, those that can be long give way first, down to 64 pixels, which hold their headings,
- * and the one that names the row last, as it has at least 28% of the table.
+ * while there is room. Where there is not, those that can be long give way first, down to 84 pixels, which hold the longest heading
+ * that sorts one of them, "Connection", with its chevron. The one that names the row gives way last, as it has at least 28% of the table.
  *
  * The space between columns grows from 12 to 44 pixels, but only once the name has about 430, each long column 200 and every
  * column 62 beside that space: the texts come first.
@@ -64,7 +64,7 @@ export function gridOf(columns, opens) {
             return 'minmax(28%, auto)';
         }
 
-        return width ?? (canBeLong ? 'minmax(64px, max-content)' : 'max-content');
+        return width ?? (canBeLong ? 'minmax(84px, max-content)' : 'max-content');
     });
     const texts = 430 + 200 * columns.filter(({ takesRest, canBeLong }) => canBeLong && !takesRest).length;
 

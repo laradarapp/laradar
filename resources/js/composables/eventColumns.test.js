@@ -16,8 +16,8 @@ it('shows what never happened as a dash, and not as long ago', () => {
 it('gives the column that names a row the rest, and cuts others before it, but no number', () => {
     const columns = [{ key: 'job', takesRest: true }, { key: 'queue', canBeLong: true }, countColumn('total', 'Total'), { key: 'bar', width: '28%' }];
 
-    expect(gridOf(columns, true).gridTemplateColumns).toBe('minmax(28%, auto) minmax(64px, max-content) max-content 28% max-content');
-    expect(gridOf(columns, false).gridTemplateColumns).toBe('minmax(28%, auto) minmax(64px, max-content) max-content 28%');
+    expect(gridOf(columns, true).gridTemplateColumns).toBe('minmax(28%, auto) minmax(84px, max-content) max-content 28% max-content');
+    expect(gridOf(columns, false).gridTemplateColumns).toBe('minmax(28%, auto) minmax(84px, max-content) max-content 28%');
 });
 
 it('leaves room for each long text before the columns move apart', () => {
