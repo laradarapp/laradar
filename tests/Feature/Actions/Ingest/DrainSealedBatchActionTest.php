@@ -16,7 +16,12 @@ use Illuminate\Support\Str;
 beforeEach(function (): void {
     $this->seal = fn (): string => app(Spool::class)->seal(app(Spool::class)->waiting());
 
-    $this->drain = fn (string $sealed) => app(DrainSealedBatchAction::class)($sealed);
+    // As the drainer does with a directory that it finds.
+    $this->drain = function (string $sealed): void {
+        $drain = app(DrainSealedBatchAction::class);
+
+        while ($drain($sealed) !== null);
+    };
 
     $this->setAside = fn (string $environmentUuid, string $batchId): array => iterator_to_array(
         app(SetAsideFile::class)->entries($this->spoolPath("quarantine/records/{$environmentUuid}_{$batchId}.set-aside")),

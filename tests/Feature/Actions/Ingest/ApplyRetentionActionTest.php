@@ -42,7 +42,7 @@ it('drops events beyond the retention, and moves the expiry of the others', func
             fn (int $daysAgo): string => $record($daysAgo, $daysAgo),
             [0, 5, 20, 40, 80],
         ))));
-        app(DrainSealedBatchAction::class)(app(SealNextBatchAction::class)());
+        app(DrainSealedBatchAction::class)(app(SealNextBatchAction::class)(), isFirstAttempt: true);
 
         $kept = fn (): array => array_map(
             fn (string $sql): array => array_map(intval(...), array_column($this->clickHouseRows($sql), 'age')),

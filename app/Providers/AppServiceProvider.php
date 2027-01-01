@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Actions\Ingest\ApplyRetentionAction;
+use App\Actions\Ingest\RepairBatchAction;
 use App\Services\ClickHouse\ClickHouse;
 use App\Services\Spool\Spool;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -30,7 +31,7 @@ final class AppServiceProvider extends ServiceProvider
             minimumFreeBytes: $this->minimumFreeBytes(),
         ));
 
-        $this->app->when(ApplyRetentionAction::class)->needs('$days')->give(fn (): int => $this->retentionDays());
+        $this->app->when([ApplyRetentionAction::class, RepairBatchAction::class])->needs('$days')->give(fn (): int => $this->retentionDays());
 
         // PostgreSQL raises an error for a value of the wrong type, so refuse it as an unknown address.
         // Routes are registered while providers boot, and only pick up patterns that already exist.

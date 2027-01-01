@@ -6,8 +6,10 @@ namespace App\Actions\Ingest;
 
 use App\DTOs\Events\EventDto;
 use App\DTOs\Events\UnreadableRecordException;
+use App\DTOs\Ingest\DrainPauseDto;
 use App\Services\ClickHouse\ClickHouse;
 use App\Services\ClickHouse\ClickHouseException;
+use App\Services\ClickHouse\UnrecognisedRowsException;
 use App\Services\Spool\BatchReader;
 use App\Services\Spool\RecordDecoder;
 use App\Services\Spool\SetAsideFile;
@@ -55,27 +57,44 @@ final readonly class DrainSealedBatchAction
         private RecordDecoder $decoder,
         private SetAsideFile $setAside,
         private ClickHouse $clickHouse,
+        private RepairBatchAction $repair,
     ) {}
 
     /**
      * Stores every readable record of one sealed directory and a receipt for each of its batches, sets the
      * unreadable records aside, then deletes the directory.
      *
-     * Rows, receipts and tokens depend on nothing but the directory, so a retry after a failure or a kill at
-     * any moment sends the same rows under the same token, and ClickHouse skips what it already has.
+     * Rows, receipts and tokens depend on nothing but the directory, so a retry after a failure or a kill at any moment
+     * chooses the same rows. It does not rely on ClickHouse recognising them: see RepairBatchAction.
+     *
+     * @param  bool  $isFirstAttempt  only for a directory that this process has just sealed under a new id. Of any other, some
+     *                                rows may be stored
+     * @return DrainPauseDto|null null when the directory is finished. Otherwise call this again after a pause
      *
      * @throws ClickHouseException when a table could not be stored. The directory says which ones were
+     * @throws UnrecognisedRowsException when the directory belongs in quarantine
      */
-    public function __invoke(string $sealed): void
+    public function __invoke(string $sealed, bool $isFirstAttempt = false): ?DrainPauseDto
     {
         // Once the receipts are stored nothing is decoded again, whatever is left of the directory.
         if ($this->spool->isStored($sealed, 'ingest_receipts')) {
             $this->spool->finish($sealed);
 
-            return;
+            return null;
         }
 
-        $left = $this->store($sealed);
+        $pause = $isFirstAttempt ? null : $this->repair->pause($sealed);
+
+        if ($pause !== null) {
+            return $pause;
+        }
+
+        $left = ['set_aside' => 0, 'too_old' => 0];
+        $pause = $this->store($sealed, $isFirstAttempt, $left);
+
+        if ($pause !== null) {
+            return $pause;
+        }
 
         $this->spool->finish($sealed);
 
@@ -85,6 +104,8 @@ final readonly class DrainSealedBatchAction
                 ...$left,
             ]);
         }
+
+        return null;
     }
 
     /**
@@ -94,15 +115,14 @@ final readonly class DrainSealedBatchAction
      *
      * A table without rows gets no marker. A retry finds none for it either.
      *
-     * @return array{set_aside: int, too_old: int} what was not stored
+     * @param  array{set_aside: int, too_old: int}  $left  to which is added what is not stored
      */
-    private function store(string $sealed): array
+    private function store(string $sealed, bool $isFirstAttempt, array &$left): ?DrainPauseDto
     {
         // The time inside the drain batch id, never the current time: a retry must make the same choices.
         $sealedAt = (int) hexdec(substr(str_replace('-', '', basename($sealed)), 0, 12));
         $eventCounts = [];
         $rowCounts = array_fill_keys(self::TABLES, 0);
-        $left = ['set_aside' => 0, 'too_old' => 0];
 
         foreach ($this->spool->sources($sealed) as $source) {
             $counts = $this->examine($source, $sealedAt);
@@ -117,15 +137,24 @@ final readonly class DrainSealedBatchAction
             $left['too_old'] += $counts['too_old'];
         }
 
-        foreach (array_filter($rowCounts) as $table => $count) {
-            if (! $this->spool->isStored($sealed, $table)) {
-                $this->insert($sealed, $table, $this->rows(array_keys($eventCounts), $sealedAt, $table));
-            }
+        $tables = array_values(array_filter(
+            array_keys(array_filter($rowCounts)),
+            fn (string $table): bool => ! $this->spool->isStored($sealed, $table),
+        ));
+        $rows = fn (string $table): Generator => $this->rows(array_keys($eventCounts), $sealedAt, $table);
+        $receipts = $this->receipts($eventCounts, $sealedAt);
+
+        if (! $isFirstAttempt) {
+            return ($this->repair)($sealed, $tables, $rows) ?? $this->repair->storeReceipts($sealed, iterator_to_array($receipts, false));
         }
 
-        $this->insert($sealed, 'ingest_receipts', $this->receipts($eventCounts, $sealedAt));
+        foreach ($tables as $table) {
+            $this->insert($sealed, $table, $rows($table));
+        }
 
-        return $left;
+        $this->insert($sealed, 'ingest_receipts', $receipts);
+
+        return null;
     }
 
     /**
@@ -133,7 +162,7 @@ final readonly class DrainSealedBatchAction
      */
     private function insert(string $sealed, string $table, iterable $rows): void
     {
-        $this->clickHouse->insert($table, $rows, basename($sealed).":{$table}");
+        $this->clickHouse->insert($table, $rows, basename($sealed).":{$table}", basename($sealed));
         $this->spool->markStored($sealed, $table);
     }
 

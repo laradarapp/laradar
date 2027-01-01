@@ -259,6 +259,18 @@ it('replays only what a drainer put into quarantine', function (): void {
         ->and($this->spoolFiles('replaying'))->toBe([]);
 });
 
+it('says which directories of a replay have a new id', function (): void {
+    $sealed = $this->spool->seal([($this->accept)()]);
+    $this->spool->quarantine($sealed);
+    array_map(fn (): array => $this->setAsideRecords([[1, 'x']]), range(1, 6));
+    $this->spool->requestReplay();
+
+    $new = $this->spool->replayQuarantined();
+
+    expect($new)->toHaveCount(2)
+        ->and([$sealed, ...$new])->toEqualCanonicalizing($this->spool->files($this->spoolPath('sealed')));
+});
+
 it('allows one drainer per spool', function (): void {
     $lock = $this->spool->lock();
 

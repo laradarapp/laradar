@@ -402,10 +402,14 @@ final readonly class Spool
      * would make them look like resends.
      *
      * The request is deleted last, so a kill at any moment repeats it for what is still in quarantine.
+     *
+     * @return list<string> the directories sealed under a new id, of which nothing was ever sent. The others keep theirs,
+     *                      and some of their rows may be stored
      */
-    public function replayQuarantined(): void
+    public function replayQuarantined(): array
     {
-        // The same id and rows, so ClickHouse skips what it already has of them.
+        $new = [];
+
         foreach ($this->quarantinedBatches() as $directory) {
             $this->rename($directory, $this->path('sealed/'.basename($directory)));
         }
@@ -414,11 +418,13 @@ final readonly class Spool
         $this->syncDirectory('quarantine');
 
         foreach (array_chunk($this->filesEndingWith($this->path('quarantine/records'), self::SET_ASIDE), self::REPLAYS_PER_DRAIN_BATCH) as $files) {
-            $this->sealReplay($files);
+            $new[] = $this->sealReplay($files);
         }
 
         $this->delete($this->path(self::REPLAY_REQUEST));
         $this->syncDirectory('replaying');
+
+        return $new;
     }
 
     /**
@@ -436,8 +442,9 @@ final readonly class Spool
      * Seals set-aside files together under a new id, because these rows were never sent under an earlier one.
      *
      * @param  list<string>  $files
+     * @return string the sealed directory
      */
-    private function sealReplay(array $files): void
+    private function sealReplay(array $files): string
     {
         $id = (string) Str::uuid7();
         $replaying = $this->path("replaying/{$id}");
@@ -453,9 +460,13 @@ final readonly class Spool
         $this->sync($replaying);
         $this->syncDirectory('quarantine/records');
 
-        $this->rename($replaying, $this->path("sealed/{$id}"));
+        $sealed = $this->path("sealed/{$id}");
+
+        $this->rename($replaying, $sealed);
         $this->syncDirectory('sealed');
         $this->syncDirectory('replaying');
+
+        return $sealed;
     }
 
     /**

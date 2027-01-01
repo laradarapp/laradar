@@ -477,9 +477,8 @@ abstract class TestCase extends BaseTestCase
         $this->app->extend(SpoolStatus::class, fn (): SpoolStatus => new SpoolStatus(
             config('laradar.spool.path'), freeBytes: fn (): int|false => $this->freeBytes,
         ));
-        // ClickHouse is never frozen here, so two answers need no time between them. Without a pause at all, the questions
-        // about a deletion would use up the ports of this machine.
-        $this->app->instance(RepairPausesDto::class, new RepairPausesDto(betweenAnswers: 0, whileDeleting: [0.02]));
+        // ClickHouse is never frozen here, so two answers need no time between them.
+        $this->app->instance(RepairPausesDto::class, new RepairPausesDto(betweenAnswers: 0, whileDeleting: [0]));
     }
 
     protected function tearDown(): void

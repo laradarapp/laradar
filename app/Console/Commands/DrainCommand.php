@@ -8,7 +8,10 @@ use App\Actions\Ingest\ApplyRetentionAction;
 use App\Actions\Ingest\DrainSealedBatchAction;
 use App\Actions\Ingest\FindMissingTablesAction;
 use App\Actions\Ingest\SealNextBatchAction;
+use App\DTOs\Ingest\RepairPausesDto;
+use App\Services\ClickHouse\ClickHouse;
 use App\Services\ClickHouse\ClickHouseException;
+use App\Services\ClickHouse\UnrecognisedRowsException;
 use App\Services\Spool\InsufficientSpaceException;
 use App\Services\Spool\Spool;
 use Illuminate\Console\Attributes\Description;
@@ -37,19 +40,47 @@ final class DrainCommand extends Command
 
     private const int REPEAT_SECONDS = 60;
 
+    private const int ANSWERS = 2;
+
     /** The sealed directory being drained, for the log. */
     private ?string $sealed = null;
 
     private bool $isStopping = false;
 
-    public function handle(Spool $spool, FindMissingTablesAction $findMissingTables, ApplyRetentionAction $applyRetention, SealNextBatchAction $seal, DrainSealedBatchAction $drain): int
-    {
+    /**
+     * The directories that this process sealed under a new id and has not tried yet. Of every other one some rows may be
+     * stored, or a token may be known without its rows.
+     *
+     * @var list<string>
+     */
+    private array $untried = [];
+
+    /** How often in a row ClickHouse has said that no statement of the drainer is running. */
+    private int $answers = 0;
+
+    /** How often in a row it has been waited for a deletion. */
+    private int $waits = 0;
+
+    public function handle(
+        Spool $spool,
+        FindMissingTablesAction $findMissingTables,
+        ApplyRetentionAction $applyRetention,
+        SealNextBatchAction $seal,
+        DrainSealedBatchAction $drain,
+        ClickHouse $clickHouse,
+        RepairPausesDto $pauses,
+    ): int {
         if ($this->option('retry-quarantined')) {
             $spool->requestReplay();
             $this->info('Requested. The running drainer acts on it between two batches.');
 
             return self::SUCCESS;
         }
+
+        $this->isStopping = false;
+        $this->untried = [];
+        $this->answers = 0;
+        $this->waits = 0;
 
         // As the first process of a container it would otherwise ignore both, and be killed after the grace period.
         $this->trap([SIGTERM, SIGINT], function (): void {
@@ -69,7 +100,7 @@ final class DrainCommand extends Command
 
             $spool->recover();
 
-            return $this->drainUntilTimeIsUp($spool, $findMissingTables, $applyRetention, $seal, $drain);
+            return $this->drainUntilTimeIsUp($spool, $findMissingTables, $applyRetention, $seal, $drain, $clickHouse, $pauses);
         } catch (Throwable $exception) {
             // A disk step or our own code failed. Nothing that depends on it may run, so the process ends, and
             // its supervisor starts it again from what is on disk.
@@ -83,8 +114,15 @@ final class DrainCommand extends Command
         }
     }
 
-    private function drainUntilTimeIsUp(Spool $spool, FindMissingTablesAction $findMissingTables, ApplyRetentionAction $applyRetention, SealNextBatchAction $seal, DrainSealedBatchAction $drain): int
-    {
+    private function drainUntilTimeIsUp(
+        Spool $spool,
+        FindMissingTablesAction $findMissingTables,
+        ApplyRetentionAction $applyRetention,
+        SealNextBatchAction $seal,
+        DrainSealedBatchAction $drain,
+        ClickHouse $clickHouse,
+        RepairPausesDto $pauses,
+    ): int {
         $stopAt = now()->addHour();
         $checkAt = now();
         $isPrepared = false;
@@ -115,6 +153,7 @@ final class DrainCommand extends Command
 
                 if (! $isPrepared) {
                     $applyRetention();
+                    $this->requireRights($clickHouse);
                     $isPrepared = true;
                 }
 
@@ -123,7 +162,38 @@ final class DrainCommand extends Command
                 $this->sealed = $spool->nextSealed() ?? $this->sealNext($spool, $seal);
 
                 if ($this->sealed !== null) {
-                    $drain($this->sealed);
+                    $isFirstAttempt = in_array($this->sealed, $this->untried, true);
+                    $this->untried = array_values(array_diff($this->untried, [$this->sealed]));
+
+                    // Every wait of a repair comes back to the condition of this loop, which obeys a signal.
+                    if (! $isFirstAttempt && $this->answers < self::ANSWERS) {
+                        $unfinished = $clickHouse->unfinishedStatements();
+                        $this->answers = $unfinished === [] ? $this->answers + 1 : 0;
+
+                        if ($unfinished !== [] && ! $this->waitFor($unfinished, $pauses)) {
+                            return self::FAILURE;
+                        }
+
+                        if ($this->answers === 1) {
+                            $this->pause($pauses->betweenAnswers);
+                        }
+
+                        continue;
+                    }
+
+                    $pause = $drain($this->sealed, $isFirstAttempt);
+
+                    if ($pause !== null) {
+                        if ($pause->unfinished === []) {
+                            $this->answers = 0;
+                        } elseif (! $this->waitFor($pause->unfinished, $pauses)) {
+                            return self::FAILURE;
+                        }
+
+                        continue;
+                    }
+
+                    $this->waits = 0;
                 }
 
                 $repeatFullAt = null;
@@ -144,7 +214,21 @@ final class DrainCommand extends Command
                 Sleep::for(self::RETRY_SECONDS)->seconds();
 
                 continue;
+            } catch (UnrecognisedRowsException $exception) {
+                // A retry would add another copy, now and at every start.
+                $spool->quarantine((string) $this->sealed);
+                Log::error(
+                    'Rows of a drain batch are not recognised after they were stored. This is a fault of Laradar. The batch is in '
+                        .'quarantine, unchanged: see "A stuck batch" in the guide before you replay it.',
+                    ['drain_batch' => basename((string) $this->sealed), 'table' => $exception->table, 'day' => $exception->day],
+                );
+
+                continue;
             } catch (ClickHouseException $exception) {
+                // What it was sent may still be running.
+                $this->answers = 0;
+                $this->waits = 0;
+
                 if ($this->sealed !== null && $exception->isBadData()) {
                     // A retry would be refused again, and everything behind this drain batch would wait for it.
                     $spool->quarantine($this->sealed);
@@ -210,10 +294,81 @@ final class DrainCommand extends Command
         }
 
         if ($isReplayRequested) {
-            $spool->replayQuarantined();
+            $this->untried = $spool->replayQuarantined();
         }
 
-        return $spool->nextSealed() ?? $seal();
+        $sealed = $spool->nextSealed();
+
+        if ($sealed === null) {
+            $sealed = $seal();
+
+            if ($sealed !== null) {
+                $this->untried = [$sealed];
+            }
+        }
+
+        return $sealed;
+    }
+
+    /**
+     * Says at the start, and not only after a failure, that this user of ClickHouse cannot see what is running. New batches
+     * are stored without it. One that failed has to wait.
+     *
+     * @throws ClickHouseException for any other reason
+     */
+    private function requireRights(ClickHouse $clickHouse): void
+    {
+        try {
+            $clickHouse->unfinishedStatements();
+        } catch (ClickHouseException $exception) {
+            if (! $exception->isDenied()) {
+                throw $exception;
+            }
+
+            Log::error(
+                'The ClickHouse user of Laradar may not read system.processes or system.mutations. New batches are stored, but '
+                    .'after a failed insert everything waits until it may.',
+                ['code' => $exception->getCode(), 'error' => $exception->errorName],
+            );
+        }
+    }
+
+    /**
+     * Waits for what ClickHouse is still doing. There is no limit: going on meanwhile could store or count twice.
+     *
+     * @param  non-empty-list<array<string, string|float>>  $unfinished
+     * @return bool false when this run has to end instead, because a single one does not wait for statements
+     */
+    private function waitFor(array $unfinished, RepairPausesDto $pauses): bool
+    {
+        $isStatement = isset($unfinished[0]['query_id']);
+        // Most deletions take seconds, so it asks soon at first.
+        $seconds = $isStatement
+            ? self::RETRY_SECONDS
+            : $pauses->whileDeleting[min($this->waits++, count($pauses->whileDeleting) - 1)];
+
+        if ($seconds >= self::RETRY_SECONDS) {
+            Log::warning(
+                'ClickHouse still works on an earlier statement of the drainer, which waits for it. Nothing is lost. If it does not '
+                    .'end, see "A stuck batch" in the guide.',
+                ['drain_batch' => basename((string) $this->sealed), ...$unfinished[0]],
+            );
+        }
+
+        if ($isStatement && $this->option('once')) {
+            return false;
+        }
+
+        $this->pause($seconds);
+
+        return true;
+    }
+
+    private function pause(float $seconds): void
+    {
+        if ($seconds > 0) {
+            Sleep::for((int) round($seconds * 1_000))->milliseconds();
+        }
     }
 
     /**

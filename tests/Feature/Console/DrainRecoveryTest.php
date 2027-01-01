@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Actions\Ingest\ApplyRetentionAction;
 use App\Actions\Ingest\SealNextBatchAction;
+use App\DTOs\Ingest\RepairPausesDto;
 use App\Services\ClickHouse\ClickHouse;
 use App\Services\Spool\RecordDecoder;
 use App\Services\Spool\SetAsideFile;
@@ -20,8 +21,8 @@ const STOPPED_LATER = 11;
 const STOPPED = [STOPPED_EARLY, STOPPED_LATER];
 
 /**
- * Kills a real drainer after every single change it makes to the spool, each time on fresh data, and lets the
- * next drainer finish. A step that is added later is covered without a change here. Another command than the
+ * Kills a real drainer after every single change it makes to the spool, and after every insert, deletion and rebuild, each
+ * time on fresh data, and lets the next drainer finish. A step that is added later is covered without a change here. Another command than the
  * drainer is killed the same way, and run again before the drainer.
  *
  * The child dies by a real SIGKILL, so no finally block or destructor tidies up on its way out. It must not end
@@ -87,16 +88,15 @@ function runUntilKilled(string $command, int $change, int $signal, ?Closure $exi
         $stopped = null;
         // While tests run, Laravel would not listen to signals.
         Signals::resolveAvailabilityUsing(fn (): bool => true);
-        app()->instance(Spool::class, test()->spool(
-            afterChange: function () use (&$changes, &$stopped, $change, $signal, $exitStatus): void {
-                if (++$changes === $change) {
-                    $stopped = $exitStatus === null ? null : $exitStatus();
-                    posix_kill(posix_getpid(), $signal);
-                }
-            },
-        ));
+        $afterChange = function () use (&$changes, &$stopped, $change, $signal, $exitStatus): void {
+            if (++$changes === $change) {
+                $stopped = $exitStatus === null ? null : $exitStatus();
+                posix_kill(posix_getpid(), $signal);
+            }
+        };
+        app()->instance(Spool::class, test()->spool($afterChange));
         // The parent keeps using its own connection.
-        app()->forgetInstance(ClickHouse::class);
+        app()->instance(ClickHouse::class, test()->clickHouse($afterChange));
 
         $status = Artisan::call($command) ?: $stopped ?? 0;
     } catch (Throwable) {
@@ -120,6 +120,9 @@ function decodedRow(string $line, string $environmentUuid): array
 beforeEach(function (): void {
     // Once, before a test adds a thousand partitions, or the drainer would take a minute to change them all.
     app(ApplyRetentionAction::class)();
+
+    // So many repairs, each asking without a pause whether its deletion has ended, would use up the ports of this machine.
+    app()->instance(RepairPausesDto::class, new RepairPausesDto(betweenAnswers: 0, whileDeleting: [0.02]));
 });
 
 it('stores every event exactly once wherever the drainer is killed', function (string $table, string $source, bool $hasDuration, Closure $record): void {
@@ -369,10 +372,122 @@ it('replays a batch exactly once that was refused after some of its tables were 
     ])->and($this->spoolFiles('*'))->toBe([]);
 });
 
+it('repairs a batch wherever it is killed', function (bool $isStored, string $table, string $source, bool $hasDuration, Closure $record): void {
+    killAtEveryChange(
+        prepare: function () use ($isStored, $table, $record): string {
+            [$environmentUuid] = $this->acceptBatch(gzencode(implode("\n", [$record(0, 1), $record(1, 10)])));
+            $sealed = app(Spool::class)->seal(app(Spool::class)->waiting());
+
+            if ($isStored) {
+                app(ClickHouse::class)->insert($table, $this->batchRows($sealed, $table), basename($sealed).":{$table}");
+                $this->loseSummary($environmentUuid);
+            } else {
+                $this->rememberToken($sealed, $table);
+            }
+
+            return $environmentUuid;
+        },
+        assert: function (string $environmentUuid, string $when) use ($table, $source, $hasDuration): void {
+            expect($this->storedFigures([$environmentUuid], $table, $source, $hasDuration))->toBe([
+                'rows' => 2, 'duration' => 11, 'summarised_rows' => 2, 'summarised_duration' => 11, 'received' => 2, 'receipts' => 1,
+            ], $when)->and($this->spoolFiles('*'))->toBe([], $when);
+        },
+    );
+})->with(['whose token is known without its rows' => false, 'whose events have no summary' => true])
+    ->with('recorded events with and without a duration');
+
+it('makes every source again in every hour that was deleted, wherever the repair is killed', function (): void {
+    $at = fn (int $hour, int $second): array => [
+        'timestamp' => (int) now()->subDay()->startOfDay()->addHours($hour)->addSeconds($second)->getPreciseTimestamp(6), 'user' => '7',
+    ];
+
+    killAtEveryChange(
+        prepare: function () use ($at): string {
+            // Stored by a batch of its own, in both hours.
+            [$environmentUuid] = $this->acceptBatch(gzencode(implode("\n", [
+                eventRecord('request', $at(10, 1)), eventRecord('request', $at(11, 1)),
+                eventRecord('exception', $at(10, 2)), eventRecord('exception', $at(11, 2)),
+            ])));
+            $this->artisan('laradar:drain --once')->assertSuccessful();
+
+            // Each table in another hour, and both in the source "user".
+            $this->acceptBatch(gzencode(eventRecord('request', $at(10, 3))."\n".eventRecord('exception', $at(11, 4))), $environmentUuid);
+            $sealed = app(Spool::class)->seal(app(Spool::class)->waiting());
+            $this->rememberToken($sealed, 'request_events');
+            $this->rememberToken($sealed, 'exception_events');
+
+            return $environmentUuid;
+        },
+        assert: function (string $environmentUuid, string $when): void {
+            $summary = $this->clickHouseRows(<<<SQL
+                SELECT source, outcome, toHour(bucket) AS hour, toUInt32(sum(events)) AS number
+                FROM event_rollups WHERE environment_uuid = '{$environmentUuid}' GROUP BY source, outcome, hour ORDER BY source, outcome, hour
+                SQL);
+            $handled = $summary[0]['outcome'] ?? '';
+
+            expect(array_map(array_values(...), $summary))->toBe([
+                ['exception', $handled, 10, 1], ['exception', $handled, 11, 2],
+                ['request', $summary[2]['outcome'] ?? '', 10, 2], ['request', $summary[2]['outcome'] ?? '', 11, 1],
+                ['user', 'exception', 10, 1], ['user', 'exception', 11, 2], ['user', 'request', 10, 2], ['user', 'request', 11, 1],
+            ], $when)
+                ->and($this->everythingStored($environmentUuid))
+                ->toMatchArray(['rows' => ['exception_events' => 3, 'request_events' => 3], 'received' => 6, 'receipts' => 2], $when)
+                ->and($this->spoolFiles('*'))->toBe([], $when);
+        },
+    );
+});
+
+it('makes the summary of a refused batch right wherever it is killed, and then stores the batch exactly once', function (bool $storesThem): void {
+    killAtEveryChange(
+        prepare: function () use ($storesThem): array {
+            $this->acceptAllRows();
+            [$environmentUuid] = $this->acceptBatch(gzencode(implode("\n", [
+                eventRecord('request'), eventRecord('query', ['trace_id' => '7']), eventRecord('log'),
+            ])));
+            $sealed = app(Spool::class)->seal(app(Spool::class)->waiting());
+            app(ClickHouse::class)->insert('request_events', $this->batchRows($sealed, 'request_events'), basename($sealed).':request_events');
+            $this->loseSummary($environmentUuid);
+            $this->refuseRows('query_events', "trace_id = '7'", storesThem: $storesThem);
+
+            return [$environmentUuid, basename($sealed), $this->spoolFiles('sealed/'.basename($sealed))];
+        },
+        assert: function (array $prepared, string $when) use ($storesThem): void {
+            [$environmentUuid, $sealed, $files] = $prepared;
+
+            $stored = $this->everythingStored($environmentUuid);
+            $isQuarantined = $this->spoolFiles('quarantine') === [$sealed];
+
+            // A drainer that finds the refused rows stores the rest as well, if the one before it was killed in the repair.
+            expect($isQuarantined || $storesThem)->toBeTrue($when);
+
+            if ($isQuarantined) {
+                expect($stored)->toBe([
+                    'rows' => [...$storesThem ? ['query_events' => 1] : [], 'request_events' => 1],
+                    'summarised' => [...$storesThem ? ['query' => 1] : [], 'request' => 1, 'user' => 1],
+                    'received' => 0,
+                    'receipts' => 0,
+                ], $when)->and($this->spoolFiles("quarantine/{$sealed}"))->toBe($files, $when);
+            }
+
+            $this->acceptAllRows();
+            $this->artisan('laradar:drain --retry-quarantined')->assertSuccessful();
+            $this->artisan('laradar:drain --once')->assertSuccessful();
+
+            expect($this->everythingStored($environmentUuid))->toBe([
+                'rows' => ['log_events' => 1, 'query_events' => 1, 'request_events' => 1],
+                'summarised' => ['log' => 1, 'query' => 1, 'request' => 1, 'user' => 1],
+                'received' => 3,
+                'receipts' => 1,
+            ], $when)->and($this->spoolFiles('*'))->toBe([], $when);
+        },
+    );
+})->with(['before any row is stored' => false, 'by a view' => true]);
+
 it('quarantines a refused batch wherever the drainer is killed', function (string $table, string $source, bool $hasDuration, Closure $record): void {
     killAtEveryChange(
         prepare: function () use ($table, $record): array {
-            $this->refuseRows($table, "trace_id = '7'");
+            // A drainer that finds the rows would store the rest as well, whatever the one before it was told.
+            $this->refuseRows($table, "trace_id = '7'", storesThem: false);
             $refused = $this->acceptBatch(gzencode(implode("\n", [$record(0, 7), $record(1, 10), 'broken'])));
             $sealed = basename(app(Spool::class)->seal(app(Spool::class)->waiting()));
             $next = $this->acceptBatch(gzencode($record(0, 100)));
@@ -585,15 +700,13 @@ it('drains what an older release sealed, also a request whose user that release 
 })->with(['an object' => [['id' => 7]], 'a list' => [[7]], 'a boolean' => [true]]);
 
 /**
- * The one accepted duplicate. ClickHouse remembers the last 1,000 insert blocks of each table, and counts one for
- * every daily partition of an insert. A batch whose insert has an unknown outcome is therefore stored twice when it
- * is quarantined and only replayed after 1,000 or more newer blocks. The summary remembers 14,000, because several
- * views write to it, and so still counts that batch once here.
+ * ClickHouse remembers the last 1,000 insert blocks of each table, and counts one for every daily partition of an insert. So
+ * it no longer knows a batch that is replayed after 1,000 newer ones.
  *
  * Only for one table with a duration and one without: a thousand partitions take much of a small server's memory for
  * minutes, and the tests of the tables compare the setting of each.
  */
-it('recognises a replayed insert until 1,000 newer blocks have reached its table', function (string $table, string $source, bool $hasDuration, Closure $record): void {
+it('recognises a replayed insert also after 1,000 newer blocks have reached its table', function (string $table, string $source, bool $hasDuration, Closure $record): void {
     $line = $record(0, 7);
     [$environmentUuid] = $this->acceptBatch(gzencode($line));
     $sealed = app(Spool::class)->seal(app(Spool::class)->waiting());
@@ -604,10 +717,14 @@ it('recognises a replayed insert until 1,000 newer blocks have reached its table
     rename($sealed, $quarantined);
 
     $other = decodedRow($line, (string) Str::uuid());
-    $addBlocks = fn (int $firstDay, int $lastDay) => app(ClickHouse::class)->insert($table, array_map(
-        fn (int $day): array => [...$other, 'timestamp' => now()->addDays($day)->format('Y-m-d H:i:s.u')],
-        range($firstDay, $lastDay),
-    ), Str::uuid7().":{$table}");
+    $addBlocks = function (int $firstDay, int $lastDay) use ($table, $other): void {
+        app(ClickHouse::class)->insert($table, array_map(
+            fn (int $day): array => [...$other, 'timestamp' => now()->addDays($day)->format('Y-m-d H:i:s.u')],
+            range($firstDay, $lastDay),
+        ), Str::uuid7().":{$table}");
+        // A deletion works on every part, so a thousand of them would take a minute. The summary of the batch is made again.
+        $this->emptyTables('event_rollups');
+    };
     $replay = function (): void {
         $this->artisan('laradar:drain --retry-quarantined')->assertSuccessful();
         $this->artisan('laradar:drain --once')->assertSuccessful();
@@ -628,10 +745,7 @@ it('recognises a replayed insert until 1,000 newer blocks have reached its table
         $replay();
 
         expect($this->storedFigures([$environmentUuid], $table, $source, $hasDuration))->toBe([
-            'rows' => 2, 'duration' => 14, 'summarised_rows' => 1,
-            // Without a duration, this repeats the figure of the raw rows.
-            'summarised_duration' => $hasDuration ? 7 : 14,
-            'received' => 1, 'receipts' => 1,
+            'rows' => 1, 'duration' => 7, 'summarised_rows' => 1, 'summarised_duration' => 7, 'received' => 1, 'receipts' => 1,
         ], 'after 1,000');
     } finally {
         $this->emptyTables($table, 'event_rollups');

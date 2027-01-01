@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Actions\Ingest\ApplyRetentionAction;
 use App\Actions\Ingest\DrainSealedBatchAction;
 use App\Actions\Ingest\FindMissingTablesAction;
+use App\Actions\Ingest\RepairBatchAction;
 use App\Actions\Ingest\SealNextBatchAction;
 use App\Models\Environment;
 use App\Services\ClickHouse\ClickHouse;
@@ -37,7 +38,7 @@ beforeEach(function (): void {
         ->getValue($clickHouse)->database($database);
 
     // Gives another server or database to the step that stores rows, and to nothing else.
-    $this->drainWith = fn (?string $host, string $database = '') => app()->when(DrainSealedBatchAction::class)
+    $this->drainWith = fn (?string $host, string $database = '') => app()->when([DrainSealedBatchAction::class, RepairBatchAction::class])
         ->needs(ClickHouse::class)
         ->give(fn (): ClickHouse => $host === null ? app(ClickHouse::class) : new ClickHouse(
             $host, config('laradar.clickhouse.port'), $database, 'default', '',
@@ -238,7 +239,7 @@ it('names a table of events that is lost while it runs, and then finishes the se
     $lossy = $this->incompleteClickHouse('request_events');
     ($this->pointTo)($lossy, $database);
 
-    foreach ([FindMissingTablesAction::class, DrainSealedBatchAction::class] as $step) {
+    foreach ([FindMissingTablesAction::class, DrainSealedBatchAction::class, RepairBatchAction::class] as $step) {
         app()->when($step)->needs(ClickHouse::class)->give(fn (): ClickHouse => $lossy);
     }
 
@@ -778,7 +779,7 @@ it('waits and retries the same batch, and stops after an hour', function (): voi
     $sealed = app(SealNextBatchAction::class)();
 
     $unreachable = new ClickHouse(config('laradar.clickhouse.host'), 1, config('laradar.clickhouse.database'), 'default', '');
-    app()->when(DrainSealedBatchAction::class)->needs(ClickHouse::class)->give(fn (): ClickHouse => $unreachable);
+    app()->when([DrainSealedBatchAction::class, RepairBatchAction::class])->needs(ClickHouse::class)->give(fn (): ClickHouse => $unreachable);
 
     $waits = [];
     Sleep::fake(syncWithCarbon: true);
