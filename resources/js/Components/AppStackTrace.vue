@@ -38,12 +38,12 @@ const frames = computed(() => props.opened?.frames.map(describeFrame));
             <li
                 v-for="(frame, index) in frames"
                 :key="index"
-                class="flex h-7 items-center gap-4 px-4 font-mono"
+                class="flex min-h-7 items-start gap-4 px-4 py-1 font-mono"
                 :class="frame.isApp ? 'text-ink' : 'text-ink-muted'"
             >
-                <span class="w-6 shrink-0 text-right text-ink-faint tabular-nums" aria-hidden="true">{{ index + 1 }}</span>
-                <span class="w-[36%] shrink-0 truncate" :class="{ 'font-semibold': frame.isApp }" :title="frame.whole">{{ frame.name }}</span>
-                <span class="min-w-0 flex-1 truncate" :title="frame.place">{{ frame.place }}</span>
+                <span class="w-6 shrink-0 py-0.5 text-right text-ink-faint tabular-nums" aria-hidden="true">{{ index + 1 }}</span>
+                <span class="w-[36%] shrink-0 py-0.5 break-words" :class="{ 'font-semibold': frame.isApp }">{{ frame.name }}</span>
+                <span class="min-w-0 flex-1 py-0.5 break-words">{{ frame.place }}</span>
                 <AppBadge v-if="frame.isApp" class="shrink-0 font-sans">App</AppBadge>
             </li>
         </ol>

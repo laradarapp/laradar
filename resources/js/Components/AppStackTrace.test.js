@@ -15,8 +15,8 @@ it('shows the frames in order, and which are the application', async () => {
     const lines = (await render({ opened: { id: 'a', frames } })).split('<li').slice(1);
 
     expect(lines).toHaveLength(2);
-    expect(lines[0]).toContain('title="App\\Cart-&gt;total"').toContain('app/Cart.php:88').toContain('>App<');
-    expect(lines[1]).toContain('B-&gt;run').toContain('vendor/a/b.php:3').not.toContain('>App<');
+    expect(lines[0]).toContain('>App\\Cart-&gt;total<').toContain('app/Cart.php:88').toContain('>App<');
+    expect(lines[1]).toContain('>A\\B-&gt;run<').toContain('vendor/a/b.php:3').not.toContain('>App<');
 });
 
 it('shows the whole message above them, also without any', async () => {

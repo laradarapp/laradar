@@ -17,12 +17,12 @@ it.each([
 });
 
 it.each([
-    ['a method', {}, 'Cart->total', 'App\\Services\\Cart->total'],
-    ['a closure in a class', { function: '{closure}' }, 'Cart->{closure}', 'App\\Services\\Cart->{closure}'],
-    ['a function', { class: '', function: 'array_map' }, 'array_map', 'array_map'],
-    ['no function at all', { class: '', function: '' }, '–', 'Function not known'],
-])('names %s', (_, changes, name, whole) => {
-    expect(describeFrame(frame(changes))).toMatchObject({ name, whole });
+    ['a method', {}, 'App\\Services\\Cart->total'],
+    ['a closure in a class', { function: '{closure}' }, 'App\\Services\\Cart->{closure}'],
+    ['a function', { class: '', function: 'array_map' }, 'array_map'],
+    ['no function at all', { class: '', function: '' }, 'Function not known'],
+])('names %s', (_, changes, name) => {
+    expect(describeFrame(frame(changes))).toMatchObject({ name });
 });
 
 it('says when PHP itself is the place', () => {
