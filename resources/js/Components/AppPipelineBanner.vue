@@ -4,6 +4,8 @@ import { TriangleAlert } from '@lucide/vue';
 defineProps({
     behind: { type: [String, null], required: true },
     quarantined: { type: Number, required: true },
+    // the tables and views that ClickHouse lacks
+    missing: { type: Array, default: () => [] },
 });
 </script>
 
@@ -14,7 +16,8 @@ defineProps({
     >
         <TriangleAlert class="size-4 shrink-0 text-warning" :stroke-width="1.8" aria-hidden="true" />
         <p v-if="behind" class="font-medium text-ink">Stored events are {{ behind }} behind.</p>
-        <p v-if="quarantined > 0" :class="{ 'font-medium text-ink': !behind }">
+        <p v-if="missing.length > 0" :class="{ 'font-medium text-ink': !behind }">ClickHouse lacks tables that Laradar needs.</p>
+        <p v-if="quarantined > 0" :class="{ 'font-medium text-ink': !behind && missing.length === 0 }">
             {{ quarantined === 1 ? '1 batch is in quarantine and needs' : `${quarantined} batches are in quarantine and need` }}
             a look.
         </p>

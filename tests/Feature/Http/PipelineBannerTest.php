@@ -2,9 +2,11 @@
 
 declare(strict_types=1);
 
+use App\Actions\Ingest\FindMissingTablesAction;
 use App\Models\Environment;
 use App\Models\Team;
 use App\Models\User;
+use App\Services\ClickHouse\ClickHouse;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
@@ -21,6 +23,19 @@ beforeEach(function (): void {
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page->where('pipeline', $expected));
 
+    // What the page has at first, and then the answer to the request that follows it.
+    $this->expectMissing = fn (array $pipeline, ?array $missing) => ($this->expectPipeline)($pipeline)
+        ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page->loadDeferredProps(
+            'pipeline',
+            fn (AssertableInertia $page): AssertableInertia => $page->where('pipeline', [...$pipeline, 'missing' => $missing]),
+        ));
+
+    $this->loseClickHouse = function (): void {
+        config(['laradar.clickhouse.port' => 1]);
+        app()->forgetInstance(ClickHouse::class);
+        Exceptions::fake();
+    };
+
     $this->waitFor = function (int $seconds): string {
         $file = $this->spoolPath('incoming/'.implode('_', $this->acceptBatch(recentBatch())).'.gz');
         touch($file, (int) now()->timestamp - $seconds);
@@ -33,7 +48,7 @@ it('warns once the oldest batch has waited for more than five minutes', function
     ($this->expectPipeline)(null);
 
     $file = ($this->waitFor)(300);
-    ($this->expectPipeline)(null);
+    ($this->expectPipeline)(['behind' => null, 'quarantined' => 0]);
 
     $this->travel(1)->second();
     ($this->expectPipeline)(['behind' => '5 minutes', 'quarantined' => 0]);
@@ -65,6 +80,47 @@ it('gives both warnings together', function (): void {
     $this->setAsideRecords([[1, 'x']]);
 
     ($this->expectPipeline)(['behind' => '12 minutes', 'quarantined' => 2]);
+});
+
+it('says what ClickHouse lacks as soon as a batch waits', function (string $missing): void {
+    $clickHouse = $this->incompleteClickHouse($missing);
+    app()->when(FindMissingTablesAction::class)->needs(ClickHouse::class)->give(fn (): ClickHouse => $clickHouse);
+    ($this->waitFor)(0);
+
+    ($this->expectMissing)(['behind' => null, 'quarantined' => 0], [$missing]);
+})->with('what ClickHouse may lack');
+
+it('asks as well when something is in quarantine and nothing waits', function (): void {
+    $clickHouse = $this->incompleteClickHouse('query_events');
+    app()->when(FindMissingTablesAction::class)->needs(ClickHouse::class)->give(fn (): ClickHouse => $clickHouse);
+    $this->setAsideRecords([[1, 'x']]);
+
+    ($this->expectMissing)(['behind' => null, 'quarantined' => 1], ['query_events']);
+});
+
+it('finds nothing missing in a migrated ClickHouse', function (): void {
+    ($this->waitFor)(0);
+
+    ($this->expectMissing)(['behind' => null, 'quarantined' => 0], []);
+});
+
+it('does not ask ClickHouse while nothing waits or is in quarantine', function (): void {
+    ($this->loseClickHouse)();
+
+    $response = ($this->expectPipeline)(null);
+
+    expect($response->inertiaPage()['deferredProps'] ?? [])->not->toHaveKey('pipeline');
+    Exceptions::assertNothingReported();
+});
+
+it('opens the page and keeps the warning when ClickHouse is down', function (): void {
+    ($this->loseClickHouse)();
+    ($this->waitFor)(750);
+
+    ($this->expectPipeline)(['behind' => '12 minutes', 'quarantined' => 0]);
+    Exceptions::assertNothingReported();
+
+    ($this->expectMissing)(['behind' => '12 minutes', 'quarantined' => 0], null);
 });
 
 it('tells a guest nothing', function (): void {

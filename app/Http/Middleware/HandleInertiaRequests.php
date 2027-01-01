@@ -6,6 +6,7 @@ namespace App\Http\Middleware;
 
 use App\Actions\Environments\FindLastEventAction;
 use App\Actions\Events\DeferFiguresAction;
+use App\Actions\Ingest\FindMissingTablesAction;
 use App\Http\Resources\EnvironmentResource;
 use App\Http\Resources\TeamResource;
 use App\Models\Environment;
@@ -33,6 +34,7 @@ final class HandleInertiaRequests extends Middleware
         private readonly SpoolStatus $spool,
         private readonly DeferFiguresAction $deferFigures,
         private readonly FindLastEventAction $findLastEvent,
+        private readonly FindMissingTablesAction $findMissingTables,
     ) {}
 
     /**
@@ -101,7 +103,10 @@ final class HandleInertiaRequests extends Middleware
     }
 
     /**
-     * @return array{behind: string|null, quarantined: int}|null null when there is nothing to warn about
+     * Missing tables are looked for while a batch waits at all, because it may wait for them. That asks ClickHouse, so it
+     * happens in a request of its own, after the page.
+     *
+     * @return array{behind: string|null, quarantined: int, missing: DeferProp}|null null when nothing waits or is in quarantine
      */
     private function pipelineWarning(): ?array
     {
@@ -114,10 +119,14 @@ final class HandleInertiaRequests extends Middleware
             return null;
         }
 
-        $behind = $status->oldestAgeSeconds > self::BEHIND_AFTER_SECONDS ? $status->oldestAge : null;
+        if ($status->waiting === 0 && $status->quarantined === 0) {
+            return null;
+        }
 
-        return $behind === null && $status->quarantined === 0
-            ? null
-            : ['behind' => $behind, 'quarantined' => $status->quarantined];
+        return [
+            'behind' => $status->oldestAgeSeconds > self::BEHIND_AFTER_SECONDS ? $status->oldestAge : null,
+            'quarantined' => $status->quarantined,
+            ...($this->deferFigures)(['missing' => fn (): array => ($this->findMissingTables)()], 'pipeline'),
+        ];
     }
 }

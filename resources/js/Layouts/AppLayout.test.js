@@ -143,3 +143,37 @@ it('shows the rail on every page, and the environment on it only inside one', as
     ]);
     expect(home).not.toContain('aria-label="Environment"');
 });
+
+const lacksTables = 'ClickHouse lacks tables that Laradar needs.';
+
+it.each([
+    ['while nobody has answered', undefined, false],
+    ['when nobody knows', null, false],
+    ['when nothing is missing', [], false],
+    ['when one is missing', ['query_events'], true],
+])('says that tables are missing once that is known: %s', async (_, missing, isSaid) => {
+    await links('/environments/abc/requests', 'Events/Requests');
+
+    current.props.pipeline = { behind: null, quarantined: 0, missing };
+    const alone = await render();
+    expect(alone.includes('role="alert"')).toBe(isSaid);
+    expect(alone.includes(lacksTables)).toBe(isSaid);
+
+    current.props.pipeline = { behind: '6 minutes', quarantined: 2, missing };
+    const sentences = [...(await render()).match(/role="alert".*?<\/div>/s)[0].matchAll(/<p(?: [^>]*)?>([^<]*)/g)].map(([, text]) => text.trim());
+    expect(sentences).toEqual([
+        'Stored events are 6 minutes behind.',
+        ...(isSaid ? [lacksTables] : []),
+        '2 batches are in quarantine and need a look.',
+        'Run',
+    ]);
+});
+
+it('shows no banner for a batch on its way', async () => {
+    await links('/environments/abc/requests', 'Events/Requests');
+
+    for (const pipeline of [null, { behind: null, quarantined: 0 }]) {
+        current.props.pipeline = pipeline;
+        expect(await render()).not.toContain('role="alert"');
+    }
+});

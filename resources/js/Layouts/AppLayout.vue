@@ -1,5 +1,5 @@
 <script setup>
-import { computed, provide } from 'vue';
+import { computed, provide, ref, watch } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
 import { Activity, Archive, Bell, Bug, Clock, Database, ExternalLink, House, Layers, LayoutDashboard, Mail, Plus, ScrollText, Settings, Terminal, Users } from '@lucide/vue';
 import AppLogo from '@/Components/AppLogo.vue';
@@ -20,6 +20,22 @@ const environment = computed(() => page.props.environment);
 const switcher = computed(() => page.props.switcher);
 const pipeline = computed(() => page.props.pipeline);
 
+// What ClickHouse lacks arrives after each page. Until then the last answer counts, or the warning would flicker from one page
+// to the next. null, when nobody knows, and a pipeline without anything to ask about both end it.
+const missing = ref([]);
+watch(
+    () => (pipeline.value ? pipeline.value.missing : null),
+    (answer) => {
+        if (answer !== undefined) {
+            missing.value = answer ?? [];
+        }
+    },
+    { immediate: true },
+);
+const hasWarning = computed(
+    () => Boolean(pipeline.value) && (pipeline.value.behind !== null || pipeline.value.quarantined > 0 || missing.value.length > 0),
+);
+
 // Whether the environment receives events. It arrives after the page. While it loads, and when nobody knows, there is
 // nothing to say.
 const receiving = computed(() => {
@@ -35,8 +51,9 @@ const receiving = computed(() => {
 });
 // For the top bar, which each page fills with its own title and actions.
 provide('receiving', receiving);
-// Its failure must not cover the page.
+// A failure of either request must not cover the page.
 useFiguresRequest('receiving', () => page.props.receiving === undefined);
+useFiguresRequest('pipeline.missing', () => pipeline.value?.missing === undefined);
 
 const teamInitial = computed(() => [...team.value.name.trim()][0]?.toUpperCase());
 const teams = computed(() =>
@@ -207,7 +224,7 @@ const groups = [
 
         <!-- AppPageHeader puts itself at the top. -->
         <main class="flex min-w-0 flex-1 flex-col gap-4 px-6 pb-6">
-            <AppPipelineBanner v-if="pipeline" :behind="pipeline.behind" :quarantined="pipeline.quarantined" />
+            <AppPipelineBanner v-if="hasWarning" :behind="pipeline.behind" :quarantined="pipeline.quarantined" :missing="missing" />
             <slot />
         </main>
         <AppToast />

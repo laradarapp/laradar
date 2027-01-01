@@ -1,5 +1,5 @@
 // @vitest-environment mounted
-import { h, nextTick } from 'vue';
+import { h, nextTick, reactive } from 'vue';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { mount } from '@/testing/mount.js';
 import AppLayout from './AppLayout.vue';
@@ -9,11 +9,14 @@ const listeners = vi.hoisted(() => ({}));
 
 vi.mock('@inertiajs/vue3', () => ({
     Link: (props, { slots }) => h('a', props, slots.default()),
-    router: { on: (name, listener) => ((listeners[name] = listener), () => {}) },
-    usePage: () => current,
+    router: { on: (name, listener) => ((listeners[name] = [...(listeners[name] ?? []), listener]), () => {}) },
+    usePage: () => reactive(current),
 }));
 
-beforeEach(() => vi.stubGlobal('document', { addEventListener: () => {} }));
+beforeEach(() => {
+    vi.stubGlobal('document', { addEventListener: () => {}, removeEventListener: () => {} });
+    Object.keys(listeners).forEach((name) => delete listeners[name]);
+});
 
 const teams = [
     { id: 1, name: 'Acme' },
@@ -91,12 +94,40 @@ it('offers only their account to a user without a team', async () => {
     expect(layout.all('a').map(({ props }) => props.href)).toEqual(['/profile', '/logout']);
 });
 
-it('does not let the request for the last event cover the page when it fails, and only that one', () => {
+it('does not let its own requests cover the page when they fail, and only those', () => {
     Object.assign(current, { props: { team: teams[0], user: { name: 'Zoë', email: 'zoe@acme.test' }, switcher: { teams, environments: null } } });
     mount(AppLayout);
-    const [own, link] = [{ only: ['receiving'] }, { only: [] }];
-    [own, link].forEach((visit) => listeners.start({ detail: { visit } }));
+    const [receiving, missing, link] = [{ only: ['receiving'] }, { only: ['pipeline.missing'] }, { only: [] }];
+    [receiving, missing, link].forEach((visit) => listeners.start.forEach((listener) => listener({ detail: { visit } })));
 
-    expect(own.onHttpException()).toBe(false);
+    expect(receiving.onHttpException()).toBe(false);
+    expect(missing.onHttpException()).toBe(false);
     expect(link.onHttpException).toBeUndefined();
+});
+
+it('keeps saying that tables are missing while the next page asks again', async () => {
+    const props = { team: teams[0], user: { name: 'Zoë', email: 'zoe@acme.test' }, switcher: { teams, environments: null } };
+    const waiting = (missing) => ({ behind: null, quarantined: 0, missing });
+    Object.assign(current, { url: '/', component: '', props: { ...props, pipeline: waiting(undefined) } });
+    const layout = mount(AppLayout);
+    const isSaidWith = async (pipeline) => {
+        reactive(current).props = { ...props, pipeline };
+        await nextTick();
+
+        return layout.text().includes('ClickHouse lacks tables');
+    };
+
+    expect(layout.text()).not.toContain('ClickHouse lacks tables');
+    expect(await isSaidWith(waiting(['query_events']))).toBe(true);
+    expect(await isSaidWith(waiting(undefined))).toBe(true);
+    expect(await isSaidWith(waiting([]))).toBe(false);
+
+    // Once nothing waits, the last answer is out of date.
+    expect(await isSaidWith(waiting(['query_events']))).toBe(true);
+    expect(await isSaidWith(null)).toBe(false);
+    expect(await isSaidWith(waiting(undefined))).toBe(false);
+
+    // ClickHouse is down.
+    expect(await isSaidWith(waiting(['query_events']))).toBe(true);
+    expect(await isSaidWith(waiting(null))).toBe(false);
 });
