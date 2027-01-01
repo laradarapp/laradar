@@ -44,6 +44,9 @@ return [
             'prefix_indexes' => true,
             'search_path' => 'public',
             'sslmode' => env('DB_SSLMODE', 'prefer'),
+            // They hold addresses, and hashes of tokens and passwords. ReportFailedQuery keeps what PostgreSQL itself says
+            // of them out of the log.
+            'mask_bindings_in_exception_messages' => true,
             'options' => [
                 // Seconds to connect. The driver's default of 30 holds an ingest worker too long.
                 PDO::ATTR_TIMEOUT => 3,

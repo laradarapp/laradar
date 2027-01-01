@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use App\Exceptions\ReportFailedQuery;
 use App\Http\Middleware\HandleInertiaRequests;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -25,4 +27,10 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        $exceptions->report(function (QueryException $exception): bool {
+            app(ReportFailedQuery::class)($exception);
+
+            return false;
+        });
     })->create();
