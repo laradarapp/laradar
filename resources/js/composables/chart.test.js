@@ -20,6 +20,46 @@ it('puts a label at the left edge of its bar', () => {
     expect(chartLabels(starts(24, 3_600), 3_600)[2].left).toBe(25);
 });
 
+/** The labels of a chart of a width in pixels. */
+const labelsAt = (pixels, count, width) => chartLabels(starts(count, width), width).filter(({ from }) => pixels >= from).map(({ text }) => text);
+
+it.each([
+    [700, ['00:00', '03:00', '06:00', '09:00', '12:00', '15:00', '18:00', '21:00']],
+    // The last one would run into "now".
+    [400, ['00:00', '03:00', '06:00', '09:00', '12:00', '15:00', '18:00']],
+    [290, ['00:00', '06:00', '12:00', '18:00']],
+    [180, ['00:00', '06:00', '12:00']],
+    [100, ['00:00']],
+])('leaves out labels that have no room in a chart of %i pixels', (pixels, expected) => {
+    vi.stubEnv('TZ', 'UTC');
+
+    expect(labelsAt(pixels, 24, 3_600)).toEqual(expected);
+});
+
+it.each([
+    [60, 60],
+    [24, 3_600],
+    [28, 21_600],
+    [28, 43_200],
+    [30, 86_400],
+    [60, 86_400],
+    [90, 86_400],
+])('keeps the labels of %i bars of %i seconds apart from each other and from "now" at every width', (count, width) => {
+    vi.stubEnv('TZ', 'UTC');
+    const end = ({ left, text }, pixels) => (left / 100) * pixels + text.length * 6.5;
+
+    for (let pixels = 150; pixels < 1_200; pixels++) {
+        const shown = chartLabels(starts(count, width), width).filter(({ from }) => pixels >= from);
+
+        expect(shown.length).toBeGreaterThan(1);
+        shown.forEach((label, index) => {
+            const next = shown[index + 1] ? (shown[index + 1].left / 100) * pixels : pixels - 3 * 6.5;
+
+            expect(next - end(label, pixels)).toBeGreaterThanOrEqual(5.9);
+        });
+    }
+});
+
 it('describes a chart by its totals', () => {
     const series = [
         { key: 'hits', label: 'Hits' },

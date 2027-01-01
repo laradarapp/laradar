@@ -110,14 +110,13 @@ const option = computed(() => {
         <div class="isolate" :class="line ? 'h-[232px]' : 'h-[180px]'" role="img" :aria-label="describeChart(title, series, chart.series, line)">
             <VChart :option="option" autoresize />
         </div>
-        <div class="@container relative h-3.5 text-[11px] leading-[1.2] text-ink-faint" aria-hidden="true">
-            <!-- In a narrow chart the last label would run into "now". -->
+        <div class="relative h-3.5 text-[11px] leading-[1.2] text-ink-faint" aria-hidden="true">
+            <!-- A label gets no width at all until the chart is wide enough for it, and then more than it can use. -->
             <span
                 v-for="label in labels"
                 :key="label.left"
-                class="absolute"
-                :class="{ '@max-xs:hidden': label.left > 80 }"
-                :style="{ left: `${label.left}%` }"
+                class="absolute overflow-hidden whitespace-nowrap"
+                :style="{ left: `${label.left}%`, maxWidth: `calc((100% - ${label.from - 1}px) * 1000)` }"
             >
                 {{ label.text }}
             </span>

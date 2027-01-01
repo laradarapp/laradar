@@ -67,3 +67,15 @@ it('has a label for every bar, inside the chart, with the recorded numbers', asy
     expect(text(withLine, 0)).toBe('1 Jan, 00:00 to 01:00 1/2/3xx 1 5xx 1 Total 2 p95 duration 62 ms');
     expect(text(withLine, 1)).toBe('1 Jan, 01:00 to now 1/2/3xx 0 5xx 0 Total 0 p95 duration –');
 });
+
+it('gives a label no width until the chart has room for it, and always shows "now"', async () => {
+    vi.stubEnv('TZ', 'UTC');
+    const starts = Array.from({ length: 24 }, (_, hour) => hour * 3_600);
+    const { html } = await draw({ chart: { starts, series: { success: starts, errors: starts } } });
+    const labels = [...html.matchAll(/style="left:([\d.]+)%;max-width:calc\(\(100% - (\d+)px\) \* 1000\);?">\s*(\d\d:\d\d)/g)];
+
+    expect(labels.map(([, left, , text]) => [left, text]).slice(0, 2)).toEqual([['0', '00:00'], ['12.5', '03:00']]);
+    expect(labels).toHaveLength(8);
+    expect(Number(labels[7][2])).toBeGreaterThan(Number(labels[6][2]));
+    expect(html).toMatch(/<span class="absolute right-0"[^>]*>now</);
+});

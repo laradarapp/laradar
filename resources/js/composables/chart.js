@@ -5,19 +5,34 @@ import { formatBucket, formatSpan } from './formatTime.js';
 /** How many bars share a label, by the number of bars: hours by three, half days by two days, and so on. */
 const BARS_PER_LABEL = { 60: 10, 24: 3, 28: 4, 30: 5, 90: 15 };
 
+/** What a character of a label takes at most, on average, in the size that AppEventChart gives it, and the least space between two. */
+const CHARACTER_PIXELS = 6.5;
+const LABEL_GAP = 6;
+const spaceOf = (text) => text.length * CHARACTER_PIXELS + LABEL_GAP;
+
 /**
- * The labels below a chart, each at the left edge of its bar.
+ * The labels below a chart, each at the left edge of its bar, with the width in pixels from which the chart has room for it. In a
+ * narrower chart every second label goes, then every second of the rest, and so does one that would run into "now".
  *
  * @param {number[]} starts of the bars, in seconds
  * @param {number} width of a bar, in seconds
- * @returns {{left: number, text: string}[]} the position in percent
+ * @returns {{left: number, text: string, from: number}[]} the position in percent
  */
 export function chartLabels(starts, width) {
     const step = BARS_PER_LABEL[starts.length] ?? starts.length;
+    const labels = starts.filter((_, index) => index % step === 0).map((start) => formatBucket(new Date(start * 1_000), width));
+    const longest = Math.max(0, ...labels.map(spaceOf));
 
-    return starts
-        .map((start, index) => ({ left: (index / starts.length) * 100, text: formatBucket(new Date(start * 1_000), width) }))
-        .filter((label, index) => index % step === 0);
+    return labels.map((text, index) => {
+        const left = (index * step) / starts.length;
+        // How many places away the next label is in the narrowest chart that still has this one: 1 for every odd one, 2 for 2
+        // and 6, 4 for 4. The first one always stays.
+        const stride = index & -index || labels.length;
+        const besideOthers = (longest * starts.length) / (stride * step);
+        const besideNow = spaceOf(`${text}now`) / (1 - left);
+
+        return { left: left * 100, text, from: Math.ceil(Math.max(besideOthers, besideNow)) };
+    });
 }
 
 const LEAST_PIXELS = 2;
