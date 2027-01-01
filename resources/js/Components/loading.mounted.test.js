@@ -27,7 +27,7 @@ vi.mock('@inertiajs/vue3', () => ({
         get: vi.fn(),
         visit: vi.fn(),
     },
-    usePage: () => page,
+    usePage: () => reactive(page),
 }));
 // These need a browser.
 vi.mock('@/Components/AppEventChart.vue', () => ({ default: { render: () => null } }));
@@ -46,10 +46,24 @@ const shop = '/environments/abc/requests';
 
 let current, mounted;
 
+const goTo = (url) => Object.assign(reactive(page), { url, props: { environment: { uuid: 'abc' }, switcher: { teams: [{ id: 1 }] } } });
+
 /** What Inertia does for a visit: the address and the props change, and a new component takes the place of the last one. */
 async function visit(component, url, props) {
-    Object.assign(page, { url, props: { environment: { uuid: 'abc' }, switcher: { teams: [{ id: 1 }] } } });
+    goTo(url);
     current.visit = { component, key: current.visit.key + 1, props: reactive({ ...frame, ...props }) };
+    await nextTick();
+}
+
+/**
+ * What it does for an entry of the history that it cannot use, such as one of an older version: the same component gets the
+ * props of the other address.
+ */
+async function goBackTo(url, props) {
+    goTo(url);
+    const { props: last } = current.visit;
+    Object.keys(last).forEach((name) => !(name in props) && !(name in frame) && delete last[name]);
+    Object.assign(last, { ...frame, ...props });
     await nextTick();
 }
 
@@ -82,11 +96,13 @@ const hasPlace = () => mounted.all('div').some(({ props }) => props.role === 'st
 beforeEach(() => {
     vi.useFakeTimers({ now: new Date('2026-12-30T12:00:00Z') });
     current = shallowReactive({ visit: { component: { render: () => null }, key: 0, props: {} } });
+    vi.stubGlobal('document', { activeElement: null });
     mounted = mount({ render: () => h(current.visit.component, { key: current.visit.key, ...current.visit.props }) });
 });
 
 afterEach(() => {
     mounted.unmount();
+    vi.unstubAllGlobals();
     vi.useRealTimers();
 });
 
@@ -114,11 +130,14 @@ it('keeps the figures while the same page loads those of another period, and dim
     // With the words of the period that they belong to.
     expect(mounted.text()).toContain('/old').toContain('Last 7 days').toContain('per hour');
     expect([isInert(), isDimmed(), hasPlace()]).toEqual([true, false, false]);
+    expect(mounted.text()).not.toContain('Loading');
     await wait(150);
     expect([isInert(), isDimmed(), spinners()]).toEqual([true, true, 0]);
+    // For a screen reader, which the rest is hidden from now.
+    expect(mounted.text()).toContain('Loading the new figures');
 
     await arrive(figuresOf('/new'));
-    expect(mounted.text()).toContain('/new').not.toContain('/old').not.toContain('per hour');
+    expect(mounted.text()).toContain('/new').not.toContain('/old').not.toContain('per hour').not.toContain('Loading');
     expect([isInert(), isDimmed()]).toEqual([false, false]);
 });
 
@@ -145,6 +164,22 @@ it.each([
     await visit(Requests, shop, { period: periods['24H'] });
     expect(mounted.text()).not.toContain('/old');
     expect(hasPlace()).toBe(true);
+});
+
+it('shows nothing of it when the same component goes on with another address', async () => {
+    const other = '/environments/def/requests';
+    await visit(Requests, shop, { period: periods['24H'] });
+    await arrive(figuresOf('/old'));
+    await visit(Requests, `${shop}?period=7D`, { period: periods['7D'] });
+    await arrive(figuresOf('/newer'));
+    await goBackTo(other, { period: periods['24H'] });
+    expect(mounted.text()).not.toContain('/old').not.toContain('/newer');
+    expect(hasPlace()).toBe(true);
+
+    // What it shows there now belongs to neither address for the next page.
+    await arrive(figuresOf('/other'));
+    await visit(Requests, shop, { period: periods['24H'] });
+    expect(mounted.text()).not.toContain('/old').not.toContain('/other');
 });
 
 it('forgets them when a page without figures was shown in between', async () => {
@@ -207,6 +242,19 @@ it('dims only the rows while the table is asked for again', async () => {
     expect(mounted.text()).toContain('/old');
 });
 
+it('leaves the focus in the rows while the table is asked for again', async () => {
+    await visit(Requests, shop, { period: periods['24H'] });
+    await arrive(figuresOf('/old'));
+    const [body] = mounted.all('tbody');
+    [document.activeElement] = body.children.filter(({ type }) => type === 'tr');
+    await send('start', { id: 1, only: ['table', 'query'] });
+    expect(body.props.inert).toBe(false);
+    expect(classesOf(body)).toContain('pointer-events-none');
+
+    await send('finish', { id: 1, only: ['table', 'query'] });
+    expect(classesOf(body)).not.toContain('"pointer-events-none":true');
+});
+
 it('leaves the rows alone while only one of them opens', async () => {
     await visit(Requests, shop, { period: periods['24H'] });
     await arrive(figuresOf('/old'));
@@ -232,6 +280,16 @@ it('keeps what an open row shows, with its period, until the new events are ther
     await arrive({ opened: openedOf('a1', 70) });
     expect(mounted.text()).toContain('GET /a over the last 7 days').toContain('All 70');
     expect([isInert(), isDimmed()]).toEqual([false, false]);
+});
+
+it('shows nothing of an open row when the same component goes on with another address', async () => {
+    await visit(Requests, `${shop}?open=a1`, { period: periods['24H'], query: open });
+    await arrive({ ...figuresOf('/a'), opened: openedOf('a1', 40) });
+    await visit(Requests, `${shop}?open=a1&period=7D`, { period: periods['7D'], query: open });
+    await goBackTo('/environments/def/requests?open=a1', { period: periods['24H'], query: open, ...figuresOf('/a') });
+
+    expect(mounted.text()).toContain('/a').not.toContain('All 40');
+    expect(hasPlace()).toBe(true);
 });
 
 it('does not keep it when the request for the new events fails, nor for another row', async () => {

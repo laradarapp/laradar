@@ -201,7 +201,7 @@ it('says how many events there are', async () => {
 const unknown = { id: own.id, type: null, name: null, group: null, result: null, moment: null, duration: null, user: null };
 
 it.each([
-    ['nothing has arrived', undefined, undefined, 'role="status"'],
+    ['nothing has arrived', undefined, undefined, 'flex-1" role="status"'],
     ['ClickHouse is unavailable', null, null, 'This execution is unavailable'],
     ['its own record is missing', unknown, [line()], 'The record of the execution itself is not here (yet).'],
     ['nothing else was recorded', own, [], 'Nothing else was recorded during this request.'],
@@ -209,7 +209,7 @@ it.each([
 ])('shows one state when %s', async (_, execution, rows, expected) => {
     const html = await render(execution, rows);
     const states = [
-        'role="status"',
+        'flex-1" role="status"',
         'This execution is unavailable',
         'The record of the execution itself is not here (yet).',
         'Nothing else was recorded during this request.',

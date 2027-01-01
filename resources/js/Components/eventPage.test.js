@@ -66,13 +66,13 @@ it('takes a search that is still being typed along to another period', async () 
 });
 
 it.each([
-    ['nothing has arrived', {}, 'role="status"'],
+    ['nothing has arrived', {}, 'flex-1" role="status"'],
     ['a figure is unavailable', { ...figures, table: null }, 'Request data is unavailable'],
     ['there are no events', { ...figures, summary: { events: 0 } }, 'No requests in the last 7 days'],
     ['there are events', figures, 'the figures'],
 ])('shows one state when %s', async (_, props, expected) => {
     const html = await render(AppEventPage, { ...page, ...props }, { default: () => 'the figures' });
-    const states = ['role="status"', 'Request data is unavailable', 'No requests in the last 7 days', 'the figures'];
+    const states = ['flex-1" role="status"', 'Request data is unavailable', 'No requests in the last 7 days', 'the figures'];
 
     expect(states.filter((state) => html.includes(state))).toEqual([expected]);
 });

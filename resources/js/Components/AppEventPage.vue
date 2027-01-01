@@ -81,11 +81,15 @@ const isDimmed = useDelayed(() => props.kept !== null);
         Laradar server says why.
     </AppFiguresError>
     <AppLoading v-else-if="state === 'loading'" class="min-h-140 flex-1" />
-    <!-- A click on what is old would be about rows that are about to go. -->
-    <div v-else class="flex flex-col gap-4" :class="{ 'is-old': isDimmed }" :inert="kept !== null">
-        <slot v-if="state === 'empty'" name="empty">
-            <AppEmptyPeriod :noun="noun" :periods="periods" :current="(kept ?? props).period.value" />
-        </slot>
-        <slot v-else />
-    </div>
+    <template v-else>
+        <!-- Nobody hears what is inert, nor that it is. -->
+        <p class="sr-only" role="status">{{ isDimmed ? 'Loading the new figures' : '' }}</p>
+        <!-- A click on what is old would be about rows that are about to go. -->
+        <div class="flex flex-col gap-4" :class="{ 'is-old': isDimmed }" :inert="kept !== null">
+            <slot v-if="state === 'empty'" name="empty">
+                <AppEmptyPeriod :noun="noun" :periods="periods" :current="(kept ?? props).period.value" />
+            </slot>
+            <slot v-else />
+        </div>
+    </template>
 </template>

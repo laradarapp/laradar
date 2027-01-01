@@ -116,84 +116,88 @@ const barColour = (kind) => (kind === 'exception' ? 'bg-error' : 'bg-chart-bar')
             It may still be running, its events may be older than Laradar keeps them, or it belongs to another environment.
         </p>
     </section>
-    <div v-else class="flex flex-col gap-4" :class="{ 'is-old': isDimmed }" :inert="kept !== null">
-        <AppSummaryStrip v-if="type" :figures="executionFigures(shown.execution, hrefOf)" is-fitted />
-        <p v-else class="rounded-lg border border-line bg-surface px-4 py-3 text-[13px] text-ink-muted">
-            The record of the execution itself is not here (yet). Times count from the first event below.
-        </p>
-        <AppTable
-            :columns="columns"
-            :rows="rows"
-            row-key="id"
-            row-class="min-h-9"
-            :open-label="rows.some(openLabel) ? openLabel : null"
-            :is-open="(id) => Boolean(rows[id].open) && isOpen(rows[id].open)"
-            :empty="`Nothing else was recorded during this ${type?.noun}.`"
-            @toggle="(id) => toggle(rows[id].open)"
-        >
-            <template #heading>
-                <div class="flex h-11 items-center justify-between border-b border-line px-4">
-                    <h2 class="text-sm font-semibold">Timeline</h2>
-                    <p class="text-xs text-ink-muted">{{ count }}</p>
-                </div>
-            </template>
-            <template #detail>
-                <AppStackTrace :opened="openRow.opened" :has-failed="openRow.hasFailed" :is-old="openRow.isOld" @retry="retry" />
-            </template>
-            <template #label="{ row }">
-                <span class="flex items-baseline gap-3" :class="{ 'pt-2': row.attempts }">
-                    <component
-                        :is="row.group ? Link : 'span'"
-                        :href="row.group ? hrefOf(`${lineKinds[row.kind].path}/${row.group}`) : undefined"
-                        class="truncate font-mono text-xs"
-                        :class="{ 'text-accent-ink hover:underline': row.group }"
-                        :title="lineLabel(row)"
-                        >{{ lineLabel(row) }}</component
-                    >
-                    <span v-if="row.detail" class="max-w-1/2 shrink-0 truncate text-xs text-ink-muted" :title="lineDetail(row)">{{
-                        lineDetail(row)
-                    }}</span>
-                </span>
-                <!-- Only a queued job has any. -->
-                <span v-if="row.attempts?.total === 0" class="mt-1 block pb-2 text-xs text-ink-muted" title="Looked for in the 30 days after it was queued">
-                    No attempt recorded yet
-                </span>
-                <span v-else-if="row.attempts" class="mt-1 flex flex-wrap gap-x-2 pb-2 text-xs text-ink-muted">
-                    Attempts:
-                    <component
-                        :is="attempt.id ? Link : 'span'"
-                        v-for="(attempt, index) in describeAttempts(row.attempts)"
-                        :key="index"
-                        :href="attempt.id ? hrefOf(`executions/${attempt.id}`) : undefined"
-                        :class="{ 'text-accent-ink hover:underline': attempt.id }"
-                        :title="attempt.title"
-                        >{{ attempt.text }}</component
-                    >
-                    <span v-if="row.attempts.total > row.attempts.rows.length">
-                        and {{ formatCount(row.attempts.total - row.attempts.rows.length) }} more
+    <template v-else>
+        <!-- Nobody hears what is inert, nor that it is. -->
+        <p class="sr-only" role="status">{{ isDimmed ? 'Loading this execution again' : '' }}</p>
+        <div class="flex flex-col gap-4" :class="{ 'is-old': isDimmed }" :inert="kept !== null">
+            <AppSummaryStrip v-if="type" :figures="executionFigures(shown.execution, hrefOf)" is-fitted />
+            <p v-else class="rounded-lg border border-line bg-surface px-4 py-3 text-[13px] text-ink-muted">
+                The record of the execution itself is not here (yet). Times count from the first event below.
+            </p>
+            <AppTable
+                :columns="columns"
+                :rows="rows"
+                row-key="id"
+                row-class="min-h-9"
+                :open-label="rows.some(openLabel) ? openLabel : null"
+                :is-open="(id) => Boolean(rows[id].open) && isOpen(rows[id].open)"
+                :empty="`Nothing else was recorded during this ${type?.noun}.`"
+                @toggle="(id) => toggle(rows[id].open)"
+            >
+                <template #heading>
+                    <div class="flex h-11 items-center justify-between border-b border-line px-4">
+                        <h2 class="text-sm font-semibold">Timeline</h2>
+                        <p class="text-xs text-ink-muted">{{ count }}</p>
+                    </div>
+                </template>
+                <template #detail>
+                    <AppStackTrace :opened="openRow.opened" :has-failed="openRow.hasFailed" :is-old="openRow.isOld" @retry="retry" />
+                </template>
+                <template #label="{ row }">
+                    <span class="flex items-baseline gap-3" :class="{ 'pt-2': row.attempts }">
+                        <component
+                            :is="row.group ? Link : 'span'"
+                            :href="row.group ? hrefOf(`${lineKinds[row.kind].path}/${row.group}`) : undefined"
+                            class="truncate font-mono text-xs"
+                            :class="{ 'text-accent-ink hover:underline': row.group }"
+                            :title="lineLabel(row)"
+                            >{{ lineLabel(row) }}</component
+                        >
+                        <span v-if="row.detail" class="max-w-1/2 shrink-0 truncate text-xs text-ink-muted" :title="lineDetail(row)">{{
+                            lineDetail(row)
+                        }}</span>
                     </span>
-                </span>
-            </template>
-            <template #bar="{ row }">
-                <!-- As long as the execution. A bar or a dot at the end stays inside. -->
-                <span class="relative block h-4" :title="describeLine(row)">
-                    <span class="absolute inset-x-0 top-1/2 h-px bg-line" aria-hidden="true" />
-                    <span
-                        v-if="row.bar.width === null"
-                        class="absolute top-[5px] size-1.5 rounded-full"
-                        :class="barColour(row.kind)"
-                        :style="{ left: `min(${row.bar.left}%, calc(100% - 6px))` }"
-                        aria-hidden="true"
-                    />
-                    <span
-                        v-else
-                        class="absolute top-1 h-2 min-w-0.5 rounded-[2px]"
-                        :class="barColour(row.kind)"
-                        :style="{ left: `min(${row.bar.left}%, calc(100% - 2px))`, width: `${row.bar.width}%` }"
-                        aria-hidden="true"
-                    />
-                </span>
-            </template>
-        </AppTable>
-    </div>
+                    <!-- Only a queued job has any. -->
+                    <span v-if="row.attempts?.total === 0" class="mt-1 block pb-2 text-xs text-ink-muted" title="Looked for in the 30 days after it was queued">
+                        No attempt recorded yet
+                    </span>
+                    <span v-else-if="row.attempts" class="mt-1 flex flex-wrap gap-x-2 pb-2 text-xs text-ink-muted">
+                        Attempts:
+                        <component
+                            :is="attempt.id ? Link : 'span'"
+                            v-for="(attempt, index) in describeAttempts(row.attempts)"
+                            :key="index"
+                            :href="attempt.id ? hrefOf(`executions/${attempt.id}`) : undefined"
+                            :class="{ 'text-accent-ink hover:underline': attempt.id }"
+                            :title="attempt.title"
+                            >{{ attempt.text }}</component
+                        >
+                        <span v-if="row.attempts.total > row.attempts.rows.length">
+                            and {{ formatCount(row.attempts.total - row.attempts.rows.length) }} more
+                        </span>
+                    </span>
+                </template>
+                <template #bar="{ row }">
+                    <!-- As long as the execution. A bar or a dot at the end stays inside. -->
+                    <span class="relative block h-4" :title="describeLine(row)">
+                        <span class="absolute inset-x-0 top-1/2 h-px bg-line" aria-hidden="true" />
+                        <span
+                            v-if="row.bar.width === null"
+                            class="absolute top-[5px] size-1.5 rounded-full"
+                            :class="barColour(row.kind)"
+                            :style="{ left: `min(${row.bar.left}%, calc(100% - 6px))` }"
+                            aria-hidden="true"
+                        />
+                        <span
+                            v-else
+                            class="absolute top-1 h-2 min-w-0.5 rounded-[2px]"
+                            :class="barColour(row.kind)"
+                            :style="{ left: `min(${row.bar.left}%, calc(100% - 2px))`, width: `${row.bar.width}%` }"
+                            aria-hidden="true"
+                        />
+                    </span>
+                </template>
+            </AppTable>
+        </div>
+    </template>
 </template>

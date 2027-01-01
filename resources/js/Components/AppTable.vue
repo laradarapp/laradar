@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, ref, useTemplateRef, watch } from 'vue';
 import { ChevronDown, ChevronRight, ChevronUp, Search } from '@lucide/vue';
 import AppBadge from '@/Components/AppBadge.vue';
 import AppButton from '@/Components/AppButton.vue';
@@ -45,6 +45,11 @@ const eventQuery = props.query ? useEventQuery() : null;
 // Another order, page or search is on its way. Only the rows are old: what asks for it stays as it is, with its focus.
 const isOld = props.query ? useIsAsked('table') : ref(false);
 const isDimmed = useDelayed(() => isOld.value);
+// A browser takes the focus away from what becomes inert. So rows that hold it only refuse the mouse. Their keys still work, which
+// is safe: a link leads to the group that it names, and a row that is opened but not in the answer is simply not there.
+const body = useTemplateRef('body');
+const isInert = ref(false);
+watch(isOld, (isOld) => (isInert.value = isOld && !body.value?.contains(document.activeElement)));
 const search = ref(props.query?.search ?? '');
 
 // "Back" changes the search without typing.
@@ -182,7 +187,7 @@ function rangeText() {
                     <th v-if="openLabel" scope="col" :class="{ 'w-11': !grid }" role="columnheader"><span class="sr-only">Details</span></th>
                 </tr>
             </thead>
-            <tbody :class="{ contents: grid }" role="rowgroup" :inert="isOld">
+            <tbody :class="{ contents: grid, 'pointer-events-none': isOld }" ref="body" role="rowgroup" :inert="isInert">
                 <template v-for="row in rows" :key="row[rowKey]">
                     <!-- The click on the button arrives here too. -->
                     <tr

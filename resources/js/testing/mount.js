@@ -6,6 +6,7 @@ const renderer = createRenderer({
     createElement(type) {
         const element = node(type);
         element.focus = () => (element.isFocused = true);
+        element.contains = (other) => other === element || element.children.some((child) => child === other || child.contains?.(other));
 
         return element;
     },

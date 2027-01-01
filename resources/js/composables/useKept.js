@@ -1,4 +1,4 @@
-import { computed, onScopeDispose } from 'vue';
+import { computed, onScopeDispose, shallowRef, watch } from 'vue';
 import { usePage } from '@inertiajs/vue3';
 import { useFiguresRequest } from '@/composables/useFiguresRequest.js';
 
@@ -13,14 +13,29 @@ const left = new Map();
  * @template T
  * @param {string} name of what is handed over
  * @param {() => T|null} leave what the next page gets, asked when this one ends
- * @returns {T|null} what this page got
+ * @returns {import('vue').ShallowRef<T|null>} what this page got
  */
 export function useHandover(name, leave) {
-    const key = `${usePage().url.split('?')[0]} ${name}`;
-    const received = left.get(key) ?? null;
+    const page = usePage();
+    const addressOf = () => page.url.split('?')[0];
+    const key = `${addressOf()} ${name}`;
+    const received = shallowRef(left.get(key) ?? null);
+    let isElsewhere = false;
+
+    // Inertia gives the same component to another address when it cannot use an entry of the browser's history, such as one
+    // that an older version made. What belongs to this address ends before the props of the other one are drawn. An ordinary
+    // visit to another address comes here too, just before the component goes.
+    watch(
+        addressOf,
+        () => {
+            isElsewhere = true;
+            received.value = null;
+        },
+        { flush: 'sync' },
+    );
 
     onScopeDispose(() => {
-        const value = leave();
+        const value = isElsewhere ? null : leave();
 
         if (value) {
             left.set(key, value);
@@ -46,7 +61,7 @@ export function useKept(props, names = ['summary', 'chart', 'table']) {
     const kept = computed(() => {
         const values = names.map((name) => props[name]);
 
-        return values.includes(undefined) && !values.includes(null) && !hasFailed.value ? received : null;
+        return values.includes(undefined) && !values.includes(null) && !hasFailed.value ? received.value : null;
     });
 
     return {

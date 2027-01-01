@@ -1,4 +1,4 @@
-import { computed, ref, shallowRef, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useEventQuery } from './useEventQuery.js';
 import { useFiguresRequest } from './useFiguresRequest.js';
 import { useHandover } from './useKept.js';
@@ -22,11 +22,11 @@ export function useOpenRow(props) {
     );
 
     // { opened, period } of the same row before the page changed to another period.
-    const before = shallowRef(useHandover('opened', () => {
+    const before = useHandover('opened', () => {
         const { opened, period } = openRow.value;
 
         return opened ? { opened, period } : null;
-    }));
+    });
 
     const openRow = computed(() => {
         const isOfThisRow = clicked.value === undefined && (props.opened === null || props.opened?.id === open.value);
