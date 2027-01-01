@@ -218,3 +218,32 @@ it('refuses a right code when two-factor login was turned off a moment ago', fun
 
     app(VerifyTwoFactorAction::class)($this->user, new TwoFactorDto(twoFactorCode(SECRET), false));
 })->throws(ValidationException::class);
+
+it('takes 20 wrong codes of an account in a day, then only a recovery code', function (string $cache): void {
+    config(['cache.default' => $cache]);
+    ($this->storeRecoveryCodes)('abcdefgh234567ab', 'zzzzyyyyxxxxwwww');
+    $wrong = fn (string $field = 'code') => ($this->pending)()->post('/two-factor', [$field => $field === 'code' ? '000000' : 'aaaa-aaaa-aaaa-aaaa']);
+
+    foreach (range(1, 20) as $number) {
+        $wrong()->assertSessionHasErrors(['code' => 'That code is wrong or was already used.']);
+        // Neither of these counts, and the right code takes back none of the wrong ones.
+        $wrong('recovery_code')->assertSessionHasErrors(['recovery_code' => 'That code is wrong or was already used.']);
+
+        if ($number === 10) {
+            ($this->pending)()->post('/two-factor', ['code' => twoFactorCode(SECRET)])->assertSessionHasNoErrors();
+        }
+
+        $this->travel(61)->seconds();
+    }
+
+    $browser = ($this->pending)();
+    $browser->post('/two-factor', ['code' => twoFactorCode(SECRET)])->assertSessionHasErrors([
+        'code' => 'Too many wrong codes for this account today. Use a recovery code, or try again in 24 hours.',
+    ]);
+    $browser->get('/profile')->assertRedirect('/login');
+    $browser->post('/two-factor', ['recovery_code' => 'abcd-efgh-2345-67ab'])->assertSessionHasNoErrors();
+    $browser->get('/profile')->assertOk();
+
+    $this->travel(24)->hours();
+    ($this->pending)()->post('/two-factor', ['code' => twoFactorCode(SECRET)])->assertSessionHasNoErrors();
+})->with(['array', 'database']);

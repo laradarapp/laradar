@@ -15,6 +15,14 @@ use Illuminate\Validation\ValidationException;
  */
 final readonly class LoginAction
 {
+    /**
+     * For one network, whatever addresses it tries. Only failures count, so an office behind one address can log in at the
+     * same time, and 50 of its people may mistype within ten minutes. It leaves somebody who guesses 7,200 attempts a day.
+     */
+    private const int NETWORK_ATTEMPTS = 50;
+
+    private const int NETWORK_SECONDS = 600;
+
     public function __construct(
         private Hasher $hasher,
         private LimitAttemptsAction $limitAttempts,
@@ -27,6 +35,9 @@ final readonly class LoginAction
     {
         $key = "login:{$dto->email}|{$dto->ipAddress}";
         ($this->limitAttempts)($key, 'email');
+        // After the other, so that what that one refuses does not count for everybody else there.
+        $networkKey = "login:{$this->network($dto->ipAddress)}";
+        ($this->limitAttempts)($networkKey, 'email', self::NETWORK_ATTEMPTS, self::NETWORK_SECONDS);
 
         $user = $this->userWithPassword($dto);
 
@@ -42,8 +53,23 @@ final readonly class LoginAction
         }
 
         $this->limitAttempts->clear($key);
+        // Not cleared: an account of one's own would otherwise give new attempts at the others.
+        $this->limitAttempts->takeBack($networkKey, self::NETWORK_SECONDS);
 
         return $user;
+    }
+
+    /**
+     * An IPv4 address, or the first 64 bits of an IPv6 address, within which a single computer can choose any other.
+     */
+    private function network(string $ipAddress): string
+    {
+        $bytes = @inet_pton($ipAddress);
+
+        // IPv4 within IPv6 (::ffff:192.0.2.1) is all in one such network.
+        return $bytes === false || strlen($bytes) === 4 || str_starts_with($bytes, str_repeat("\0", 10)."\xff\xff")
+            ? $ipAddress
+            : inet_ntop(substr($bytes, 0, 8).str_repeat("\0", 8)).'/64';
     }
 
     /**

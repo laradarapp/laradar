@@ -15,6 +15,14 @@ use SensitiveParameter;
  */
 final readonly class VerifyTwoFactorAction
 {
+    /**
+     * Wrong codes of an app in a day. Three of a million codes are right at any moment, so with five a minute alone somebody
+     * would guess one in about 46 days. With 20 a day it takes 45 years.
+     */
+    private const int WRONG_CODES = 20;
+
+    private const int DAY_IN_SECONDS = 86_400;
+
     public function __construct(
         private LimitAttemptsAction $limitAttempts,
         private FindCodeStepAction $findCodeStep,
@@ -31,6 +39,15 @@ final readonly class VerifyTwoFactorAction
         // otherwise take the count back when it fails.
         $key = "two-factor:{$user->id}";
         ($this->limitAttempts)($key, $field);
+        $dailyKey = "two-factor-day:{$user->id}";
+
+        // Recovery codes are too long to guess, and are the way in once this is reached.
+        if (! $dto->isRecoveryCode) {
+            ($this->limitAttempts)(
+                $dailyKey, $field, self::WRONG_CODES, self::DAY_IN_SECONDS,
+                'Too many wrong codes for this account today. Use a recovery code, or try again in',
+            );
+        }
 
         $isRight = DB::transaction(function () use ($user, $dto): bool {
             // Two requests with the same code would otherwise both find it unused.
@@ -48,6 +65,11 @@ final readonly class VerifyTwoFactorAction
         }
 
         $this->limitAttempts->clear($key);
+
+        // Not cleared, or every login of the owner would give somebody else who knows the password a new day.
+        if (! $dto->isRecoveryCode) {
+            $this->limitAttempts->takeBack($dailyKey, self::DAY_IN_SECONDS);
+        }
     }
 
     private function useCode(User $user, #[SensitiveParameter] string $code): bool

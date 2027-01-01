@@ -8,8 +8,8 @@ use Illuminate\Cache\RateLimiter;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Allows five attempts a minute at something that can be guessed. Call it before checking the attempt: parallel ones
- * could otherwise slip past the limit.
+ * Allows so many attempts in a time, five a minute unless the caller says otherwise. Call it before checking the attempt:
+ * parallel ones could otherwise slip past the limit.
  */
 final readonly class LimitAttemptsAction
 {
@@ -22,18 +22,31 @@ final readonly class LimitAttemptsAction
     /**
      * @param  string  $key  what is attempted, and by whom
      * @param  string  $field  the form field that shows the refusal
+     * @param  int  $seconds  how long an attempt counts, from the first one on
+     * @param  string  $refusal  what is said before the time to wait
      *
      * @throws ValidationException
      */
-    public function __invoke(string $key, string $field): void
-    {
+    public function __invoke(
+        string $key,
+        string $field,
+        int $attempts = self::MAX_ATTEMPTS,
+        int $seconds = self::DECAY_SECONDS,
+        string $refusal = 'Too many attempts. Try again in',
+    ): void {
         $key = $this->hash($key);
 
-        if ($this->limiter->hit($key, self::DECAY_SECONDS) > self::MAX_ATTEMPTS) {
-            throw ValidationException::withMessages([
-                $field => "Too many attempts. Try again in {$this->limiter->availableIn($key)} seconds.",
-            ]);
+        if ($this->limiter->hit($key, $seconds) > $attempts) {
+            throw ValidationException::withMessages([$field => "{$refusal} {$this->wait($this->limiter->availableIn($key))}."]);
         }
+    }
+
+    /**
+     * Takes back the count of one attempt that was right, where the wrong ones before it still count.
+     */
+    public function takeBack(string $key, int $seconds): void
+    {
+        $this->limiter->decrement($this->hash($key), $seconds);
     }
 
     /**
@@ -42,6 +55,15 @@ final readonly class LimitAttemptsAction
     public function clear(string $key): void
     {
         $this->limiter->clear($this->hash($key));
+    }
+
+    private function wait(int $seconds): string
+    {
+        return match (true) {
+            $seconds <= 120 => "{$seconds} seconds",
+            $seconds <= 7_200 => ceil($seconds / 60).' minutes',
+            default => ceil($seconds / 3_600).' hours',
+        };
     }
 
     /**

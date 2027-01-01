@@ -165,3 +165,50 @@ it('offers no registration', function (): void {
     expect(array_filter(array_keys(Route::getRoutes()->getRoutesByName()), fn (string $name): bool => str_contains($name, 'register')))
         ->toBe([]);
 });
+
+it('limits the failures of one network, whatever addresses it tries', function (): void {
+    $from = fn (string $ip, string $email, string $password = 'wrong') => $this->withServerVariables(['REMOTE_ADDR' => $ip])
+        ->post('/login', ['email' => $email, 'password' => $password]);
+    $this->freezeSecond();
+
+    // All within one network of 64 bits. A login that is right does not count, and takes none of the others back.
+    foreach (range(1, 50) as $number) {
+        $from(sprintf('2001:db8:1:2:%x::1', $number), "nobody-{$number}@acme.example")
+            ->assertSessionHasErrors(['email' => 'That email address and password do not match an account.']);
+
+        if ($number % 10 === 5) {
+            $from('2001:db8:1:2::7', 'maya@acme.example', 'a-long-password')->assertSessionHasNoErrors();
+            $this->post('/logout');
+        }
+    }
+
+    $from('2001:db8:1:2:ffff::1', 'maya@acme.example', 'a-long-password')
+        ->assertSessionHasErrors(['email' => 'Too many attempts. Try again in 10 minutes.']);
+    $this->assertGuest();
+
+    // Another network, and the same one later.
+    $from('2001:db8:1:3::1', 'maya@acme.example', 'a-long-password')->assertSessionHasNoErrors();
+    $this->post('/logout');
+    $this->travel(601)->seconds();
+    $from('2001:db8:1:2::1', 'maya@acme.example', 'a-long-password')->assertSessionHasNoErrors();
+});
+
+it('counts every IPv4 address by itself, also within IPv6', function (string $first, string $second): void {
+    foreach (range(1, 50) as $number) {
+        $this->withServerVariables(['REMOTE_ADDR' => $first])->post('/login', ['email' => "nobody-{$number}@acme.example", 'password' => 'wrong']);
+    }
+
+    $attempt = fn (string $ip) => $this->withServerVariables(['REMOTE_ADDR' => $ip])
+        ->post('/login', ['email' => 'maya@acme.example', 'password' => 'a-long-password']);
+
+    $attempt($first)->assertSessionHasErrors('email');
+    $attempt($second)->assertSessionHasNoErrors();
+})->with([['192.0.2.1', '192.0.2.2'], ['::ffff:192.0.2.1', '::ffff:192.0.2.2']]);
+
+it('does not count for the network what one address and account were refused', function (): void {
+    foreach (range(1, 60) as $ignored) {
+        ($this->attempt)('nobody@acme.example', 'wrong');
+    }
+
+    ($this->attempt)('maya@acme.example', 'a-long-password')->assertSessionHasNoErrors();
+});
