@@ -7,6 +7,8 @@ namespace App\Services\ClickHouse;
 use ClickHouseDB\Client;
 use ClickHouseDB\Exception\DatabaseException;
 use ClickHouseDB\Transport\StreamWrite;
+use Closure;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 use RuntimeException;
 use Throwable;
@@ -39,10 +41,27 @@ final readonly class ClickHouse
     private const string ONE_BLOCK = 'max_insert_block_size = 2000000, max_insert_block_size_bytes = 0, '
         .'min_insert_block_size_rows = 2000000, min_insert_block_size_bytes = 0';
 
+    /** The hours that a batch touches. The same for what is deleted and for what must be gone. */
+    private const string SUMMARY = 'environment_uuid IN {environments:Array(UUID)} AND source IN {sources:Array(String)} '
+        .'AND bucket IN {hours:Array(UInt32)}';
+
+    /** How the query_id of every insert, delete and rebuild of the drainer begins. */
+    private const string DRAINER = 'laradar-drain:';
+
     private Client $client;
 
-    public function __construct(string $host, int $port, string $database, string $username, string $password)
-    {
+    /**
+     * @param  Closure|null  $afterStatement  for the tests that kill the drainer: called after every insert, every delete
+     *                                        from the summary and every statement that makes a part of it again
+     */
+    public function __construct(
+        string $host,
+        int $port,
+        string $database,
+        string $username,
+        string $password,
+        private ?Closure $afterStatement = null,
+    ) {
         $this->client = new Client(
             ['host' => $host, 'port' => $port, 'username' => $username, 'password' => $password],
             ['database' => $database],
@@ -71,9 +90,13 @@ final readonly class ClickHouse
      * The table and token are part of the SQL: they must come from our own constants and UUIDs, never from
      * a payload.
      *
+     * An answer does not prove that the rows are there: ClickHouse writes a token down before it puts the rows in their
+     * place, so after a kill between the two it takes the same insert for a known one. See RepairBatchAction.
+     *
      * @param  iterable<array<string, mixed>>  $rows
+     * @param  string|null  $drainBatch  the drain batch of the rows, by which unfinishedStatements() finds this insert
      */
-    public function insert(string $table, iterable $rows, string $deduplicationToken): void
+    public function insert(string $table, iterable $rows, string $deduplicationToken, ?string $drainBatch = null): void
     {
         $stream = fopen('php://temp', 'w+b');
         $isEmpty = true;
@@ -109,11 +132,231 @@ final readonly class ClickHouse
 
         $this->client->setTimeout(self::PIPELINE_SECONDS);
 
+        if ($drainBatch !== null) {
+            // The client takes no settings for a single call of this method.
+            $this->client->settings()->set('query_id', $this->statementId($drainBatch, $table));
+        }
+
         try {
             $this->client->streamWrite(new StreamWrite($stream), $sql);
         } catch (Throwable $exception) {
-            throw $this->withoutMessage("Insert into {$table}", $exception);
+            throw $this->withoutMessage("Insert into {$table}", $exception, neverQuarantines: false);
+        } finally {
+            // Without a value it is left out of the next request.
+            $this->client->settings()->set('query_id', null);
         }
+
+        $this->stated();
+    }
+
+    /**
+     * Finds what ClickHouse still does for the drainer: statements that an earlier attempt or an earlier process sent, also
+     * those of a release that did not name them, and deletions from the summary.
+     *
+     * An insert is visible only once about 256 KB of its rows have arrived. One that was cut off before stores nothing.
+     *
+     * @return list<array<string, string|float>> for the log: a query_id or a mutation with its table, for how many seconds
+     *                                           it has run, and the name of the error that holds a mutation up
+     *
+     * @throws ClickHouseException also when this user may not read these system tables
+     */
+    public function unfinishedStatements(): array
+    {
+        $statements = $this->read(
+            "SELECT query_id, round(elapsed, 1) AS seconds FROM system.processes
+            WHERE current_database = currentDatabase() AND (
+                startsWith(query_id, {prefix:String})
+                OR query_kind = 'Insert' AND position(query, 'insert_deduplication_token') > 0
+            ) ORDER BY elapsed DESC",
+            ['prefix' => self::DRAINER],
+        );
+        $mutations = $this->read(
+            "SELECT mutation_id, dateDiff('second', create_time, now()) AS seconds, latest_fail_error_code_name AS error
+            FROM system.mutations
+            WHERE database = currentDatabase() AND table = 'event_rollups' AND NOT is_done ORDER BY create_time",
+        );
+
+        return [
+            ...array_map(fn (array $row): array => [
+                'query_id' => $row['query_id'], 'elapsed' => (float) $row['seconds'],
+            ], $statements),
+            ...array_map(fn (array $row): array => [
+                'mutation' => $row['mutation_id'], 'table' => 'event_rollups', 'elapsed' => (float) $row['seconds'], 'error' => $row['error'],
+            ], $mutations),
+        ];
+    }
+
+    /**
+     * @return string the day by ClickHouse's own clock, in UTC, by which it deletes what is past the retention
+     */
+    public function today(): string
+    {
+        return $this->read("SELECT toString(toDate(now('UTC'))) AS today")[0]['today'];
+    }
+
+    /**
+     * Counts how often events are stored that are equal to the given ones in environment, group, time and execution.
+     *
+     * The table is part of the SQL: it must come from our own constants.
+     *
+     * @param  list<array{environment_uuid: string, group_hash: string|null, timestamp: string, execution: string}>  $events
+     *                                                                                                                        the execution as MD5 of its id, and null for the group in a table without one. At most
+     *                                                                                                                        200, because they travel in the URL
+     * @return list<int> a number for each, in the same order
+     */
+    public function countEqual(string $table, array $events): array
+    {
+        $hasGroup = isset($events[0]['group_hash']);
+        $group = $hasGroup ? 'group_hash, ' : '';
+        $groups = $hasGroup ? '{groups:Array(FixedString(32))}, ' : '';
+
+        $rows = $this->read(
+            'SELECT toString(environment_uuid) AS found_environment, '.($hasGroup ? 'toString(group_hash)' : "''")." AS found_group,
+                toString(timestamp) AS found_time, lower(hex(MD5(execution_id))) AS found_execution, toUInt32(count()) AS number
+            FROM {$table}
+            WHERE (environment_uuid, {$group}timestamp) IN arrayZip({environments:Array(UUID)}, {$groups}{times:Array(DateTime64(6, 'UTC'))})
+                AND toDate(timestamp) IN {days:Array(Date)} AND lower(hex(MD5(execution_id))) IN {executions:Array(String)}
+            GROUP BY found_environment, found_group, found_time, found_execution",
+            [
+                'environments' => array_column($events, 'environment_uuid'),
+                'times' => array_column($events, 'timestamp'),
+                'days' => $this->days(array_column($events, 'timestamp')),
+                'executions' => array_values(array_unique(array_column($events, 'execution'))),
+                ...$hasGroup ? ['groups' => array_column($events, 'group_hash')] : [],
+            ],
+        );
+        $numbers = [];
+
+        foreach ($rows as $row) {
+            $numbers["{$row['found_environment']} {$row['found_group']} {$row['found_time']} {$row['found_execution']}"] = (int) $row['number'];
+        }
+
+        return array_map(
+            fn (array $event): int => $numbers["{$event['environment_uuid']} {$event['group_hash']} {$event['timestamp']} {$event['execution']}"] ?? 0,
+            $events,
+        );
+    }
+
+    /**
+     * Counts all rows of some environments on some days.
+     *
+     * The table and column are part of the SQL: they must come from our own constants.
+     *
+     * @param  string  $column  that dates the rows
+     * @param  list<string>  $environmentUuids
+     * @param  list<string>  $days
+     * @return array<string, array<string, int>> by day and environment. Without rows there is no entry
+     */
+    public function countRows(string $table, string $column, array $environmentUuids, array $days): array
+    {
+        $numbers = [];
+
+        foreach ($this->read(
+            "SELECT toString(toDate({$column})) AS day, toString(environment_uuid) AS environment, toUInt32(count()) AS number
+            FROM {$table} WHERE environment_uuid IN {environments:Array(UUID)} AND toDate({$column}) IN {days:Array(Date)}
+            GROUP BY day, environment",
+            ['environments' => $environmentUuids, 'days' => $days],
+        ) as $row) {
+            $numbers[$row['day']][$row['environment']] = (int) $row['number'];
+        }
+
+        return $numbers;
+    }
+
+    /**
+     * Deletes hours of the summary, and returns before they are gone: ClickHouse works on every part of the table, which
+     * can take minutes. Ask unfinishedStatements() until it has finished, and then countSummary().
+     *
+     * @param  list<string>  $environmentUuids
+     * @param  list<string>  $sources
+     * @param  list<int>  $hours  the start of each, in seconds since the epoch
+     */
+    public function deleteSummary(array $environmentUuids, array $sources, array $hours, string $drainBatch): void
+    {
+        $this->client->setTimeout(self::PIPELINE_SECONDS);
+
+        try {
+            $this->client->writeWithParams(
+                'DELETE FROM event_rollups WHERE '.self::SUMMARY.' SETTINGS lightweight_deletes_sync = 0',
+                ['environments' => $environmentUuids, 'sources' => $sources, 'hours' => $hours],
+                querySettings: ['query_id' => $this->statementId($drainBatch, 'event_rollups')],
+            );
+        } catch (Throwable $exception) {
+            throw $this->withoutMessage('Deletion from event_rollups', $exception);
+        }
+
+        $this->stated();
+    }
+
+    /**
+     * @param  list<string>  $environmentUuids
+     * @param  list<string>  $sources
+     * @param  list<int>  $hours  the start of each, in seconds since the epoch
+     * @return int the rows, not the events, that the summary has for these hours
+     */
+    public function countSummary(array $environmentUuids, array $sources, array $hours): int
+    {
+        return (int) $this->read(
+            'SELECT toUInt32(count()) AS number FROM event_rollups WHERE '.self::SUMMARY,
+            ['environments' => $environmentUuids, 'sources' => $sources, 'hours' => $hours],
+        )[0]['number'];
+    }
+
+    /**
+     * Fills hours of the summary from the events, with the query of one of its views. What is there already is counted twice,
+     * so delete it first.
+     *
+     * The view, the table, the source and the environments are part of the SQL: they must come from our own constants and
+     * from the names of batches.
+     *
+     * @param  string  $table  that the view reads
+     * @param  list<string>  $environmentUuids
+     * @param  non-empty-list<int>  $hours  of one day: the start of each, in seconds since the epoch
+     * @param  int  $slices  to take only the groups of one of so many parts, which needs less memory
+     */
+    public function rebuildSummary(
+        string $view,
+        string $table,
+        string $source,
+        array $environmentUuids,
+        array $hours,
+        string $drainBatch,
+        int $slices = 1,
+        int $slice = 0,
+    ): void {
+        // As ClickHouse has it, because that is what filled the other hours.
+        $select = $this->read(
+            'SELECT as_select FROM system.tables WHERE database = currentDatabase() AND name = {view:String}',
+            ['view' => $view],
+        )[0]['as_select'] ?? throw new ClickHouseException("The view {$view} is missing.", 0, null);
+
+        // INSERT … SELECT goes by position, not by name.
+        $columns = implode(', ', array_column($this->read("DESCRIBE ({$select})"), 'name'));
+
+        $sliceOf = fn (string $group): string => $slices === 1 ? '' : " AND cityHash64({$group}) % {$slices} = {$slice}";
+
+        // Only so that little is read: ClickHouse ignores a filter for a table that the query does not have. What is stored
+        // is decided by the condition outside.
+        $filter = "environment_uuid IN ('".implode("', '", $environmentUuids)."') AND timestamp >= toDateTime64(".min($hours).", 6, 'UTC')"
+            .' AND timestamp < toDateTime64('.(max($hours) + 3_600).", 6, 'UTC')"
+            .$sliceOf($source === 'user' ? 'lower(hex(MD5(user)))' : 'group_hash');
+
+        $this->client->setTimeout(self::PIPELINE_SECONDS);
+
+        try {
+            $this->client->writeWithParams(
+                "INSERT INTO event_rollups ({$columns}) SELECT {$columns} FROM ({$select})
+                WHERE environment_uuid IN {environments:Array(UUID)} AND bucket IN {hours:Array(UInt32)}{$sliceOf('group_hash')}
+                SETTINGS async_insert = 0, deduplicate_insert_select = 'disable',
+                    additional_table_filters = {'{$table}': '".addcslashes($filter, "\\'")."'}",
+                ['environments' => $environmentUuids, 'hours' => $hours],
+                querySettings: ['query_id' => $this->statementId($drainBatch, 'event_rollups')],
+            );
+        } catch (Throwable $exception) {
+            throw $this->withoutMessage("Insert into event_rollups from {$table}", $exception);
+        }
+
+        $this->stated();
     }
 
     /**
@@ -162,23 +405,21 @@ final readonly class ClickHouse
      * environment could suppress another's batch.
      *
      * @param  list<array{string, string}>  $batches  pairs of environment UUID and batch id
+     * @param  string|null  $receivedAt  to find only the receipts of this time: a replay has one of its own
      * @return list<array{string, string}> the pairs that have a receipt
      */
-    public function storedBatches(array $batches): array
+    public function storedBatches(array $batches, ?string $receivedAt = null): array
     {
-        $sql = 'SELECT DISTINCT environment_uuid, batch_id FROM ingest_receipts WHERE (environment_uuid, batch_id) '
-            .'IN arrayZip({environment_uuids:Array(UUID)}, {batch_ids:Array(UUID)})';
-
-        $this->client->setTimeout(self::PIPELINE_SECONDS);
-
-        try {
-            $rows = $this->client->selectWithParams($sql, [
+        $rows = $this->read(
+            'SELECT DISTINCT environment_uuid, batch_id FROM ingest_receipts WHERE (environment_uuid, batch_id) '
+                .'IN arrayZip({environment_uuids:Array(UUID)}, {batch_ids:Array(UUID)})'
+                .($receivedAt === null ? '' : " AND received_at = {received_at:DateTime64(3, 'UTC')}"),
+            [
                 'environment_uuids' => array_column($batches, 0),
                 'batch_ids' => array_column($batches, 1),
-            ])->rows();
-        } catch (Throwable $exception) {
-            throw $this->withoutSql($exception);
-        }
+                ...$receivedAt === null ? [] : ['received_at' => $receivedAt],
+            ],
+        );
 
         return array_map(fn (array $row): array => [$row['environment_uuid'], $row['batch_id']], $rows);
     }
@@ -274,12 +515,54 @@ final readonly class ClickHouse
         }
     }
 
+    /**
+     * Reads for the drainer, which can wait longer than a page.
+     *
+     * @param  array<string, string|list<string>|list<int>>  $values
+     * @return list<array<string, mixed>>
+     */
+    private function read(string $sql, array $values = []): array
+    {
+        $this->client->setTimeout(self::PIPELINE_SECONDS);
+
+        try {
+            return $this->client->selectWithParams($sql, $values)->rows();
+        } catch (Throwable $exception) {
+            throw $this->withoutSql($exception);
+        }
+    }
+
+    /**
+     * New for every statement, because ClickHouse refuses an id that is in use.
+     */
+    private function statementId(string $drainBatch, string $table): string
+    {
+        return self::DRAINER."{$drainBatch}:{$table}:".Str::uuid7();
+    }
+
+    private function stated(): void
+    {
+        if ($this->afterStatement !== null) {
+            ($this->afterStatement)();
+        }
+    }
+
+    /**
+     * @param  list<string>  $times
+     * @return list<string>
+     */
+    private function days(array $times): array
+    {
+        return array_values(array_unique(array_map(fn (string $time): string => substr($time, 0, 10), $times)));
+    }
+
     private function withoutSql(Throwable $exception): ClickHouseException
     {
         return new ClickHouseException(
             explode("\nIN:", $exception->getMessage(), 2)[0],
             $exception->getCode(),
             $this->errorName($exception),
+            neverQuarantines: true,
         );
     }
 
@@ -288,7 +571,7 @@ final readonly class ClickHouse
      *
      * @param  string  $what  was tried
      */
-    private function withoutMessage(string $what, Throwable $exception): ClickHouseException
+    private function withoutMessage(string $what, Throwable $exception, bool $neverQuarantines = true): ClickHouseException
     {
         $name = $this->errorName($exception);
 
@@ -296,6 +579,7 @@ final readonly class ClickHouse
             "{$what} failed with error {$exception->getCode()} (".($name ?? 'no ClickHouse error name').').',
             $exception->getCode(),
             $name,
+            $neverQuarantines,
         );
     }
 

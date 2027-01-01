@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Actions\Ingest\FindMissingTablesAction;
 use App\DTOs\Events\RequestEventDto;
 use App\Services\ClickHouse\ClickHouse;
 use Illuminate\Support\Arr;
@@ -317,3 +318,139 @@ it('agrees with the raw events', function (string $source, string $raw, array $t
         ->and(count($expected))->toBeGreaterThan(10)
         ->and(array_sum(array_column($expected, 'events')))->toBe(1_500 * count($tables));
 })->with('summarised events');
+
+it('is the same when it is made again from the events', function (string $source, string $raw, array $tables, int $slices): void {
+    foreach ($tables as $table => $changes) {
+        app(ClickHouse::class)->insert(
+            $table,
+            array_map(fn (): array => Arr::except(
+                ($this->randomRow)([...$changes(), 'execution_id' => (string) Str::uuid7()]),
+                $table === 'log_events' ? ['group_hash'] : [],
+            ), range(1, 500)),
+            Str::uuid7().":{$table}",
+        );
+    }
+
+    $clickHouse = app(ClickHouse::class);
+    $summary = fn (): array => $this->clickHouseRows(<<<SQL
+        SELECT source, group_hash, outcome, toUnixTimestamp(bucket) AS hour, any(r.labels) AS labels, sum(r.events) AS events,
+               sum(r.duration_sum) AS duration_sum, max(r.duration_max) AS duration_max, max(r.last_seen) AS last_seen,
+               uniqMerge(r.unique_users) AS users, max(r.latest_message) AS latest_message,
+               arrayMap(x -> round(x), quantilesTDigestMerge(0.95, 0.99)(r.duration_quantiles)) AS quantiles
+        FROM event_rollups AS r WHERE environment_uuid = '{$this->environmentUuid}'
+        GROUP BY source, group_hash, outcome, hour ORDER BY source, group_hash, outcome, hour
+        SQL);
+    $before = $summary();
+    $hours = array_values(array_unique(array_column($before, 'hour')));
+    $sources = array_values(array_unique(array_column($before, 'source')));
+    $days = [];
+
+    foreach ($hours as $hour) {
+        $days[gmdate('Y-m-d', $hour)][] = $hour;
+    }
+
+    $clickHouse->deleteSummary([$this->environmentUuid], $sources, $hours, (string) Str::uuid7());
+
+    while ($clickHouse->unfinishedStatements() !== []) {
+        usleep(5_000);
+    }
+
+    expect($clickHouse->countSummary([$this->environmentUuid], $sources, $hours))->toBe(0);
+
+    foreach (FindMissingTablesAction::SOURCES as $view => [$table, $viewSource]) {
+        if (in_array($viewSource, $sources, true)) {
+            foreach ($days as $hoursOfDay) {
+                // Lines of a log have no group, by which the others are divided.
+                if ($viewSource === 'log') {
+                    foreach (array_chunk($hoursOfDay, (int) ceil(count($hoursOfDay) / $slices)) as $some) {
+                        $clickHouse->rebuildSummary($view, $table, $viewSource, [$this->environmentUuid], $some, (string) Str::uuid7());
+                    }
+
+                    continue;
+                }
+
+                for ($slice = 0; $slice < $slices; $slice++) {
+                    $clickHouse->rebuildSummary(
+                        $view, $table, $viewSource, [$this->environmentUuid], $hoursOfDay, (string) Str::uuid7(), $slices, $slice,
+                    );
+                }
+            }
+        }
+    }
+
+    $after = $summary();
+
+    expect(count($before))->toBeGreaterThan(5)
+        ->and(Arr::map($after, fn (array $row): array => Arr::except($row, 'quantiles')))
+        ->toBe(Arr::map($before, fn (array $row): array => Arr::except($row, 'quantiles')));
+
+    foreach ($before as $index => $row) {
+        foreach ($row['quantiles'] as $position => $quantile) {
+            // ClickHouse reads the events in another order.
+            expect($after[$index]['quantiles'][$position])->toEqualWithDelta($quantile, 1 + 0.01 * $quantile);
+        }
+    }
+})->with('summarised events')->with(['at once' => 1, 'in three parts' => 3]);
+
+it('reads only the events of the batch for it, and stores nothing else when that fails', function (string $view, string $table, string $source): void {
+    $others = (string) Str::uuid();
+    $hour = now()->startOfHour()->getTimestamp();
+    $fill = fn (string $environmentUuid, int $count) => app(ClickHouse::class)->statement(
+        "INSERT INTO {$table} (environment_uuid, timestamp, user)
+        SELECT '{$environmentUuid}', toDateTime64({$hour}, 6, 'UTC'), '7' FROM numbers({$count})",
+    );
+    $fill($others, 50_000);
+    $fill($this->environmentUuid, 3);
+    $summarised = fn (string $environmentUuid): int => (int) $this->clickHouseRows(
+        "SELECT sum(events) AS number FROM event_rollups WHERE environment_uuid = '{$environmentUuid}' AND source = '{$source}'",
+    )[0]['number'];
+    $client = $this->watchClickHouse();
+    $rebuild = fn () => app(ClickHouse::class)->rebuildSummary($view, $table, $source, [$this->environmentUuid], [$hour], (string) Str::uuid7());
+
+    try {
+        $rebuild();
+
+        expect((int) $client->answer->summary('read_rows'))->toBeGreaterThan(0)->toBeLessThan(40_000)
+            // Nothing was deleted before.
+            ->and($summarised($this->environmentUuid))->toBe(6)
+            ->and($summarised($others))->toBe(50_000);
+
+        // A filter that lets nothing through shows whether ClickHouse applies it. It does not say when a name is unknown, and
+        // then the condition outside still keeps the events of others out.
+        $filterBy = fn (string $name): Closure => fn (string $sql): string => preg_replace(
+            '/additional_table_filters = \\{.*\\}/s', "additional_table_filters = {'{$name}': '0'}", $sql,
+        );
+        $client->before = $filterBy($table);
+        $rebuild();
+
+        expect($summarised($this->environmentUuid))->toBe(6);
+
+        $client->before = $filterBy('unknown');
+        $rebuild();
+
+        expect($summarised($this->environmentUuid))->toBe(9)
+            ->and($summarised($others))->toBe(50_000);
+    } finally {
+        $this->emptyTables($table);
+    }
+})->with(array_map(
+    fn (string $view, array $reads): array => [$view, ...$reads],
+    array_keys(FindMissingTablesAction::SOURCES), FindMissingTablesAction::SOURCES,
+));
+
+it('is filled by the views that the drainer knows, each from its table and with its source', function (): void {
+    $views = [];
+
+    foreach ($this->clickHouseRows(<<<'SQL'
+        SELECT name, as_select, create_table_query FROM system.tables
+        WHERE database = currentDatabase() AND engine = 'MaterializedView' AND position(create_table_query, '.event_rollups') > 0
+        SQL) as $view) {
+        preg_match('/FROM \w+\.(\w+)/', $view['as_select'], $table);
+        preg_match("/'(\w+)' AS source/", $view['as_select'], $source);
+        $views[$view['name']] = [$table[1], $source[1]];
+    }
+
+    expect($views)->toEqualCanonicalizing(FindMissingTablesAction::SOURCES)
+        ->and(array_keys($views))->toEqualCanonicalizing(array_keys(FindMissingTablesAction::SOURCES))
+        ->and(array_keys(FindMissingTablesAction::SOURCES))->toBe(FindMissingTablesAction::VIEWS);
+});

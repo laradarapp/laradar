@@ -9,7 +9,7 @@ use App\Services\ClickHouse\ClickHouseException;
 
 final readonly class FindMissingTablesAction
 {
-    /** Every view that fills event_rollups. */
+    /** Every view that fills event_rollups. A new one goes into SOURCES too. */
     public const array VIEWS = [
         'request_events_rollup',
         'request_events_user_rollup',
@@ -25,6 +25,24 @@ final readonly class FindMissingTablesAction
         'scheduled_task_events_rollup',
         'mail_events_rollup',
         'notification_events_rollup',
+    ];
+
+    /** The table that each view reads, and the source under which event_rollups holds what it makes of it. */
+    public const array SOURCES = [
+        'request_events_rollup' => ['request_events', 'request'],
+        'request_events_user_rollup' => ['request_events', 'user'],
+        'query_events_rollup' => ['query_events', 'query'],
+        'outgoing_request_events_rollup' => ['outgoing_request_events', 'outgoing_request'],
+        'exception_events_rollup' => ['exception_events', 'exception'],
+        'exception_events_user_rollup' => ['exception_events', 'user'],
+        'cache_events_rollup' => ['cache_events', 'cache_event'],
+        'log_events_rollup' => ['log_events', 'log'],
+        'queued_job_events_rollup' => ['queued_job_events', 'job'],
+        'job_attempt_events_rollup' => ['job_attempt_events', 'job'],
+        'command_events_rollup' => ['command_events', 'command'],
+        'scheduled_task_events_rollup' => ['scheduled_task_events', 'scheduled_task'],
+        'mail_events_rollup' => ['mail_events', 'mail'],
+        'notification_events_rollup' => ['notification_events', 'notification'],
     ];
 
     public function __construct(private ClickHouse $clickHouse) {}

@@ -6,7 +6,11 @@ namespace Tests;
 
 use App\Actions\Ingest\ApplyRetentionAction;
 use App\Actions\Ingest\FindMissingTablesAction;
+use App\DTOs\Events\UnreadableRecordException;
+use App\DTOs\Ingest\RepairPausesDto;
 use App\Services\ClickHouse\ClickHouse;
+use App\Services\Spool\BatchReader;
+use App\Services\Spool\RecordDecoder;
 use App\Services\Spool\SetAsideFile;
 use App\Services\Spool\Spool;
 use App\Services\Spool\SpoolStatus;
@@ -18,6 +22,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Illuminate\Testing\ParallelTesting;
 use PHPUnit\Framework\Assert;
+use ReflectionClass;
 use RuntimeException;
 
 abstract class TestCase extends BaseTestCase
@@ -32,6 +37,8 @@ abstract class TestCase extends BaseTestCase
     private static bool $clickHouseIsReady = false;
 
     private bool $refusesRows = false;
+
+    private ?string $refusingTable = null;
 
     private bool $hasIncompleteDatabase = false;
 
@@ -82,6 +89,184 @@ abstract class TestCase extends BaseTestCase
             afterChange: $afterChange,
             freeBytes: fn (): int|false => $this->freeBytes,
         );
+    }
+
+    /**
+     * A ClickHouse as the application makes it.
+     */
+    public function clickHouse(?Closure $afterStatement = null): ClickHouse
+    {
+        $config = config('laradar.clickhouse');
+
+        return new ClickHouse($config['host'], $config['port'], $config['database'], $config['username'], $config['password'], $afterStatement);
+    }
+
+    /**
+     * Makes the application use a client that keeps what it sends, and returns it.
+     *
+     * @param  Closure|null  $before  see WatchedClient::$before
+     * @param  Closure|null  $afterStatement  see the constructor of ClickHouse
+     */
+    public function watchClickHouse(?Closure $before = null, ?Closure $afterStatement = null): WatchedClient
+    {
+        $config = config('laradar.clickhouse');
+        $client = new WatchedClient(
+            ['host' => $config['host'], 'port' => $config['port'], 'username' => $config['username'], 'password' => $config['password']],
+            ['database' => $config['database']],
+        );
+        $client->before = $before;
+
+        $class = new ReflectionClass(ClickHouse::class);
+        $clickHouse = $class->newInstanceWithoutConstructor();
+        $class->getProperty('client')->setValue($clickHouse, $client);
+        $class->getProperty('afterStatement')->setValue($clickHouse, $afterStatement);
+        $this->app->instance(ClickHouse::class, $clickHouse);
+
+        return $client;
+    }
+
+    /**
+     * The rows that a drainer makes of the readable records of a sealed directory.
+     *
+     * @param  string  $table  also ingest_receipts
+     * @return list<array<string, int|string>>
+     */
+    public function batchRows(string $sealed, string $table): array
+    {
+        $sealedAt = (int) hexdec(substr(str_replace('-', '', basename($sealed)), 0, 12));
+        $rows = [];
+
+        foreach ($this->spool()->sources($sealed) as $source) {
+            [$environmentUuid, $batchId] = $this->spool()->identify($source);
+            $count = 0;
+
+            foreach (app(BatchReader::class)->lines($source) as $line) {
+                try {
+                    $event = app(RecordDecoder::class)->decode($line, $environmentUuid, $sealedAt * 1_000);
+                } catch (UnreadableRecordException) {
+                    continue;
+                }
+
+                $count += $event === null ? 0 : 1;
+
+                if ($event !== null && $event::table() === $table) {
+                    $rows[] = $event->toRow();
+                }
+            }
+
+            if ($table === 'ingest_receipts') {
+                $rows[] = [
+                    'environment_uuid' => $environmentUuid,
+                    'batch_id' => $batchId,
+                    'event_count' => $count,
+                    'received_at' => gmdate('Y-m-d H:i:s', intdiv($sealedAt, 1_000)).sprintf('.%03d', $sealedAt % 1_000),
+                ];
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Leaves a table as a kill between an insert's token and its rows does: ClickHouse knows the token of the batch for these
+     * days and answers that all is well, but the rows are absent. `DROP PART` cannot do this, because it forgets the token.
+     *
+     * @param  list<string>|null  $days  such as 2026-12-31, or all of the batch
+     * @param  int  $number  2 for the token that follows that of the first attempt, and so on
+     */
+    public function rememberToken(string $sealed, string $table, ?array $days = null, int $number = 1): void
+    {
+        $column = $table === 'ingest_receipts' ? 'received_at' : 'timestamp';
+        $dayOf = fn (array $row): string => substr((string) $row[$column], 0, 10);
+        $rows = array_values(array_filter(
+            $this->batchRows($sealed, $table),
+            fn (array $row): bool => $days === null || in_array($dayOf($row), $days, true),
+        ));
+        $decoys = [];
+
+        foreach ($rows as $row) {
+            $decoys[$dayOf($row)] ??= [...$row, 'environment_uuid' => (string) Str::uuid()];
+        }
+
+        Assert::assertCount($days === null ? count($decoys) : count($days), $decoys, "The batch has no rows of {$table} on these days.");
+
+        $token = basename($sealed).":{$table}".($number === 1 ? '' : ":{$number}");
+        // The views do not note the token with this setting. Otherwise the drainer's own inserts would count each event once,
+        // and a summary that is not made again would look right.
+        $insert = fn (array $rows) => $this->clickHouseClient(config('laradar.clickhouse.database'))->write(
+            "INSERT INTO {$table} SETTINGS insert_deduplication_token = '{$token}', async_insert = 0, "
+                ."deduplicate_blocks_in_dependent_materialized_views = 0 FORMAT JSONEachRow\n"
+                .implode("\n", array_map(json_encode(...), $rows)),
+        );
+        $insert(array_values($decoys));
+
+        // ClickHouse runs the views even for rows that it takes for known, so these get an environment of their own.
+        $probe = (string) Str::uuid();
+        $insert(array_map(fn (array $row): array => [...$row, 'environment_uuid' => $probe], $rows));
+        [$stored] = $this->clickHouseRows("SELECT toUInt32(count()) AS number FROM {$table} WHERE environment_uuid = '{$probe}'");
+
+        Assert::assertSame(0, $stored['number'], "ClickHouse does not know the token {$token}.");
+    }
+
+    /**
+     * Deletes the summary of an environment, and keeps its events.
+     */
+    public function loseSummary(string $environmentUuid): void
+    {
+        $this->clickHouseClient(config('laradar.clickhouse.database'))->write(
+            "DELETE FROM event_rollups WHERE environment_uuid = '{$environmentUuid}' SETTINGS lightweight_deletes_sync = 1",
+        );
+
+        [$left] = $this->clickHouseRows("SELECT toUInt32(sum(events)) AS number FROM event_rollups WHERE environment_uuid = '{$environmentUuid}'");
+
+        Assert::assertSame(0, $left['number']);
+    }
+
+    /**
+     * Makes ClickHouse forget every deduplication token of some tables, as a power cut or many newer inserts do.
+     */
+    public function forgetTokens(string ...$tables): void
+    {
+        $client = $this->clickHouseClient(config('laradar.clickhouse.database'));
+
+        foreach ($tables as $table) {
+            $client->write("ALTER TABLE {$table} MODIFY SETTING non_replicated_deduplication_window = 0");
+            $client->write(
+                "ALTER TABLE {$table} MODIFY SETTING non_replicated_deduplication_window = ".($table === 'event_rollups' ? 14_000 : 1_000),
+            );
+        }
+    }
+
+    /**
+     * Begins an insert that ends only when the returned connection is closed, and then stores nothing. ClickHouse shows it
+     * as running, because more than 256 KB of it have arrived.
+     *
+     * @param  string  $sql  its statement up to FORMAT, which takes one column of text
+     * @return resource
+     */
+    public function beginInsert(string $sql, string $queryId): mixed
+    {
+        $config = config('laradar.clickhouse');
+        $connection = stream_socket_client("tcp://{$config['host']}:{$config['port']}");
+        $url = '/?'.http_build_query(['database' => $config['database'], 'query' => "{$sql} FORMAT JSONEachRow", 'query_id' => $queryId]);
+        $rows = str_repeat(json_encode(['text' => str_repeat('x', 1_000)])."\n", 1_000);
+
+        fwrite($connection, "POST {$url} HTTP/1.1\r\nHost: laradar\r\nX-ClickHouse-User: {$config['username']}\r\n"
+            ."X-ClickHouse-Key: {$config['password']}\r\nTransfer-Encoding: chunked\r\n\r\n");
+        fwrite($connection, dechex(strlen($rows))."\r\n{$rows}\r\n");
+
+        $this->waitUntilRunning($queryId, 1);
+
+        return $connection;
+    }
+
+    /**
+     * @param  resource  $connection  from beginInsert()
+     */
+    public function breakOffInsert(mixed $connection, string $queryId): void
+    {
+        fclose($connection);
+        $this->waitUntilRunning($queryId, 0);
     }
 
     /**
@@ -217,11 +402,23 @@ abstract class TestCase extends BaseTestCase
     }
 
     /**
-     * Makes ClickHouse refuse, as bad data, every insert into a table that has a row meeting the condition. The
-     * error comes from a view, so the rows themselves are stored. Ends with acceptAllRows() or the test.
+     * Makes ClickHouse refuse, as bad data, every insert into a table that has a row meeting the condition. Ends with
+     * acceptAllRows() or the test.
+     *
+     * @param  bool  $storesThem  the error comes from a view, so the rows themselves are stored. Otherwise nothing is
      */
-    public function refuseRows(string $table, string $condition): void
+    public function refuseRows(string $table, string $condition, bool $storesThem = true): void
     {
+        if (! $storesThem) {
+            $this->refusingTable = $table;
+            $this->clickHouseClient(config('laradar.clickhouse.database'))->write(
+                "ALTER TABLE {$table} ADD CONSTRAINT ".self::REFUSING_VIEW
+                    ." CHECK if({$condition}, toUInt8(concat('x', toString(environment_uuid))), 1)",
+            );
+
+            return;
+        }
+
         $this->refusesRows = true;
         $this->clickHouseClient(config('laradar.clickhouse.database'))->write(
             'CREATE MATERIALIZED VIEW '.self::REFUSING_VIEW.' ENGINE = Null AS '
@@ -231,6 +428,13 @@ abstract class TestCase extends BaseTestCase
 
     public function acceptAllRows(): void
     {
+        if ($this->refusingTable !== null) {
+            $this->clickHouseClient(config('laradar.clickhouse.database'))->write(
+                "ALTER TABLE {$this->refusingTable} DROP CONSTRAINT IF EXISTS ".self::REFUSING_VIEW,
+            );
+            $this->refusingTable = null;
+        }
+
         $this->clickHouseClient(config('laradar.clickhouse.database'))->write('DROP VIEW IF EXISTS '.self::REFUSING_VIEW.' SYNC');
         $this->refusesRows = false;
     }
@@ -273,11 +477,14 @@ abstract class TestCase extends BaseTestCase
         $this->app->extend(SpoolStatus::class, fn (): SpoolStatus => new SpoolStatus(
             config('laradar.spool.path'), freeBytes: fn (): int|false => $this->freeBytes,
         ));
+        // ClickHouse is never frozen here, so two answers need no time between them. Without a pause at all, the questions
+        // about a deletion would use up the ports of this machine.
+        $this->app->instance(RepairPausesDto::class, new RepairPausesDto(betweenAnswers: 0, whileDeleting: [0.02]));
     }
 
     protected function tearDown(): void
     {
-        if ($this->refusesRows) {
+        if ($this->refusesRows || $this->refusingTable !== null) {
             $this->acceptAllRows();
         }
 
@@ -319,14 +526,31 @@ abstract class TestCase extends BaseTestCase
         $client->write("DROP VIEW IF EXISTS {$database}.".self::REFUSING_VIEW.' SYNC');
 
         $tables = $client->select(
-            "SELECT name FROM system.tables WHERE database = '{$database}' AND engine LIKE '%MergeTree'",
+            "SELECT name, position(create_table_query, '".self::REFUSING_VIEW."') > 0 AS refuses
+            FROM system.tables WHERE database = '{$database}' AND engine LIKE '%MergeTree'",
         )->rows();
 
         foreach ($tables as $table) {
+            if ($table['refuses']) {
+                $client->write("ALTER TABLE {$database}.`{$table['name']}` DROP CONSTRAINT ".self::REFUSING_VIEW);
+            }
+
             $client->write("TRUNCATE TABLE {$database}.`{$table['name']}`");
         }
 
         self::$clickHouseIsReady = true;
+    }
+
+    private function waitUntilRunning(string $queryId, int $expected): void
+    {
+        $giveUpAt = microtime(true) + 20;
+
+        do {
+            usleep(5_000);
+            [$running] = $this->clickHouseRows("SELECT toUInt32(count()) AS number FROM system.processes WHERE query_id = '{$queryId}'");
+        } while ($running['number'] !== $expected && microtime(true) < $giveUpAt);
+
+        Assert::assertSame($expected, $running['number']);
     }
 
     private function incompleteDatabase(): string

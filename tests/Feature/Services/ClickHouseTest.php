@@ -11,6 +11,8 @@ use App\Services\ClickHouse\ClickHouse;
 use App\Services\ClickHouse\ClickHouseException;
 use App\Services\ClickHouse\EventScope;
 use App\Services\ClickHouse\TeamEnvironmentsScope;
+use ClickHouseDB\Exception\DatabaseException;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 
 beforeEach(function (): void {
@@ -201,6 +203,8 @@ it('waits longer for the drainer than for a page', function (Closure $call, int 
     'ping' => [fn (ClickHouse $clickHouse) => $clickHouse->ping(), 10],
     'receipt lookup' => [fn (ClickHouse $clickHouse): array => $clickHouse->storedBatches([]), 120],
     'statement' => [fn (ClickHouse $clickHouse) => $clickHouse->statement('SELECT 1'), 120],
+    'question about statements' => [fn (ClickHouse $clickHouse): array => $clickHouse->unfinishedStatements(), 120],
+    'deletion from the summary' => [fn (ClickHouse $clickHouse) => $clickHouse->deleteSummary([(string) Str::uuid()], ['request'], [0], 'a'), 120],
 ]);
 
 it('makes no request when there are no rows', function (): void {
@@ -444,3 +448,65 @@ it('fails to ping a missing database or server', function (string $database, int
     'missing database' => fn (): array => ['laradar_test_missing', config('laradar.clickhouse.port')],
     'no server' => ['laradar_test', 1],
 ])->throws(ClickHouseException::class);
+
+it('never takes the error of anything but an insert for bad data', function (Closure $call): void {
+    $this->watchClickHouse(fn () => throw DatabaseException::fromClickHouse('MARKER', 6, 'CANNOT_PARSE_TEXT'));
+
+    try {
+        $call(app(ClickHouse::class));
+    } catch (ClickHouseException $exception) {
+    }
+
+    expect($exception ?? null)->toBeInstanceOf(ClickHouseException::class)
+        ->and($exception->getCode())->toBe(6)
+        ->and($exception->isBadData())->toBeFalse();
+})->with([
+    'look' => [fn (ClickHouse $clickHouse): array => $clickHouse->countEqual('request_events', [
+        ['environment_uuid' => 'a', 'group_hash' => 'b', 'timestamp' => 'c', 'execution' => 'd'],
+    ])],
+    'receipts' => [fn (ClickHouse $clickHouse): array => $clickHouse->storedBatches([['a', 'b']])],
+    'deletion' => [fn (ClickHouse $clickHouse) => $clickHouse->deleteSummary(['a'], ['request'], [0], 'b')],
+    'rebuild' => [fn (ClickHouse $clickHouse) => $clickHouse->rebuildSummary('request_events_rollup', 'request_events', 'request', ['a'], [0], 'b')],
+]);
+
+it('knows the errors that a smaller statement may not meet', function (int $code, ?string $name, bool $expected): void {
+    expect((new ClickHouseException('', $code, $name))->isTooLarge())->toBe($expected);
+})->with([
+    [159, 'TIMEOUT_EXCEEDED', true], [241, 'MEMORY_LIMIT_EXCEEDED', true], [CURLE_OPERATION_TIMEDOUT, null, true],
+    [60, 'UNKNOWN_TABLE', false], [28, 'CANNOT_WRITE_TO_OSTREAM', false], [CURLE_COULDNT_CONNECT, null, false],
+]);
+
+it('names the drain batch in the id of its statements, and nothing in any other', function (): void {
+    $client = $this->watchClickHouse();
+    $clickHouse = app(ClickHouse::class);
+
+    $clickHouse->insert('clickhouse_service_test', [['id' => 1]], 'a', 'drain-batch');
+    $clickHouse->insert('clickhouse_service_test', [['id' => 1]], 'b', 'drain-batch');
+    $clickHouse->insert('clickhouse_service_test', [['id' => 1]], 'c');
+    $clickHouse->deleteSummary([(string) Str::uuid()], ['request'], [0], 'drain-batch');
+    $clickHouse->today();
+
+    $ids = array_column($client->sent, 'query_id');
+
+    expect($ids[0])->toStartWith('laradar-drain:drain-batch:clickhouse_service_test:')->not->toBe($ids[1])
+        ->and($ids[3])->toStartWith('laradar-drain:drain-batch:event_rollups:')
+        ->and([$ids[2], $ids[4]])->toBe([null, null]);
+});
+
+it('counts equal events, and never sends the text of one', function (): void {
+    $environmentUuid = (string) Str::uuid();
+    $row = fn (int $daysAgo, string $executionId): array => [
+        'environment_uuid' => $environmentUuid, 'group_hash' => md5('a'), 'execution_id' => $executionId,
+        'timestamp' => now()->subDays($daysAgo)->startOfDay()->addMicroseconds(7)->format('Y-m-d H:i:s.u'),
+    ];
+    $event = fn (array $row): array => [...Arr::except($row, 'execution_id'), 'execution' => md5($row['execution_id'])];
+    $this->clickHouse->insert('request_events', [
+        $row(0, "it's"), $row(0, "it's"), $row(0, 'b'), ...array_map(fn (int $day): array => $row($day, 'c'), range(1, 9)),
+    ], Str::uuid7().':request_events');
+    $client = $this->watchClickHouse();
+
+    expect(app(ClickHouse::class)->countEqual('request_events', [
+        $event($row(0, 'b')), $event($row(0, "it's")), $event($row(0, 'c')), $event($row(1, 'c')), $event($row(10, 'c')),
+    ]))->toBe([1, 2, 0, 1, 0])
+        ->and(json_encode($client->sent[0]))->not->toContain("it's");
+});

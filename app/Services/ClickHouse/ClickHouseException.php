@@ -26,8 +26,21 @@ final class ClickHouseException extends RuntimeException
         376, // CANNOT_PARSE_UUID
     ];
 
-    public function __construct(string $message, int $code, public readonly ?string $errorName)
-    {
+    /** What the error says about a statement that was too large for the time or the memory of the server. */
+    private const array TOO_LARGE_CODES = [
+        159, // TIMEOUT_EXCEEDED
+        241, // MEMORY_LIMIT_EXCEEDED
+    ];
+
+    /**
+     * @param  bool  $neverQuarantines  for everything but sending rows: whatever its code, the batch must be tried again
+     */
+    public function __construct(
+        string $message,
+        int $code,
+        public readonly ?string $errorName,
+        private readonly bool $neverQuarantines = false,
+    ) {
         parent::__construct($message, $code);
     }
 
@@ -36,6 +49,24 @@ final class ClickHouseException extends RuntimeException
      */
     public function isBadData(): bool
     {
-        return $this->errorName !== null && in_array($this->code, self::BAD_DATA_CODES, true);
+        return ! $this->neverQuarantines && $this->errorName !== null && in_array($this->code, self::BAD_DATA_CODES, true);
+    }
+
+    /**
+     * Whether smaller statements could succeed. Without a name the code is curl's, whose own timeout is 28.
+     */
+    public function isTooLarge(): bool
+    {
+        return $this->errorName === null
+            ? $this->code === CURLE_OPERATION_TIMEDOUT
+            : in_array($this->code, self::TOO_LARGE_CODES, true);
+    }
+
+    /**
+     * Whether the user of ClickHouse lacks a right.
+     */
+    public function isDenied(): bool
+    {
+        return $this->errorName !== null && $this->code === 497; // ACCESS_DENIED
     }
 }
