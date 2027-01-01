@@ -176,6 +176,9 @@ it('opens the whole of a query with its figures over the period, also when other
         $query('select 1', 30),
         $query('select 1', 10),
         $query('select 1', 20, ['connection' => 'mysql', 'execution_type' => null, 'execution_name' => null]),
+        // Nothing tells these two apart.
+        $query('select 2', 5),
+        $query('select 2', 5),
         // At the same moment too, and counted apart.
         eventRecord('log', ['execution_id' => $id, 'timestamp' => $moment]),
         // The same query, of another execution and of before the last hour.
@@ -187,13 +190,14 @@ it('opens the whole of a query with its figures over the period, also when other
 
     $rows = array_values(array_filter(($this->show)($id)['timeline']['rows'], fn (array $row): bool => $row['kind'] === 'query'));
     $ids = array_column($rows, 'open');
-    expect($ids)->toBe(array_map(fn (int $position): string => "query.{$moment}.{$position}", range(0, 4)));
+    expect($ids)->toBe(array_map(fn (int $position): string => "query.{$moment}.{$position}", range(0, 6)));
 
-    // Each opens as what its line shows, and none twice.
+    // Each opens as what its line shows, and none twice but the two that are equal.
     $events = array_map(fn (string $line): array => $open($line)['opened']['event'], $ids);
     expect(array_map(fn (array $event): array => [mb_substr($event['sql'], 0, 500), $event['connection'], $event['duration']], $events))
         ->toBe(array_map(fn (array $row): array => [$row['label'], $row['detail'], $row['duration']], $rows))
-        ->and(collect($events)->pluck('sql')->unique()->sort()->values()->all())->toBe(['select 1', "{$long}a", "{$long}b"]);
+        ->and(array_count_values(array_column($events, 'sql'))['select 2'])->toBe(2)
+        ->and(collect($events)->pluck('sql')->unique()->sort()->values()->all())->toBe(['select 1', 'select 2', "{$long}a", "{$long}b"]);
 
     $position = array_search(['select 1', 'pgsql', 30], array_map(fn (array $event): array => [$event['sql'], $event['connection'], $event['duration']], $events), true);
     $unrecorded = array_search('mysql', array_column($events, 'connection'), true);
@@ -212,7 +216,7 @@ it('opens the whole of a query with its figures over the period, also when other
     // A place after the last one, and the same line of an execution in another environment.
     $other = Environment::factory()->for($this->environment->team)->create();
     $nothing = ['event' => null, 'summary' => null];
-    expect($open("query.{$moment}.5")['opened'])->toBe(['id' => "query.{$moment}.5", ...$nothing])
+    expect($open("query.{$moment}.7")['opened'])->toBe(['id' => "query.{$moment}.7", ...$nothing])
         ->and($open($ids[0], '', $other)['opened'])->toBe(['id' => $ids[0], ...$nothing])
         ->and(eventPage($this->user, ($this->url)(($this->id)(), "?open={$ids[0]}"), 'opened')['opened'])->toBe(['id' => $ids[0], ...$nothing]);
 });
@@ -224,7 +228,8 @@ it('opens an outgoing request with the figures of its host', function (): void {
         'execution_id' => $id, 'timestamp' => $moment, 'host' => 'api.example.com', 'status' => $status, 'duration' => $duration,
         'execution_type' => 'job', 'execution_name' => 'App\Jobs\Charge',
     ]);
-    storeRecords($this->environment, [$request(503, 30), $request(0, 10), $request(200, 20)]);
+    // The timeline orders them by status, which is not the order of their durations.
+    storeRecords($this->environment, [$request(503, 20), $request(0, 10), $request(200, 30)]);
 
     $rows = ($this->show)($id)['timeline']['rows'];
     $opened = array_map(fn (array $row): array => eventPage($this->user, ($this->url)($id, "?open={$row['open']}"), 'opened')['opened'], $rows);
