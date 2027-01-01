@@ -272,8 +272,9 @@ that also did other work.
 **The figures in bold are over the budget** that we set ourselves. The runs with PHP 8.4 in the second table were badly disturbed by other
 programs. A real app spends far more time on a request, so its share is smaller.
 
-On a server with Debian 13, x86_64 and 4 vCPUs, on 31 December 2026, newer code added 0.18 to 0.24 ms to a request with 100 events and 0.77 to 0.84 ms to one with 500,
-and 16 to 19% fewer requests came through with all workers busy, all within the budget. Two clients gave no usable figure: more requests came through with the package than without. Every run is in
+On a server with Debian 13, x86_64 and 4 vCPUs, on 1 January 2027, laradar-beacon 0.2.0 added 0.19 to 0.24 ms to a request with 100 events. For 500 events, eight
+of nine measurements gave 0.65 to 0.91 ms and **one gave 1.01 ms**, just over the budget. 16 to 17% fewer requests came through with all workers busy, within the
+budget. Two clients gave no usable figure: more requests came through with the package than without. Every run is in
 [tests/benchmark.md](https://github.com/laradarapp/laradar-beacon/blob/dev/tests/benchmark.md) and
 [tests/load.md](https://github.com/laradarapp/laradar-beacon/blob/dev/tests/load.md) of laradar-beacon.
 
@@ -577,12 +578,15 @@ Laradar is away.
 4. Then in each app:
 
    ```bash
-   composer update laradarapp/laradar-beacon
+   composer require laradarapp/laradar-beacon:^0.2
    php artisan optimize          # if its configuration is cached. Do not leave it out then
    php artisan queue:restart     # and Horizon or Octane, if it uses them
    ```
 
    Then restart `laradar:watch`. It takes the version of the watcher that belongs to the package.
+
+   The first line names the version, because `composer update` keeps an app on 0.1: while the first number of a version is 0, Composer does not go
+   to a higher second one by itself. Within 0.2, `composer update laradarapp/laradar-beacon` is enough.
 
    From Laradar 0.3.0, pages say what ran a query or another event, which attempt of a job it was, which server handled it, and the stack trace of
    an exception. All four are recorded by laradar-beacon 0.2.0 and later. Events of an older package stay as they are, and the pages say
