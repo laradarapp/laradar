@@ -942,12 +942,12 @@ second_token=$(web "/environments/$second/settings" | jq --exit-status --raw-out
 [[ $second != "$ENVIRONMENT" && $second_token != "$TOKEN" ]] || fail 'the second environment is the first'
 cat "$SERVER"/tests/Formats/fixtures/chunk-{all-types,background}.ndjson |
     jq --compact-output '.timestamp = (now * 1000000 | floor)' >"$WORK/second"
-# What the beacon of the release before this one writes, with executions of its own that began just now.
+# What the beacon of 0.2.0 writes, the last one that recorded no callers, with executions of its own that began just now.
 php8.4 -r '
     $id = substr_replace(sprintf("%012x", (int) (microtime(true) * 1000)), "-", 8, 0);
     echo preg_replace(["/\"01a2c1[0-9a-f]{2}-[0-9a-f]{4}-/", "/\"timestamp\":\d+/"],
         ["\"{$id}-", "\"timestamp\":".(int) (microtime(true) * 1000000)], file_get_contents($argv[1]));
-' "$SERVER/tests/Releases/${OLDER_RELEASE#v}/written.ndjson" >>"$WORK/second"
+' "$SERVER/tests/Releases/0.2.0/written.ndjson" >>"$WORK/second"
 gzip -c "$WORK/second" >"$WORK/second.gz"
 answer=$(curl --silent --output /dev/null --write-out '%{http_code}' --data-binary "@$WORK/second.gz" \
     --header "Authorization: Bearer $second_token" --header 'Content-Type: application/gzip' \
