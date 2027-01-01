@@ -150,6 +150,7 @@ LARADAR_TRUSTED_PROXIES=172.18.0.1
   in a container of the network `laradar_default` has an address of its own there, and Laradar sees the IPv6 one.
 - **What goes wrong without it.** Everybody behind the proxy shares one limit on attempts to log in or reset a password. Laradar also takes
   the visit for plain HTTP, and does not encrypt what the browser keeps.
+- **Over HTTPS, browsers are told to use nothing else** for this host name for a year. Going back to plain HTTP under the same name then locks them out.
 - **What the proxy has to send:** the headers `Host`, `X-Forwarded-For` and `X-Forwarded-Proto`. Caddy does this by itself.
 - **It must allow bodies of 9 MiB** (9,437,184 bytes), or large batches are refused with `413` again and again. In nginx: `client_max_body_size 10m;`.
 - **Its access log holds secret links:** `/reset-password/…` and `/invitations/…`. They work once and expire, but let nobody else read
@@ -217,6 +218,9 @@ MAIL_FROM_ADDRESS=laradar@example.com
   says whether a mail was sent, because that would tell who has an account.
 - Use `smtp` only. The mailers `log` and `array`, and any `failover` or `roundrobin` with one of them, count as off, so that no link reaches a
   log. A `failover` between real servers logs the address of the recipient when one fails.
+- **Who reads the link of a reset can set the password.** With `MAIL_SCHEME` empty, mail is encrypted only if the server offers it, so somebody in between
+  can prevent it. `MAIL_SCHEME=smtps` encrypts from the first byte and sends nothing otherwise, or to a server without a valid certificate. The server needs a port
+  for that, usually `MAIL_PORT=465`. With port 465, an empty `MAIL_SCHEME` does the same.
 
 ## Users
 
@@ -230,6 +234,9 @@ docker compose exec app php artisan laradar:user --disable-two-factor   # for a 
 
 - The last two can be used together. `--email` says who is meant. Passwords have at least 12 characters.
 - Without mail, an owner copies the link of an invitation from the page of the team and sends it themselves.
+- **Owners see the link of every invitation, and could create that account themselves,** with a password and a two-factor login of their own. So make somebody an
+  owner only if you trust them with the addresses they invite. If it happened, `laradar:user --reset-password --disable-two-factor` with the `--email` of that
+  account gives it back to its person.
 
 ## Connecting an app
 
@@ -280,12 +287,19 @@ workers and the scheduler:
 
 ```bash
 sudo usermod --append --groups www-data deploy
-sudo install --directory --group=www-data --mode=2775 storage/laradar
+sudo install --directory --group=www-data --mode=2770 storage/laradar
 ```
 
 - Restart PHP and the queue workers afterwards: a process learns its groups when it starts. **If you are logged in as `deploy` yourself, log out
   and in again** before the next `php artisan`. Otherwise that command cannot write to the directory.
 - All of these users must also be able to enter every directory above it.
+- **From laradar-watcher 0.2.2 and laradar-beacon 0.2.3, only the owner and the group can open what is in there.** Before you update an existing app, put every
+  user that writes to it in the group. Then restart the watcher: it corrects the directories that its own user owns. For all others, in the directory of the app:
+
+  ```bash
+  sudo find storage/laradar -type d -exec chmod 2770 {} +
+  sudo chmod 660 storage/laradar/watcher.lock
+  ```
 - The service of the watcher runs with the group `www-data` already. For another group, change it there.
 - `php artisan laradar:watch --check`, or `laradar-watcher check` for a service of its own, names what the watcher may not do, such as
   `cannot create …: Permission denied`. What the *app* may not do stands in the app's log, in a line that begins with `Laradar could not record:`.
@@ -526,10 +540,10 @@ docker compose logs --since 1h drain                    # or app
 docker compose restart drain                            # restarts one part alone
 ```
 
-- `laradar:status` ends with status 1 if a database does not answer, ClickHouse lacks tables or the spool cannot be read, so a monitoring tool can call it.
+- `laradar:status` ends with status 1 if a database does not answer, ClickHouse lacks tables or views, or the spool cannot be read, so a monitoring tool can call it.
   It says something about tables only when some are missing.
 - Every page shows a **banner** once the oldest batch has waited for more than five minutes, or when something is in quarantine.
-  Once a batch has waited for 30 seconds, or while something is in quarantine, it also says if ClickHouse lacks tables.
+  Once a batch has waited for 30 seconds, or while something is in quarantine, it also says if ClickHouse lacks tables or views.
 - **`drain` ends every hour and is started again. That is no fault,** and neither is a growing number of restarts. It has no health check:
   `laradar:status` tells how it does.
 
