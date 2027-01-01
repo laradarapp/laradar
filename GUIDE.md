@@ -2,9 +2,9 @@
 
 For a Laravel developer with a Linux server. You need to know neither PostgreSQL nor ClickHouse.
 
-> The installation was run on 31 December 2026 with the published release, on a server with Debian 13, x86_64 and ext4. The other commands of
-> this guide were run a day earlier with images built locally, on such a server or in Docker on a Mac with an Apple processor. What is still to be
-> shown stands [at the end](#not-shown-yet).
+> The installation was run on 31 December 2026 with the published release, on a server with Debian 13, x86_64 and ext4. Backups, restoring, a stuck
+> batch and quarantine were run there on 1 January 2027, with the published 0.3.1. The other commands of this guide were run on 30 December 2026 with
+> images built locally, on such a server or in Docker on a Mac with an Apple processor. What is still to be shown stands [at the end](#not-shown-yet).
 
 The version that this guide installs, and the address of its `compose.yaml` and `compose.env.example`. The first commands below use both:
 
@@ -351,9 +351,17 @@ docker compose exec -T postgres pg_dump --username=laradar --format=custom larad
 
 The dump holds hashes of tokens and passwords, and encrypted secrets. `.env` holds their key. **Whoever has both can read them, so protect that copy like the server itself.**
 
-For ClickHouse, use its own `BACKUP` statement, which its documentation explains. Or stop everything with `docker compose stop` and copy the directories
-of all volumes together. `docker volume inspect laradar_clickhouse` shows where one lies; the others are `laradar_postgres`, `laradar_spool` and `laradar_certificates`.
-A copy of a running database's files is worth nothing.
+For ClickHouse, use its own `BACKUP` statement, which its documentation explains. It works while everything runs, and writes into the directory `backups` of
+ClickHouse's volume. Copy the file from there to another machine. Each backup needs a name of its own:
+
+```bash
+docker compose exec clickhouse clickhouse-client --host=clickhouse --query="BACKUP DATABASE laradar TO File('laradar-1.zip')"
+docker compose cp clickhouse:/var/lib/clickhouse/backups/laradar-1.zip .
+```
+
+The first file stays in the volume and takes up space until you delete it there. Or stop everything with `docker compose stop` and copy the directories
+of all volumes together, with `sudo cp -a`. `docker volume inspect laradar_clickhouse` shows where one lies; the others are `laradar_postgres`, `laradar_spool` and
+`laradar_certificates`. A copy of a running database's files is worth nothing.
 
 ### Restoring
 
@@ -381,7 +389,16 @@ Laradar notes in PostgreSQL which tables it has created, **those in ClickHouse i
        --command="DELETE FROM migrations WHERE migration ~ 'events|rollup|receipts|user_details'"
    ```
 
-   If ClickHouse still has its data, or was restored from a backup of its own, leave this step out.
+   If ClickHouse still has its data, or you restore it from a backup of its own, leave this step out. Such a backup is loaded now. A new ClickHouse has no
+   directory for it yet:
+
+   ```bash
+   DATA=$(docker volume inspect laradar_clickhouse --format '{{.Mountpoint}}')
+   sudo install --directory --owner=101 --group=101 "${DATA:?}/backups"
+   sudo install --owner=101 --group=101 laradar-1.zip "${DATA:?}/backups/"
+   docker compose exec clickhouse clickhouse-client --host=clickhouse --query="RESTORE DATABASE laradar FROM File('laradar-1.zip')"
+   ```
+
 5. **If you have a copy of the spool,** put it back now, before `drain` starts for the first time. `SPOOL` is the directory of the copy, the one with `incoming` in it. The copy has to
    be made with `sudo cp -a` while Laradar was stopped, because that keeps the owner of the files:
 
@@ -397,8 +414,22 @@ Laradar notes in PostgreSQL which tables it has created, **those in ClickHouse i
    docker compose up -d
    ```
 
+**If you have copies of all volumes,** made together while everything was stopped, take step 1 without the dump, and none of the others. `docker compose create` makes the
+volumes without starting anything. Copy each directory into its volume with `sudo cp -a /path/of/the/copy/. …`, where `…` is the place that `docker volume inspect` shows.
+Then run `docker compose up -d`.
+
 To rehearse this on a server that already runs Laradar, add `COMPOSE_PROJECT_NAME=laradar-rehearsal` to the new `.env`, with other ports. The volumes and the network
-then have names of their own that begin with it.
+then have names of their own that begin with it. **Put those names into every command of this guide that names a volume,** such as `laradar-rehearsal_clickhouse`: as
+printed, it means the install that already runs.
+
+**If only PostgreSQL is lost,** and ClickHouse and the spool still have their data, put `laradar.dump` into the directory of the install, and take steps 2, 3 and 6 after these
+commands. `docker volume rm` **deletes for good what is left of the users, teams, environments and tokens:**
+
+```bash
+docker compose stop
+docker compose rm --force postgres
+docker volume rm laradar_postgres
+```
 
 **If only ClickHouse is lost,** on an install that otherwise runs, start ClickHouse empty and take steps 4 and 6. `app` can go on: what it accepts waits in the
 spool until `drain` runs again. `docker volume rm` **deletes for good what is left of the events:**
@@ -523,7 +554,7 @@ docker compose exec app sh -c 'rm -f -- storage/spool/quarantine/records/"$1"_*'
 docker compose exec app sh -c 'for d in storage/spool/quarantine/*-*; do echo "$d"; ls "$d" | grep -v "\.stored$"; done'
 ```
 
-The last command lists the whole batches with their files.
+The last command lists the whole batches with their files. If there are none, it says `No such file or directory`.
 
 - **Every file of one begins with that id:** delete that directory with `rm -r` as above.
 - **There are other ids as well:** it also holds events of other environments. **Leave it as it is, and never delete single files from it.** [Replay](#replaying-quarantine) it once
@@ -618,11 +649,10 @@ A watcher that runs as a service of its own is upgraded by itself: replace its p
 
 This section goes once each point was shown with the released image.
 
-- **[Restoring](#restoring) with the published image.** It was run with images built locally. Upgrading from 0.1.0 and the backup of PostgreSQL were run with the published image on 31 December 2026.
 - **A Linux server with an arm64 processor.** The image was run on arm64 in Docker on a Mac only.
 - **XFS below the volumes.** The server had ext4.
 - **A proxy on a Linux server, outside of Docker,** and the address of the gateway that it seems to come from. This was shown on the Mac.
 - **Limits of their own for two visitors over IPv4** who come from two other machines.
 - **A server whose kernel was started without IPv6.** The network of Laradar asks for it. With IPv6 only switched off by `sysctl`, everything starts.
-- **[A stuck batch](#a-stuck-batch), [replaying](#replaying-quarantine) and [purging](#purging-quarantine) quarantine with the published image, and on a Linux server.** They were run as written on the Mac, with an image built locally.
-- **A power cut.** The server was restarted in the orderly way only.
+- **A power cut.** The server was restarted in the orderly way only. ClickHouse and `drain` were killed 32 times with `docker kill` while 2,500 batches arrived, and every
+  event was stored exactly once. That is not a power cut: what the system had not yet written to the disk survives a kill.
