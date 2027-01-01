@@ -71,12 +71,23 @@ final class StatusCommand extends Command
             return $answers;
         }
 
-        $this->components->twoColumnDetail('Tables in ClickHouse', '<fg=red>'.count($missing).' missing</>');
-        $this->line('  '.implode(', ', $missing));
+        $views = array_intersect($missing, FindMissingTablesAction::VIEWS);
+
+        foreach (['Tables' => array_diff($missing, $views), 'Views' => $views] as $kind => $names) {
+            if ($names !== []) {
+                $this->components->twoColumnDetail("{$kind} in ClickHouse", '<fg=red>'.count($names).' missing</>');
+                $this->line('  '.implode(', ', $names));
+            }
+        }
+
         $this->line('  Accepted events wait in the spool until these exist. Run php artisan migrate --force. If it says '
             .'"Nothing to migrate", take the steps for missing tables under "Restoring" in the guide.');
-        $this->line('  If a view was lost while drain ran, the events stored before drain noticed, within about a minute, are not in '
-            .'the figures.');
+
+        // ClickHouse refuses events for a missing table, but not those that a missing view would have counted.
+        if ($views !== []) {
+            $this->line('  If a view was lost while drain ran, the events stored before drain noticed, within about a minute, are not '
+                .'in the figures.');
+        }
 
         return false;
     }

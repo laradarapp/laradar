@@ -218,10 +218,10 @@ abstract class TestCase extends BaseTestCase
     }
 
     /**
-     * A ClickHouse that has every table and view of Laradar but one, in a database that ends with the test. They are
+     * A ClickHouse that has every table and view of Laradar but some, in a database that ends with the test. They are
      * only names, without the real columns.
      */
-    public function incompleteClickHouse(string $missing): ClickHouse
+    public function incompleteClickHouse(string ...$missing): ClickHouse
     {
         $this->dropIncompleteDatabase(); // A run that was killed may have left it behind.
         $this->hasIncompleteDatabase = true;
@@ -230,11 +230,11 @@ abstract class TestCase extends BaseTestCase
         $client = $this->clickHouseClient('default');
         $client->write("CREATE DATABASE {$database}");
 
-        foreach (array_diff([...array_keys(ApplyRetentionAction::TABLES), 'ingest_receipts'], [$missing]) as $table) {
+        foreach (array_diff([...array_keys(ApplyRetentionAction::TABLES), 'ingest_receipts'], $missing) as $table) {
             $client->write("CREATE TABLE {$database}.{$table} (id UInt8) ENGINE = Memory");
         }
 
-        foreach (array_diff(FindMissingTablesAction::VIEWS, [$missing]) as $view) {
+        foreach (array_diff(FindMissingTablesAction::VIEWS, $missing) as $view) {
             $client->write("CREATE VIEW {$database}.{$view} AS SELECT 1 AS id");
         }
 

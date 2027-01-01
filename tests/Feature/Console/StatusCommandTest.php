@@ -57,11 +57,39 @@ it('names what ClickHouse lacks, and fails', function (string $missing): void {
     [$code, $output] = ($this->status)();
 
     expect($code)->toBe(1)
-        ->and($output)->toContain('ClickHouse answers', 'Tables in ClickHouse 1 missing', "\n {$missing}\n", 'migrate --force', '"Restoring"', 'are not in the figures', 'PostgreSQL answers')
+        ->and($output)->toContain('ClickHouse answers', 'in ClickHouse 1 missing', "\n {$missing}\n", 'migrate --force', '"Restoring"', 'PostgreSQL answers')
         // Nothing is repaired.
         ->and(app(FindMissingTablesAction::class)())->toBe([$missing])
         ->and(clickHouseTimeout($clickHouse))->toBe(120);
 })->with('what ClickHouse may lack');
+
+it('tells missing tables from missing views, which alone can leave events out of the figures', function (array $missing, array $said, array $unsaid): void {
+    app()->instance(ClickHouse::class, $this->incompleteClickHouse(...$missing));
+
+    [$code, $output] = ($this->status)();
+
+    expect($code)->toBe(1)
+        ->and($output)->toContain('Accepted events wait in the spool until these exist', ...$said);
+    foreach ($unsaid as $text) {
+        expect($output)->not->toContain($text);
+    }
+})->with([
+    'only tables' => [
+        ['query_events', 'ingest_receipts'],
+        ["Tables in ClickHouse 2 missing \n query_events, ingest_receipts\n"],
+        ['view', 'Views', 'figures'],
+    ],
+    'only views' => [
+        ['mail_events_rollup', 'notification_events_rollup'],
+        ["Views in ClickHouse 2 missing \n mail_events_rollup, notification_events_rollup\n", 'If a view was lost', 'are not in the figures'],
+        ['Tables in'],
+    ],
+    'both' => [
+        ['query_events', 'query_events_rollup'],
+        ["Tables in ClickHouse 1 missing \n query_events\n", "Views in ClickHouse 1 missing \n query_events_rollup\n", 'If a view was lost'],
+        [],
+    ],
+]);
 
 it('fails when PostgreSQL does not answer, and still reports the rest', function (): void {
     $default = config('database.default');
