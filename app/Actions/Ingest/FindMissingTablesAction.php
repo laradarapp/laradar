@@ -27,7 +27,12 @@ final readonly class FindMissingTablesAction
         'notification_events_rollup',
     ];
 
-    /** The table that each view reads, and the source under which event_rollups holds what it makes of it. */
+    /**
+     * The table that each view reads, and the source under which event_rollups holds what it makes of it.
+     *
+     * The SELECT of a view must never use a function that can throw on a row that its table accepted. The drainer runs it
+     * again over stored events, and when that fails every time, the batch and everything behind it wait.
+     */
     public const array SOURCES = [
         'request_events_rollup' => ['request_events', 'request'],
         'request_events_user_rollup' => ['request_events', 'user'],

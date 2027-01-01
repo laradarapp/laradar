@@ -109,6 +109,14 @@ final readonly class DrainSealedBatchAction
     }
 
     /**
+     * To be called after any error of ClickHouse, also one of a question that has nothing to do with a directory.
+     */
+    public function forgetDeletion(): void
+    {
+        $this->repair->forgetDeletion();
+    }
+
+    /**
      * Reads every source once to decide what is set aside, before anything is sent, and to count the rows. Then
      * reads them again for each table that has rows, and sends those. Memory stays flat, and a gzip that turns out
      * to be damaged at its end needs no undoing.

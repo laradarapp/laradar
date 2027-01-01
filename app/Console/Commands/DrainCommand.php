@@ -225,7 +225,8 @@ final class DrainCommand extends Command
 
                 continue;
             } catch (ClickHouseException $exception) {
-                // What it was sent may still be running.
+                // What it was sent may still be running. So whatever asked and failed, the next attempt looks at everything again.
+                $drain->forgetDeletion();
                 $this->answers = 0;
                 $this->waits = 0;
 
@@ -349,8 +350,8 @@ final class DrainCommand extends Command
 
         if ($seconds >= self::RETRY_SECONDS) {
             Log::warning(
-                'ClickHouse still works on an earlier statement of the drainer, which waits for it. Nothing is lost. If it does not '
-                    .'end, see "A stuck batch" in the guide.',
+                'ClickHouse still works on an earlier statement, or on a deletion from the summary, and the drainer waits for it. '
+                    .'Nothing is lost. If it does not end, see "A stuck batch" in the guide.',
                 ['drain_batch' => basename((string) $this->sealed), ...$unfinished[0]],
             );
         }

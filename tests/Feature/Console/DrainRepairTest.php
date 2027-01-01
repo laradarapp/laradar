@@ -258,7 +258,7 @@ it('sends, deletes and marks nothing while an earlier statement is running', fun
     expect($client->changes())->toBe([])
         ->and($this->spoolFiles('sealed/*'))->toBe($files)
         ->and($this->logged)->toHaveCount(1)
-        ->and($this->logged[0]->message)->toStartWith('ClickHouse still works on an earlier statement')
+        ->and($this->logged[0]->message)->toStartWith('ClickHouse still works on an earlier statement, or on a deletion')
         ->and($this->logged[0]->context)->toMatchArray(['drain_batch' => basename($sealed), 'query_id' => $queryId])
         ->and($this->logged[0]->context['elapsed'])->toBeFloat();
 
@@ -300,6 +300,39 @@ it('notices a statement that comes to light only after it has looked', function 
 
     expect($this->storedFigures([$environmentUuid]))->toBe(($this->figures)(1, 7));
 })->with(['with the rows absent' => false, 'with every row there' => true]);
+
+it('marks nothing when a statement comes to light only after its own last one', function (string $last, int $number, array $markers): void {
+    [$environmentUuid] = $this->acceptBatch(gzencode(requestRecord(['duration' => 7])));
+    ($this->seal)();
+    $running = null;
+    $count = 0;
+    $this->watchClickHouse(function (string $sql) use ($last, $number, &$count, &$running): ?string {
+        if (str_starts_with($sql, $last) && ++$count === $number) {
+            $running = $this->beginInsert("INSERT INTO FUNCTION null('text String')", 'laradar-drain:last');
+        }
+
+        return null;
+    });
+
+    try {
+        $this->artisan('laradar:drain --once')->assertFailed();
+    } finally {
+        $this->breakOffInsert($running, 'laradar-drain:last');
+    }
+
+    expect(array_values(preg_grep('/\.stored$/', $this->spoolFiles('sealed/*'))))->toBe($markers)
+        ->and($this->spoolFiles('sealed'))->toHaveCount(1)
+        ->and($this->logged[0]->context['query_id'])->toBe('laradar-drain:last');
+
+    ($this->drainOnce)();
+
+    expect($this->storedFigures([$environmentUuid]))->toBe(($this->figures)(1, 7))
+        ->and($this->spoolFiles('*'))->toBe([]);
+})->with([
+    // A request has two views.
+    'the last rebuild' => ['INSERT INTO event_rollups', 2, []],
+    'the receipts' => ['INSERT INTO ingest_receipts', 1, ['request_events.stored']],
+]);
 
 it('does not wait for the insert of somebody else', function (): void {
     [$environmentUuid] = $this->acceptBatch(gzencode(requestRecord(['duration' => 7])));
@@ -386,6 +419,48 @@ describe('while ClickHouse deletes from the summary', function (): void {
         ($this->drainOnce)();
 
         expect($this->client->changes())->toBe(['delete', 'delete', ...$this->rebuilt])
+            ->and($this->storedFigures([$this->environmentUuid]))->toBe(($this->figures)(1, 7));
+    });
+
+    it('deletes again after any error meanwhile, and counts once', function (): void {
+        $hasFailed = false;
+        ($this->atWait)([5 => function () use (&$hasFailed): void {
+            $this->client->before = function (string $sql) use (&$hasFailed): ?string {
+                // What is asked once a minute, and not by the repair.
+                if (! $hasFailed && str_contains($sql, 'FROM system.tables') && str_contains($sql, 'name IN')) {
+                    $hasFailed = true;
+
+                    throw new QueryException('No connection.', CURLE_COULDNT_CONNECT);
+                }
+
+                return null;
+            };
+            ($this->deletions)('START');
+            $this->travel(1)->minutes();
+        }]);
+
+        $this->artisan('laradar:drain')->assertSuccessful();
+
+        expect($hasFailed)->toBeTrue()
+            ->and($this->client->changes())->toBe(['delete', 'delete', ...$this->rebuilt])
+            ->and($this->storedFigures([$this->environmentUuid]))->toBe(($this->figures)(1, 7));
+    });
+
+    it('waits for the deletion of an environment too', function (): void {
+        app(ClickHouse::class)->deleteEnvironments('event_rollups', [(string) Str::uuid()]);
+        $this->client->sent = [];
+        $during = null;
+        ($this->atWait)([10 => function () use (&$during): void {
+            $during = [$this->client->changes(), preg_grep('/\.stored$/', $this->spoolFiles('sealed/*'))];
+            ($this->deletions)('START');
+        }]);
+
+        $this->artisan('laradar:drain')->assertSuccessful();
+
+        expect($during)->toBe([[], []])
+            ->and($this->client->changes())->toBe(['delete', ...$this->rebuilt])
+            ->and($this->logged[0]->message)->toContain('or on a deletion from the summary')
+            ->and($this->logged[0]->context)->toHaveKeys(['drain_batch', 'mutation', 'table', 'elapsed', 'error'])
             ->and($this->storedFigures([$this->environmentUuid]))->toBe(($this->figures)(1, 7));
     });
 
@@ -671,24 +746,30 @@ it('sends what is past the retention once', function (): void {
         ->toBe(['rows' => 1, 'duration' => 10, 'summarised_rows' => 1, 'summarised_duration' => 10, 'received' => 2, 'receipts' => 1]);
 });
 
-it('tries a batch again whose summary cannot be made, whatever the error', function (): void {
+it('keeps a batch whose summary cannot be made, whatever the error and however often, and then counts once', function (): void {
     [$environmentUuid] = $this->acceptBatch(gzencode(requestRecord(['duration' => 7])));
     $sealed = ($this->seal)();
     $client = $this->watchClickHouse(fn (string $sql): ?string => str_starts_with($sql, 'INSERT INTO event_rollups')
         ? throw DatabaseException::fromClickHouse('Failed.', 6, 'CANNOT_PARSE_TEXT')
         : null);
 
-    $this->artisan('laradar:drain --once')->assertFailed();
+    foreach (range(1, 4) as $attempt) {
+        $this->artisan('laradar:drain --once')->assertFailed();
 
-    expect($this->spoolFiles('sealed'))->toBe([basename($sealed)])
-        ->and($this->spoolFiles('sealed/*'))->toHaveCount(1)
-        ->and($this->spoolFiles('quarantine'))->toBe([])
-        ->and($this->logged[0]->context)->toMatchArray(['code' => 6, 'error' => 'CANNOT_PARSE_TEXT']);
+        expect($this->spoolFiles('sealed'))->toBe([basename($sealed)])
+            ->and(preg_grep('/\.stored$/', $this->spoolFiles('sealed/*')))->toBe([])
+            ->and($this->spoolFiles('quarantine'))->toBe([])
+            ->and($this->logged)->toHaveCount($attempt)
+            ->and($this->logged[$attempt - 1]->context)->toMatchArray(['code' => 6, 'error' => 'CANNOT_PARSE_TEXT']);
+    }
+
+    expect(array_keys($client->changes(), 'rebuild request', true))->toHaveCount(4);
 
     $client->before = null;
     ($this->drainOnce)();
 
-    expect($this->storedFigures([$environmentUuid]))->toBe(($this->figures)(1, 7));
+    expect($this->storedFigures([$environmentUuid]))->toBe(($this->figures)(1, 7))
+        ->and($this->spoolFiles('*'))->toBe([]);
 });
 
 it('stores no second copy when it does not recognise its own rows', function (string $table, string $find, string $replace): void {

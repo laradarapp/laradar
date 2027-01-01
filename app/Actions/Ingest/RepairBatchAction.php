@@ -145,6 +145,14 @@ final class RepairBatchAction
     }
 
     /**
+     * Makes the next attempt look for the rows again and send a deletion of its own, whatever became of the last one.
+     */
+    public function forgetDeletion(): void
+    {
+        $this->deletion = null;
+    }
+
+    /**
      * Stores and marks the receipts, once every table has its marker.
      *
      * @param  list<array<string, int|string>>  $receipts  all of one time
