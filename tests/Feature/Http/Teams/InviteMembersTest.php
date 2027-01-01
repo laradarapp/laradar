@@ -184,3 +184,23 @@ it('lists an invitation without a link when APP_KEY is lost, and without a name 
 
     expect(($this->props)($this->owner)['invitations'][0])->toMatchArray(['link' => null, 'invited_by' => null]);
 });
+
+it('takes 20 invitations of one person in an hour', function (): void {
+    foreach (range(1, 20) as $number) {
+        ($this->invite)("person-{$number}@acme.example")->assertSessionHasNoErrors();
+    }
+
+    ($this->invite)('one-more@acme.example')
+        ->assertSessionHasErrors(['email' => 'You have made too many invitations. Try again in 60 minutes.']);
+    Mail::assertSentCount(20);
+    expect($this->team->invitations()->count())->toBe(20);
+
+    $other = User::factory()->create();
+    $this->team->users()->attach($other, ['role' => 'owner', 'joined_at' => now()]);
+    $this->flushSession()->actingAs($other)->post("{$this->url}/invitations", ['email' => 'one-more@acme.example', 'role' => 'member'])
+        ->assertSessionHasNoErrors();
+
+    $this->travel(61)->minutes();
+    $this->flushSession();
+    ($this->invite)('later@acme.example')->assertSessionHasNoErrors();
+});

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions\Teams;
 
+use App\Actions\Auth\LimitAttemptsAction;
 use App\DTOs\Teams\InviteMemberDto;
 use App\Enums\TeamRole;
 use App\Models\Team;
@@ -22,15 +23,24 @@ final readonly class InviteMemberAction
 
     private const int VALID_DAYS = 7;
 
-    public function __construct(private MailService $mail) {}
+    /** In an hour and by one person. Each can send a mail with the name of the team to any address. */
+    private const int INVITATIONS = 20;
+
+    private const int HOUR_IN_SECONDS = 3_600;
+
+    public function __construct(private MailService $mail, private LimitAttemptsAction $limitAttempts) {}
 
     /**
      * @return bool whether the link was mailed. The invitation is there either way
      *
-     * @throws ValidationException if the address belongs to a member
+     * @throws ValidationException if the address belongs to a member, or after too many invitations
      */
     public function __invoke(Team $team, User $inviter, InviteMemberDto $dto): bool
     {
+        ($this->limitAttempts)(
+            "invite:{$inviter->id}", 'email', self::INVITATIONS, self::HOUR_IN_SECONDS, 'You have made too many invitations. Try again in',
+        );
+
         $token = Str::random(self::TOKEN_CHARACTERS);
 
         DB::transaction(function () use ($team, $inviter, $dto, $token): void {
