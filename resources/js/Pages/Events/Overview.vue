@@ -198,15 +198,15 @@ const exceptionsLink = computed(() => {
                 :rows="table.jobs"
                 empty="No jobs in this period."
             >
-                <!-- One class may run on several queues, so the queue stays visible beside a long name. All that follows has a
-                     fixed width, with room for a count of seven digits, so that the rows line up. -->
-                <span class="flex min-w-0 flex-1 items-baseline gap-2 text-xs" :title="`${row.job}, queue ${row.queue}`">
-                    <span class="truncate font-mono">{{ shortClassName(row.job) }}</span>
-                    <span class="max-w-1/2 shrink-0 truncate text-ink-faint"><span class="sr-only">queue </span>{{ row.queue }}</span>
-                </span>
+                <!-- One class may run on several queues, so the queue stands below the name. All that follows has a fixed width, with
+                     room for a count of seven digits, so that the rows line up. -->
+                <div class="min-w-0 flex-1 text-xs" :title="`${row.job}, queue ${row.queue}`">
+                    <p class="truncate font-mono font-medium">{{ shortClassName(row.job) }}</p>
+                    <p class="mt-0.5 truncate text-ink-muted"><span class="sr-only">queue </span>{{ row.queue }}</p>
+                </div>
                 <!-- Each part is visible however small its share is. -->
                 <span
-                    class="flex h-1.5 w-30 shrink-0 overflow-hidden rounded-[3px] bg-sunken"
+                    class="flex h-1.5 w-10 shrink-0 overflow-hidden rounded-[3px] bg-sunken"
                     role="img"
                     :aria-label="describeOutcomes(row)"
                     :title="describeOutcomes(row)"
@@ -226,7 +226,7 @@ const exceptionsLink = computed(() => {
                 >
                     {{ formatCount(row.failed) }}<span class="sr-only"> failed, average</span>
                 </span>
-                <span class="w-[54px] shrink-0 text-right text-xs whitespace-nowrap text-ink-muted">
+                <span class="w-[62px] shrink-0 text-right text-xs whitespace-nowrap text-ink-muted">
                     {{ row.average === null ? '–' : formatDuration(row.average) }}
                 </span>
             </AppOverviewCard>
