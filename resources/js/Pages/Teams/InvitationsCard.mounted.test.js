@@ -32,10 +32,12 @@ const invitations = [
 ];
 const roles = [{ value: 'owner', label: 'Owner' }, { value: 'member', label: 'Member' }];
 
+const textOf = (node) => node.text + node.children.map(textOf).join('');
+
 function open() {
     const page = mount(InvitationsCard, { team: { id: 7, name: 'Acme' }, invitations, roles });
 
-    return { page, press: (label) => page.all('button').find(({ props }) => props['aria-label'] === label)?.props.onClick() };
+    return { page, press: (label) => page.all('button').find((node) => (node.props['aria-label'] ?? textOf(node)) === label).props.onClick(), status: () => textOf(page.all('p').find(({ props }) => props.role === 'status')).trim() };
 }
 
 beforeEach(() => {
@@ -67,27 +69,29 @@ it('sends an invitation, as a member unless something else is chosen, and emptie
 it('copies a link, and offers none that cannot be read', async () => {
     const writeText = vi.fn().mockResolvedValue();
     vi.stubGlobal('navigator', { clipboard: { writeText } });
-    const { page, press } = open();
+    const { page, press, status } = open();
 
     expect(page.text().match(/Copy link/g)).toHaveLength(2);
-    await press('Copy the link for sam@acme.example');
+    await press('Copy link for sam@acme.example');
     await nextTick();
 
     expect(writeText).toHaveBeenCalledWith(link);
     // Only at its own row.
     expect(page.text().match(/Copied/g)).toHaveLength(1);
     expect(page.text()).not.toContain(link);
+    expect(status()).toBe('The link is copied.');
 });
 
 it('shows the link when the browser does not copy', async () => {
     vi.stubGlobal('navigator', {});
-    const { page, press } = open();
+    const { page, press, status } = open();
 
-    await press('Copy the link for sam@acme.example');
+    await press('Copy link for sam@acme.example');
     await nextTick();
 
     expect(page.text()).toContain(link);
     expect(page.text()).not.toContain('Copied');
+    expect(status()).toContain('Your browser cannot copy here.');
 });
 
 it('revokes an invitation', () => {

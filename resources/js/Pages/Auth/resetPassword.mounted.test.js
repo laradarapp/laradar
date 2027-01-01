@@ -33,10 +33,14 @@ it('leads from the login page to a reset', () => {
     expect(links(mount(Login))).toEqual(['/forgot-password']);
 });
 
-it('shows a notice on a page without a layout', () => {
+it('shows a notice on a page without a layout', async () => {
     inertia.flash = { notice: 'Your password is changed.' };
 
-    expect(mount(Login).text()).toContain('Your password is changed.');
+    const login = mount(Login);
+    await nextTick();
+    await nextTick();
+
+    expect(login.text()).toContain('Your password is changed.');
     inertia.flash = {};
 });
 

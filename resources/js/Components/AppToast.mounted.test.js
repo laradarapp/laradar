@@ -52,6 +52,10 @@ it('shows a notice for ten seconds, and the same one again', async () => {
 it('shows the notice of the page it opens with, until it is closed', async () => {
     inertia.page = { flash: { notice: 'Saved.' } };
     const toast = mount(AppToast);
+    // First the element without it, or nobody hears it.
+    expect(toast.text()).toBe('');
+    await nextTick();
+    await nextTick();
     expect(toast.text()).toBe('Saved.');
 
     toast.all('button')[0].props.onClick();
@@ -60,6 +64,39 @@ it('shows the notice of the page it opens with, until it is closed', async () =>
 
     toast.unmount();
     expect(inertia.listeners.size).toBe(0);
+});
+
+it('stays while the pointer is above it or the focus inside, and then for the rest of its time', async () => {
+    const toast = mount(AppToast);
+    await flash({ notice: 'Saved.' });
+    const { onMouseenter, onMouseleave, onFocusin, onFocusout } = toast.all('div')[1].props;
+    const wait = (time) => (vi.advanceTimersByTime(time), nextTick());
+
+    await wait(9_000);
+    onMouseenter();
+    onFocusin();
+    await wait(60_000);
+    onMouseleave();
+    await wait(60_000);
+    expect(toast.text()).toBe('Saved.');
+
+    onFocusout();
+    await wait(999);
+    expect(toast.text()).toBe('Saved.');
+    await wait(1);
+    expect(toast.text()).toBe('');
+});
+
+it('does not hold the next notice because the pointer was above one that was closed', async () => {
+    const toast = mount(AppToast);
+    await flash({ notice: 'Saved.' });
+    toast.all('div')[1].props.onMouseenter();
+    toast.all('button')[0].props.onClick();
+    await flash({ notice: 'Removed.' });
+
+    vi.advanceTimersByTime(10_000);
+    await nextTick();
+    expect(toast.text()).toBe('');
 });
 
 it('shows nothing for other data', async () => {

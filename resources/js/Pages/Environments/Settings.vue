@@ -27,7 +27,7 @@ const props = defineProps({
 const names = useForm({ name: props.environment.name, classification: props.environment.classification });
 
 const isShown = ref(false);
-const { isCopied, copy } = useCopy();
+const { isCopied, isRefused, copy } = useCopy();
 
 async function copyToken() {
     isShown.value = !(await copy(props.token)) || isShown.value;
@@ -64,7 +64,7 @@ const lastBatch = computed(() => {
 const settingsWith = (token) => `LARADAR_URL=${props.server_url}\nLARADAR_TOKEN=${token}`;
 
 const areSettingsShown = ref(false);
-const { isCopied: areSettingsCopied, copy: copyText } = useCopy();
+const { isCopied: areSettingsCopied, isRefused: areSettingsRefused, copy: copyText } = useCopy();
 const settings = computed(() => {
     if (props.token === null) {
         return settingsWith('…');
@@ -113,8 +113,11 @@ async function copySettings() {
                     {{ isShown ? 'Hide' : 'Show' }}
                 </AppButton>
                 <AppButton variant="secondary" :icon="Copy" @click="copyToken">
-                    <span aria-live="polite">{{ isCopied ? 'Copied' : 'Copy' }}</span>
+                    <span>{{ isCopied ? 'Copied' : 'Copy' }} <span class="sr-only">the ingest token</span></span>
                 </AppButton>
+                <span class="sr-only" role="status">{{
+                    isCopied ? 'The token is copied.' : isRefused ? 'Your browser cannot copy here. The token is shown instead.' : ''
+                }}</span>
             </template>
             <p v-else class="flex-1 text-[13px]">This token can no longer be shown. Rotate it to get a new one.</p>
             <AppButton variant="secondary" :icon="RefreshCw" @click="isAsking = true">Rotate</AppButton>
@@ -140,8 +143,15 @@ async function copySettings() {
                     <code class="font-mono text-xs wrap-anywhere whitespace-pre-line text-ink-muted">{{ settings }}</code>
                 </div>
                 <AppButton v-if="token !== null" variant="secondary" size="small" :icon="Copy" @click="copySettings">
-                    <span aria-live="polite">{{ areSettingsCopied ? 'Copied' : 'Copy' }}</span>
+                    <span>{{ areSettingsCopied ? 'Copied' : 'Copy' }} <span class="sr-only">the two lines</span></span>
                 </AppButton>
+                <span class="sr-only" role="status">{{
+                    areSettingsCopied
+                        ? 'The two lines are copied.'
+                        : areSettingsRefused
+                          ? 'Your browser cannot copy here. The lines show the whole token instead.'
+                          : ''
+                }}</span>
             </li>
             <li class="flex gap-3">
                 <span class="w-4 font-semibold text-accent-ink" aria-hidden="true">3</span>

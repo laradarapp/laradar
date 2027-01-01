@@ -90,8 +90,9 @@ it('copies the hidden token, and shows it when the browser refuses', async () =>
     writeText.mockRejectedValue(new Error());
     await press('Copied');
     await nextTick();
+    await nextTick();
 
-    expect(page.text()).toContain(token);
+    expect(page.text()).toContain(token).toContain('Your browser cannot copy here. The token is shown instead.');
 });
 
 it.each([
@@ -124,6 +125,7 @@ it('masks the token in the lines for the .env file, and copies them with the rea
     writeText.mockRejectedValue(new Error());
     await press('Copied');
     await nextTick();
+    await nextTick();
 
-    expect(page.text()).toContain(settingsWith(token));
+    expect(page.text()).toContain(settingsWith(token)).toContain('Your browser cannot copy here.');
 });

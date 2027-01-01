@@ -30,6 +30,8 @@ vi.mock('@/Components/Form/AppInput.vue', () => ({
     default: { props: ['label', 'modelValue', 'error'], render() { return h('input', { label: this.label }); } },
 }));
 
+const focused = (page) => ['div', 'input'].flatMap((type) => page.all(type)).filter(({ isFocused }) => isFocused);
+
 const on = { since: '2026-02-02T09:30:00Z', recovery_codes_left: 6, recovery_codes_total: 8 };
 const secret = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
@@ -101,6 +103,7 @@ it('keeps the setup after a wrong code, and then shows the recovery codes until 
 
     const shown = 'ABCD EFGH IJKL MNOP QRST UVWX YZ23 4567';
     expect(text()).toContain(shown);
+    expect(focused(page).map(({ props }) => props.autocomplete)).toEqual(['one-time-code']);
     expect(page.all('div').some(({ props }) => props.innerHTML === '<svg></svg>')).toBe(true);
 
     submit();
@@ -119,6 +122,7 @@ it('keeps the setup after a wrong code, and then shows the recovery codes until 
 
     expect(text()).not.toContain(shown);
     expect(text()).toContain('aaaa-bbbb-cccc-dddd');
+    expect(focused(page).map(({ props }) => props['aria-label'])).toEqual(['Recovery codes']);
 
     await press('I have saved them');
 
@@ -135,9 +139,9 @@ it('copies the recovery codes, one on each line', async () => {
     submit();
     await answer({ recovery_codes: ['aaaa', 'bbbb'] });
 
-    await press('Copy');
+    await press('Copy the recovery codes');
     await nextTick();
 
     expect(writeText).toHaveBeenCalledWith('aaaa\nbbbb');
-    expect(labels()).toContain('Copied');
+    expect(labels()).toContain('Copied the recovery codes');
 });

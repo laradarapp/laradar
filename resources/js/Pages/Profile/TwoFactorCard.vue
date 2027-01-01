@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, ref, useTemplateRef, watch } from 'vue';
 import { useForm } from '@inertiajs/vue3';
 import { Copy } from '@lucide/vue';
 import AppButton from '@/Components/AppButton.vue';
@@ -74,13 +74,18 @@ function cancelSetup() {
     confirmation.clearErrors();
 }
 
-const { isCopied, copy } = useCopy();
+// A step takes the place of the one before, along with what had the focus. Those with a field give it the focus themselves.
+const step = computed(() => (codes.value ? 'codes' : setup.value ? 'setup' : (asking.value ?? 'rest')));
+const withoutField = useTemplateRef('without-field');
+watch(step, () => withoutField.value?.focus(), { flush: 'post' });
+
+const { isCopied, isRefused, copy } = useCopy();
 const since = computed(() => formatDate(new Date(props.twoFactor.since)));
 </script>
 
 <template>
     <AppCard title="Two-factor login" description="A code from your authenticator app is asked for each time you log in.">
-        <div v-if="codes" class="flex flex-col gap-4">
+        <div v-if="codes" ref="without-field" class="flex flex-col gap-4" tabindex="-1" role="group" aria-label="Recovery codes">
             <p class="text-[13px]">
                 Save these recovery codes somewhere safe now, because they are not shown again. Each logs you in once if you lose
                 your phone.
@@ -90,8 +95,11 @@ const since = computed(() => formatDate(new Date(props.twoFactor.since)));
             </ul>
             <div class="flex gap-3">
                 <AppButton variant="secondary" :icon="Copy" @click="copy(codes.join('\n'))">
-                    <span aria-live="polite">{{ isCopied ? 'Copied' : 'Copy' }}</span>
+                    <span>{{ isCopied ? 'Copied' : 'Copy' }} <span class="sr-only">the recovery codes</span></span>
                 </AppButton>
+                <span class="sr-only" role="status">{{
+                    isCopied ? 'The recovery codes are copied.' : isRefused ? 'Your browser cannot copy here. Select the codes instead.' : ''
+                }}</span>
                 <AppButton @click="codes = null">I have saved them</AppButton>
             </div>
         </div>
@@ -106,7 +114,7 @@ const since = computed(() => formatDate(new Date(props.twoFactor.since)));
                 </p>
                 <div class="flex w-85 flex-col gap-3">
                     <p class="text-[13px]">Then type the six-digit code that the app shows.</p>
-                    <AppCodeInput v-model="confirmation.code" required :error="confirmation.errors.code" />
+                    <AppCodeInput v-model="confirmation.code" required autofocus :error="confirmation.errors.code" />
                 </div>
                 <div class="flex gap-3">
                     <AppButton type="submit" :disabled="confirmation.processing">Verify and turn on</AppButton>
@@ -125,6 +133,7 @@ const since = computed(() => formatDate(new Date(props.twoFactor.since)));
                     placeholder="Enter your password to confirm"
                     autocomplete="current-password"
                     required
+                    autofocus
                     :error="password.errors.password"
                 />
             </div>
@@ -136,7 +145,7 @@ const since = computed(() => formatDate(new Date(props.twoFactor.since)));
             </div>
         </form>
 
-        <div v-else class="flex min-h-[34px] items-center justify-between text-[13px]">
+        <div v-else ref="without-field" tabindex="-1" class="flex min-h-[34px] items-center justify-between text-[13px]">
             <p v-if="twoFactor" class="flex items-center gap-2">
                 <span class="size-1.5 rounded-full bg-ok" aria-hidden="true" />
                 <span class="font-medium">On since {{ since }}</span>

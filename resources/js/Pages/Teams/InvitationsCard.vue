@@ -20,7 +20,7 @@ const columns = [
     { key: 'role', label: 'Role', class: 'w-[162px]', cell: 'text-ink-secondary' },
     { key: 'invited_by', label: 'Invited by', class: 'w-[142px]', cell: 'text-ink-secondary', format: (name) => name ?? '–' },
     { key: 'expires_at', label: 'Expires', cell: 'text-ink-secondary', format: (time) => formatUntil(new Date(time)) },
-    { key: 'actions', label: '', align: 'right' },
+    { key: 'actions', label: 'Actions', hidesLabel: true, align: 'right' },
 ];
 
 const form = useForm({ email: '', role: 'member' });
@@ -29,7 +29,7 @@ function invite() {
     form.post(`/teams/${props.team.id}/invitations`, { preserveScroll: true, onSuccess: () => form.reset() });
 }
 
-const { isCopied, copy } = useCopy();
+const { isCopied, isRefused, copy } = useCopy();
 // The id of the invitation whose link was copied last, and of the one whose link the browser refused to copy.
 const copied = ref(null);
 const shown = ref(null);
@@ -59,6 +59,9 @@ function revoke({ id }) {
                 <h2 class="text-sm font-semibold">Invitations</h2>
                 <p class="text-xs text-ink-muted">Links work once and expire after seven days.</p>
             </div>
+            <p class="sr-only" role="status">
+                {{ isCopied ? 'The link is copied.' : isRefused ? 'Your browser cannot copy here. The link is shown below its row.' : '' }}
+            </p>
             <form class="flex items-start gap-3 border-b border-line px-4 pb-4" @submit.prevent="invite">
                 <div class="w-90">
                     <AppInput
@@ -86,14 +89,13 @@ function revoke({ id }) {
                     v-if="row.link"
                     type="button"
                     class="text-accent-ink hover:underline"
-                    :aria-label="`Copy the link for ${row.email}`"
                     @click="copyLink(row)"
                 >
-                    <span aria-live="polite">{{ isCopied && copied === row.id ? 'Copied' : 'Copy link' }}</span>
+                    {{ isCopied && copied === row.id ? 'Copied' : 'Copy link' }} <span class="sr-only">for {{ row.email }}</span>
                 </button>
                 <button
                     type="button"
-                    class="text-error hover:underline"
+                    class="text-error-ink hover:underline"
                     :aria-label="`Revoke the invitation of ${row.email}`"
                     @click="revoke(row)"
                 >
