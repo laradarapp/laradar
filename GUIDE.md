@@ -9,7 +9,7 @@ For a Laravel developer with a Linux server. You need to know neither PostgreSQL
 The version that this guide installs, and the address of its `compose.yaml` and `compose.env.example`. The first commands below use both:
 
 ```bash
-VERSION=0.3.6
+VERSION=0.3.7
 RELEASE="https://raw.githubusercontent.com/laradarapp/laradar/v$VERSION"
 ```
 
