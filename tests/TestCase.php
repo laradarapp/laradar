@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Tests;
 
+use App\Actions\Ingest\ApplyRetentionAction;
+use App\Actions\Ingest\FindMissingTablesAction;
+use App\Services\ClickHouse\ClickHouse;
 use App\Services\Spool\SetAsideFile;
 use App\Services\Spool\Spool;
 use ClickHouseDB\Client;
@@ -24,6 +27,8 @@ abstract class TestCase extends BaseTestCase
     private static bool $clickHouseIsReady = false;
 
     private bool $refusesRows = false;
+
+    private bool $hasIncompleteDatabase = false;
 
     private ?string $spoolPath = null;
 
@@ -212,6 +217,32 @@ abstract class TestCase extends BaseTestCase
         $this->refusesRows = false;
     }
 
+    /**
+     * A ClickHouse that has every table and view of Laradar but one, in a database that ends with the test. They are
+     * only names, without the real columns.
+     */
+    public function incompleteClickHouse(string $missing): ClickHouse
+    {
+        $this->dropIncompleteDatabase(); // A run that was killed may have left it behind.
+        $this->hasIncompleteDatabase = true;
+
+        $database = $this->incompleteDatabase();
+        $client = $this->clickHouseClient('default');
+        $client->write("CREATE DATABASE {$database}");
+
+        foreach (array_diff([...array_keys(ApplyRetentionAction::TABLES), 'ingest_receipts'], [$missing]) as $table) {
+            $client->write("CREATE TABLE {$database}.{$table} (id UInt8) ENGINE = Memory");
+        }
+
+        foreach (array_diff(FindMissingTablesAction::VIEWS, [$missing]) as $view) {
+            $client->write("CREATE VIEW {$database}.{$view} AS SELECT 1 AS id");
+        }
+
+        $config = config('laradar.clickhouse');
+
+        return new ClickHouse($config['host'], $config['port'], $database, $config['username'], $config['password']);
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -225,6 +256,10 @@ abstract class TestCase extends BaseTestCase
     {
         if ($this->refusesRows) {
             $this->acceptAllRows();
+        }
+
+        if ($this->hasIncompleteDatabase) {
+            $this->dropIncompleteDatabase();
         }
 
         File::deleteDirectory($this->spoolPath());
@@ -269,6 +304,20 @@ abstract class TestCase extends BaseTestCase
         }
 
         self::$clickHouseIsReady = true;
+    }
+
+    private function incompleteDatabase(): string
+    {
+        $database = config('laradar.clickhouse.database').'_incomplete';
+        $this->guardDatabaseName('ClickHouse', $database);
+
+        return $database;
+    }
+
+    private function dropIncompleteDatabase(): void
+    {
+        $this->clickHouseClient('default')->write("DROP DATABASE IF EXISTS {$this->incompleteDatabase()} SYNC");
+        $this->hasIncompleteDatabase = false;
     }
 
     /**

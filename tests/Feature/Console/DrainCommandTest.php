@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use App\Actions\Ingest\ApplyRetentionAction;
 use App\Actions\Ingest\DrainSealedBatchAction;
-use App\Actions\Ingest\RequireSummaryViewsAction;
+use App\Actions\Ingest\FindMissingTablesAction;
 use App\Actions\Ingest\SealNextBatchAction;
 use App\Models\Environment;
 use App\Services\ClickHouse\ClickHouse;
@@ -37,6 +37,16 @@ beforeEach(function (): void {
         ->give(fn (): ClickHouse => $host === null ? app(ClickHouse::class) : new ClickHouse(
             $host, config('laradar.clickhouse.port'), $database, 'default', '',
         ));
+
+    // As the watcher does, which deletes its only copy on this answer.
+    $this->post = function (Environment $environment): void {
+        $content = recentBatch();
+        $this->call('POST', '/api/v1/ingest', server: $this->transformHeadersToServerVars([
+            'Authorization' => "Bearer {$environment->token}",
+            'Laradar-Batch-Id' => (string) Str::uuid7(),
+            'Laradar-Content-SHA256' => hash('sha256', $content),
+        ]), content: $content)->assertStatus(202);
+    };
 
     $this->keep = function (int $days): void {
         config(['laradar.retention_days' => $days]);
@@ -139,39 +149,48 @@ it('waits for ClickHouse at its start, then applies the retention once and drain
         ->toMatchArray(['rows' => 4, 'summarised_rows' => 4, 'received' => 4, 'receipts' => 1]);
 });
 
-it('stores nothing until every view of the summary exists', function (): void {
+it('stores nothing until every table and view exists', function (string $missing): void {
     $environmentUuid = ($this->accept)();
     $database = config('laradar.clickhouse.database');
-    // A database without any view, for this step alone.
-    $unmigrated = new ClickHouse(config('laradar.clickhouse.host'), config('laradar.clickhouse.port'), 'default', 'default', '');
-    app()->when(RequireSummaryViewsAction::class)->needs(ClickHouse::class)->give(fn (): ClickHouse => $unmigrated);
+    // For this step alone.
+    $incomplete = $this->incompleteClickHouse($missing);
+    app()->when(FindMissingTablesAction::class)->needs(ClickHouse::class)->give(fn (): ClickHouse => $incomplete);
 
     $waits = [];
     Sleep::fake(syncWithCarbon: true);
-    Sleep::whenFakingSleep(function ($duration) use (&$waits, $unmigrated, $database, $environmentUuid): void {
+    Sleep::whenFakingSleep(function ($duration) use (&$waits, $incomplete, $database, $environmentUuid): void {
+        // The rest of the hour shows nothing more, and each look is four queries.
+        if (count($waits) === 3) {
+            return;
+        }
+
         $waits[] = [(int) $duration->totalSeconds, $this->storedFigures([$environmentUuid])['rows']];
 
         if (count($waits) === 2) {
-            (new ReflectionProperty(ClickHouse::class, 'client'))->getValue($unmigrated)->database($database);
+            (new ReflectionProperty(ClickHouse::class, 'client'))->getValue($incomplete)->database($database);
         }
     });
 
     $this->artisan('laradar:drain')->assertSuccessful();
 
-    expect(array_slice($waits, 0, 3))->toBe([[5, 0], [5, 0], [1, 4]])
-        ->and(array_map(fn ($message): array => [$message->level, $message->context['error']], $this->logged))
-        ->toBe([['error', 'UNKNOWN_TABLE'], ['error', 'UNKNOWN_TABLE']])
+    expect($waits)->toBe([[5, 0], [5, 0], [1, 4]])
+        ->and(array_map(fn ($message): array => [$message->level, $message->context], $this->logged))
+        ->toBe([['error', ['missing' => [$missing]]], ['error', ['missing' => [$missing]]]])
+        ->and($this->logged[0]->message)->toStartWith('ClickHouse lacks tables or views of Laradar.')
         ->and($this->storedFigures([$environmentUuid]))
         ->toMatchArray(['rows' => 4, 'summarised_rows' => 4, 'received' => 4, 'receipts' => 1]);
-});
+})->with('what ClickHouse may lack');
 
-it('requires every view that fills the summary', function (): void {
-    $views = array_column($this->clickHouseRows(<<<'SQL'
+it('requires every table and view that the migrations create', function (): void {
+    // Without what other tests make.
+    $created = array_column($this->clickHouseRows(<<<'SQL'
         SELECT name FROM system.tables
-        WHERE database = currentDatabase() AND engine = 'MaterializedView' AND create_table_query LIKE '%event_rollups%'
+        WHERE database = currentDatabase() AND NOT startsWith(name, 'clickhouse_service_test') AND name != 'refusing_test_view'
         SQL), 'name');
+    // This database has none of them, so all that is asked for is missing.
+    $empty = new ClickHouse(config('laradar.clickhouse.host'), config('laradar.clickhouse.port'), 'default', 'default', '');
 
-    expect((new ReflectionClassConstant(RequireSummaryViewsAction::class, 'VIEWS'))->getValue())->toEqualCanonicalizing($views);
+    expect((new FindMissingTablesAction($empty))())->toEqualCanonicalizing($created);
 });
 
 it('stores a backlog of 90 days, skips older events, and stores it only once when it is drained again', function (): void {
@@ -316,26 +335,39 @@ it('does not store a batch again that is resent', function (Closure $beforeResen
 it('confirms batches while ClickHouse is down, and stores each once afterwards', function (): void {
     $port = config('laradar.clickhouse.port');
     $environment = Environment::factory()->create();
-    $post = function () use ($environment): void {
-        $content = recentBatch();
-        $this->call('POST', '/api/v1/ingest', server: $this->transformHeadersToServerVars([
-            'Authorization' => "Bearer {$environment->token}",
-            'Laradar-Batch-Id' => (string) Str::uuid7(),
-            'Laradar-Content-SHA256' => hash('sha256', $content),
-        ]), content: $content)->assertStatus(202);
-    };
     config(['laradar.clickhouse.port' => 1]);
     app()->forgetInstance(ClickHouse::class);
 
-    $post();
+    ($this->post)($environment);
     $this->artisan('laradar:drain --once')->assertFailed();
-    $post();
+    ($this->post)($environment);
     $this->artisan('laradar:drain --once')->assertFailed();
 
     expect($this->spoolFiles('incoming'))->toHaveCount(2);
 
     config(['laradar.clickhouse.port' => $port]);
     app()->forgetInstance(ClickHouse::class);
+    $this->artisan('laradar:drain --once')->assertSuccessful();
+
+    expect($this->storedFigures([$environment->uuid]))
+        ->toMatchArray(['rows' => 8, 'summarised_rows' => 8, 'received' => 8, 'receipts' => 2])
+        ->and($this->spoolFiles('*'))->toBe([]);
+});
+
+it('accepts batches while ClickHouse lacks a table, and stores each once afterwards', function (): void {
+    $environment = Environment::factory()->create();
+    $incomplete = $this->incompleteClickHouse('query_events');
+    $complete = app(ClickHouse::class);
+    app()->instance(ClickHouse::class, $incomplete);
+
+    ($this->post)($environment);
+    $this->artisan('laradar:drain --once')->assertFailed();
+    ($this->post)($environment);
+
+    expect($this->spoolFiles('incoming'))->toHaveCount(2)
+        ->and(array_column($this->logged, 'context'))->toBe([['missing' => ['query_events']]]);
+
+    app()->instance(ClickHouse::class, $complete);
     $this->artisan('laradar:drain --once')->assertSuccessful();
 
     expect($this->storedFigures([$environment->uuid]))
@@ -394,8 +426,12 @@ it('keeps a batch unchanged while ClickHouse fails for any other reason than its
     'unknown host' => [6, fn () => ($this->drainWith)('laradar.invalid', 'laradar_test'), fn () => ($this->drainWith)(null)],
     'missing table' => [
         60,
-        fn () => app(ClickHouse::class)->statement('RENAME TABLE ingest_receipts TO ingest_receipts_away'),
-        fn () => app(ClickHouse::class)->statement('RENAME TABLE ingest_receipts_away TO ingest_receipts'),
+        // Lost while the drainer runs: it looks for its tables only when it starts.
+        function (): void {
+            $this->incompleteClickHouse('request_events');
+            ($this->drainWith)(config('laradar.clickhouse.host'), config('laradar.clickhouse.database').'_incomplete');
+        },
+        fn () => ($this->drainWith)(null),
     ],
 ]);
 

@@ -6,7 +6,7 @@ namespace App\Console\Commands;
 
 use App\Actions\Ingest\ApplyRetentionAction;
 use App\Actions\Ingest\DrainSealedBatchAction;
-use App\Actions\Ingest\RequireSummaryViewsAction;
+use App\Actions\Ingest\FindMissingTablesAction;
 use App\Actions\Ingest\SealNextBatchAction;
 use App\Services\ClickHouse\ClickHouseException;
 use App\Services\Spool\Spool;
@@ -37,7 +37,7 @@ final class DrainCommand extends Command
 
     private bool $isStopping = false;
 
-    public function handle(Spool $spool, RequireSummaryViewsAction $requireViews, ApplyRetentionAction $applyRetention, SealNextBatchAction $seal, DrainSealedBatchAction $drain): int
+    public function handle(Spool $spool, FindMissingTablesAction $findMissingTables, ApplyRetentionAction $applyRetention, SealNextBatchAction $seal, DrainSealedBatchAction $drain): int
     {
         if ($this->option('retry-quarantined')) {
             $spool->requestReplay();
@@ -64,7 +64,7 @@ final class DrainCommand extends Command
 
             $spool->recover();
 
-            return $this->drainUntilTimeIsUp($spool, $requireViews, $applyRetention, $seal, $drain);
+            return $this->drainUntilTimeIsUp($spool, $findMissingTables, $applyRetention, $seal, $drain);
         } catch (Throwable $exception) {
             // A disk step or our own code failed. Nothing that depends on it may run, so the process ends, and
             // its supervisor starts it again from what is on disk.
@@ -78,7 +78,7 @@ final class DrainCommand extends Command
         }
     }
 
-    private function drainUntilTimeIsUp(Spool $spool, RequireSummaryViewsAction $requireViews, ApplyRetentionAction $applyRetention, SealNextBatchAction $seal, DrainSealedBatchAction $drain): int
+    private function drainUntilTimeIsUp(Spool $spool, FindMissingTablesAction $findMissingTables, ApplyRetentionAction $applyRetention, SealNextBatchAction $seal, DrainSealedBatchAction $drain): int
     {
         $stopAt = now()->addHour();
         $isPrepared = false;
@@ -87,11 +87,17 @@ final class DrainCommand extends Command
         // changes nothing in the order of its steps.
         while (! $this->isStopping && now()->lessThan($stopAt)) {
             $this->sealed = null;
+            $missing = [];
 
             try {
                 // In here, so that an unreachable or unmigrated ClickHouse is waited for like any other time.
                 if (! $isPrepared) {
-                    $requireViews();
+                    $missing = $findMissingTables();
+
+                    if ($missing !== []) {
+                        throw new ClickHouseException('Tables or views are missing.', 0, null);
+                    }
+
                     $applyRetention();
                     $isPrepared = true;
                 }
@@ -119,7 +125,15 @@ final class DrainCommand extends Command
                     continue;
                 }
 
-                $this->logFailure('Could not drain the spool. Nothing is lost: the same batch is tried again.', $exception);
+                if ($missing === []) {
+                    $this->logFailure('Could not drain the spool. Nothing is lost: the same batch is tried again.', $exception);
+                } else {
+                    Log::error(
+                        'ClickHouse lacks tables or views of Laradar. Nothing is lost: accepted events wait. If migrate does not '
+                            .'create them, see the steps for missing tables under "Restoring" in the guide.',
+                        ['missing' => $missing],
+                    );
+                }
 
                 if ($this->option('once')) {
                     return self::FAILURE;

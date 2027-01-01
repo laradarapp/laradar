@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Actions\Ingest\FindMissingTablesAction;
 use App\Services\ClickHouse\ClickHouse;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\File;
@@ -21,7 +22,7 @@ it('reports an empty spool and two databases that answer', function (): void {
 
     expect($code)->toBe(0)->and($output)
         ->toContain('Waiting batches 0', 'Size 0 B', 'Oldest none', 'In quarantine 0', 'ClickHouse answers', 'PostgreSQL answers')
-        ->not->toContain('--retry-quarantined');
+        ->not->toContain('--retry-quarantined')->not->toContain('Tables');
 });
 
 it('reports a backlog and a quarantine without failing', function (): void {
@@ -45,8 +46,21 @@ it('fails when ClickHouse does not answer, and still reports the rest', function
     [$code, $output] = ($this->status)();
 
     expect($code)->toBe(1)
-        ->and($output)->toContain('Waiting batches 0', 'ClickHouse does not answer', 'PostgreSQL answers');
+        ->and($output)->toContain('Waiting batches 0', 'ClickHouse does not answer', 'PostgreSQL answers')
+        ->not->toContain('Tables')->not->toContain('Restoring');
 });
+
+it('names what ClickHouse lacks, and fails', function (string $missing): void {
+    $clickHouse = $this->incompleteClickHouse($missing);
+    app()->instance(ClickHouse::class, $clickHouse);
+
+    [$code, $output] = ($this->status)();
+
+    expect($code)->toBe(1)
+        ->and($output)->toContain('ClickHouse answers', 'Tables in ClickHouse 1 missing', "\n {$missing}\n", 'migrate --force', '"Restoring"', 'PostgreSQL answers')
+        // Nothing is repaired.
+        ->and(app(FindMissingTablesAction::class)())->toBe([$missing]);
+})->with('what ClickHouse may lack');
 
 it('fails when PostgreSQL does not answer, and still reports the rest', function (): void {
     $default = config('database.default');

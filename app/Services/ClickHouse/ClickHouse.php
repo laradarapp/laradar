@@ -24,6 +24,9 @@ final readonly class ClickHouse
     // Someone is waiting for this too, and it is one of many: see DeleteEventsAction.
     private const int DELETE_SECONDS = 3;
 
+    // A page may ask, and ClickHouse answers this from memory.
+    private const int CATALOGUE_SECONDS = 3;
+
     // The largest permitted insert took under 3 seconds, and a change of retention over 92 daily parts about 5.
     // A timeout is safe but repeats the same work, so size alone must never reach it.
     private const int PIPELINE_SECONDS = 120;
@@ -35,8 +38,6 @@ final readonly class ClickHouse
      */
     private const string ONE_BLOCK = 'max_insert_block_size = 2000000, max_insert_block_size_bytes = 0, '
         .'min_insert_block_size_rows = 2000000, min_insert_block_size_bytes = 0';
-
-    private const int UNKNOWN_TABLE = 60;
 
     private Client $client;
 
@@ -239,13 +240,12 @@ final readonly class ClickHouse
     }
 
     /**
-     * Returns only if all these tables or views exist. Otherwise it fails as a query of a missing table does.
-     *
-     * @param  list<string>  $names
+     * @param  list<string>  $names  of tables and views
+     * @return list<string> those that do not exist, in the same order
      */
-    public function requireTables(array $names): void
+    public function missingTables(array $names): array
     {
-        $this->client->setTimeout(self::PIPELINE_SECONDS);
+        $this->client->setTimeout(self::CATALOGUE_SECONDS);
 
         try {
             $rows = $this->client->selectWithParams(
@@ -256,11 +256,7 @@ final readonly class ClickHouse
             throw $this->withoutSql($exception);
         }
 
-        $missing = array_diff($names, array_column($rows, 'name'));
-
-        if ($missing !== []) {
-            throw new ClickHouseException('Missing in ClickHouse: '.implode(', ', $missing).'.', self::UNKNOWN_TABLE, 'UNKNOWN_TABLE');
-        }
+        return array_values(array_diff($names, array_column($rows, 'name')));
     }
 
     /**

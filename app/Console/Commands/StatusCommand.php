@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Actions\Ingest\FindMissingTablesAction;
 use App\Services\ClickHouse\ClickHouse;
 use App\Services\Spool\SpoolStatus;
 use Closure;
@@ -16,18 +17,19 @@ use Symfony\Component\Console\Formatter\OutputFormatter;
 use Throwable;
 
 #[Signature('laradar:status')]
-#[Description('Show what waits in the spool, what is in quarantine, and whether both databases answer')]
+#[Description('Show what waits in the spool, what is in quarantine, whether both databases answer, and whether ClickHouse has its tables')]
 final class StatusCommand extends Command
 {
     /**
-     * A backlog or a quarantine is reported but is not a failure of this command.
+     * A backlog or a quarantine is reported but is not a failure of this command. A missing table is one: nothing is
+     * stored until it exists.
      */
-    public function handle(SpoolStatus $spool, ClickHouse $clickHouse): int
+    public function handle(SpoolStatus $spool, ClickHouse $clickHouse, FindMissingTablesAction $findMissingTables): int
     {
         // Each check runs whatever the others find.
         $results = [
             $this->reportSpool($spool),
-            $this->reportConnection('ClickHouse', $clickHouse->ping(...)),
+            $this->reportClickHouse($clickHouse, $findMissingTables),
             $this->reportConnection('PostgreSQL', fn () => DB::select('select 1')),
         ];
 
@@ -54,6 +56,27 @@ final class StatusCommand extends Command
         }
 
         return true;
+    }
+
+    private function reportClickHouse(ClickHouse $clickHouse, FindMissingTablesAction $findMissingTables): bool
+    {
+        $missing = [];
+
+        $answers = $this->reportConnection('ClickHouse', function () use ($clickHouse, $findMissingTables, &$missing): void {
+            $clickHouse->ping();
+            $missing = $findMissingTables();
+        });
+
+        if ($missing === []) {
+            return $answers;
+        }
+
+        $this->components->twoColumnDetail('Tables in ClickHouse', '<fg=red>'.count($missing).' missing</>');
+        $this->line('  '.implode(', ', $missing));
+        $this->line('  Accepted events wait in the spool until these exist. Run php artisan migrate --force. If it says '
+            .'"Nothing to migrate", take the steps for missing tables under "Restoring" in the guide.');
+
+        return false;
     }
 
     private function reportConnection(string $server, Closure $ping): bool

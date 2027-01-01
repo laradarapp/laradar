@@ -7,10 +7,10 @@ namespace App\Actions\Ingest;
 use App\Services\ClickHouse\ClickHouse;
 use App\Services\ClickHouse\ClickHouseException;
 
-final readonly class RequireSummaryViewsAction
+final readonly class FindMissingTablesAction
 {
     /** Every view that fills event_rollups. */
-    private const array VIEWS = [
+    public const array VIEWS = [
         'request_events_rollup',
         'request_events_user_rollup',
         'query_events_rollup',
@@ -30,13 +30,20 @@ final readonly class RequireSummaryViewsAction
     public function __construct(private ClickHouse $clickHouse) {}
 
     /**
-     * A new drainer may start before the migrations of its release have finished. ClickHouse refuses rows for a
-     * missing table, but says nothing about a missing view: the events would be stored and never counted.
+     * What ClickHouse lacks of the tables and views that the migrations create: some until the migrations of a new release
+     * have finished, all after PostgreSQL was restored beside an empty ClickHouse. ClickHouse refuses rows for a missing
+     * table, but says nothing about a missing view: the events would be stored and never counted.
      *
-     * @throws ClickHouseException when a view is missing, as for a missing table
+     * @return list<string>
+     *
+     * @throws ClickHouseException when ClickHouse cannot be asked
      */
-    public function __invoke(): void
+    public function __invoke(): array
     {
-        $this->clickHouse->requireTables(self::VIEWS);
+        return $this->clickHouse->missingTables([
+            ...array_keys(ApplyRetentionAction::TABLES),
+            'ingest_receipts',
+            ...self::VIEWS,
+        ]);
     }
 }
