@@ -15,8 +15,8 @@ use App\Services\Spool\SetAsideFile;
  *   tolerated.ndjson    what the decoder accepts beyond that
  *   records.set-aside   a file of quarantine/records as that release writes it
  *
- * The one exception is the directory unreleased. It holds the samples of the next version, and may be edited until a release
- * renames it.
+ * The one exception is a directory called unreleased. It holds the samples of the next version, and may be edited until a
+ * release renames it.
  */
 
 const SAMPLE_ENVIRONMENT = '0b0f7a54-6d2f-4f0e-9d53-0c7f6c0a9b11';
@@ -33,7 +33,7 @@ const RELEASES = [
         'queued_job', 'request', 'scheduled_task', 'user',
     ],
     // Adds what ran each event, the number of a job's attempt, the server, and the frames of an exception.
-    'unreleased' => [
+    '0.3.0' => [
         'cache_event', 'command', 'exception', 'job_attempt', 'log', 'mail', 'notification', 'outgoing_request', 'query',
         'queued_job', 'request', 'scheduled_task', 'user',
     ],
@@ -151,7 +151,7 @@ it('reads what a release set aside', function (string $release, array $entries):
             'data' => hex2bin('1f8b0800000000000013abaee5020006b0a1dd'),
         ],
     ]],
-    'unreleased' => ['unreleased', [
+    '0.3.0' => ['0.3.0', [
         [
             'line' => 3,
             'reason' => 'The record has an unknown version or type.',

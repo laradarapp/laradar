@@ -9,7 +9,7 @@ For a Laravel developer with a Linux server. You need to know neither PostgreSQL
 The version that this guide installs, and the address of its `compose.yaml` and `compose.env.example`. The first commands below use both:
 
 ```bash
-VERSION=0.2.0
+VERSION=0.3.0
 RELEASE="https://raw.githubusercontent.com/laradarapp/laradar/v$VERSION"
 ```
 
@@ -583,6 +583,10 @@ Laradar is away.
    ```
 
    Then restart `laradar:watch`. It takes the version of the watcher that belongs to the package.
+
+   From Laradar 0.3.0, pages say what ran a query or another event, which attempt of a job it was, which server handled it, and the stack trace of
+   an exception. All four are recorded by laradar-beacon 0.2.0 and later. Events of an older package stay as they are, and the pages say
+   "Not recorded" for them.
 
 A watcher that runs as a service of its own is upgraded by itself: replace its program and restart it.
 
