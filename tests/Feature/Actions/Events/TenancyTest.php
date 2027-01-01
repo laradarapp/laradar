@@ -222,7 +222,7 @@ it('says what ran an event, what an execution ran and where an exception came fr
     ]], 'total' => 1])
         ->and($exceptions['rows'][0])->toMatchArray(['total' => 2, 'group' => md5('own')])
         ->and($ranQueries)->toBe(['rows' => [[
-            'group' => md5('1'), 'label' => 'own', 'detail' => '', 'total' => 2, 'total_time' => 4, 'average' => 2,
+            'group' => md5('1'), 'label' => 'own', 'is_label_cut' => false, 'detail' => '', 'total' => 2, 'total_time' => 4, 'average' => 2,
         ]], 'total' => 1])
         ->and($ranRequests['rows'][0])->toMatchArray(['label' => 'own', 'total' => 2])
         ->and($frames[0]['file'])->toBe('own')
