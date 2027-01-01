@@ -599,16 +599,18 @@ Those pass by themselves once they are repaired. The line `ClickHouse lacks tabl
 
 Nothing in that directory may be changed: it also records which part of it is stored already. The banner stays until it is [replayed](#replaying-quarantine).
 
-**After a failed insert, charts can show too little** for the hours of that batch until it is stored. If you move it aside, they do so until you replay it.
+**After a failed insert, charts can show too little or too much** for the hours of that batch until it is stored: too much between the moment when missing
+events are sent again and the repair of the summary. If you move it aside, they stay wrong until you replay it, for every app of its environments.
+**So replay it once the reason is gone, and do not delete it before that has succeeded.** Nothing else makes those hours again.
 
 **An earlier statement is still running.** After a failure, `drain` sends nothing until ClickHouse has ended what it was sent before, and says so:
 
 ```text
-ClickHouse still works on an earlier statement of the drainer, which waits for it. … {"drain_batch":"…","query_id":"laradar-drain:…","elapsed":…}
+ClickHouse still works on an earlier statement, or on a deletion from the summary, and the drainer waits for it. … {"drain_batch":"…","query_id":"laradar-drain:…","elapsed":…}
 ```
 
 This ends by itself. If it does not, end the statement that the line names, and Laradar goes on by itself. With `mutation` in place of `query_id` it
-is a deletion, and `error` says why it cannot finish:
+is a deletion, of `drain` itself or of an environment that somebody deleted, and `error` says why it cannot finish:
 
 ```bash
 docker compose exec clickhouse clickhouse-client --host=clickhouse --query="KILL QUERY WHERE query_id = 'the-query-id-of-the-log'"
@@ -617,6 +619,9 @@ docker compose exec clickhouse clickhouse-client --host=clickhouse --query="KILL
 
 The repair deletes a part of the summary from which charts are drawn. That takes seconds with 4 GB for ClickHouse. With less, and a long retention, it can take
 minutes. Laradar waits for it, and accepted events wait meanwhile: **give ClickHouse at least 4 GB.**
+
+For this, Laradar's user of ClickHouse must be able to read `system.processes` and `system.mutations`. The user that `compose.yaml` sets up can. If yours
+cannot, the log of `drain` says so when it starts: new batches are stored, but after a failed insert everything waits until it can.
 
 **`Rows of a drain batch are not recognised`** means a fault of Laradar. The batch is in quarantine: please report it before you replay it.
 
@@ -636,8 +641,11 @@ docker compose exec drain php artisan laradar:drain --retry-quarantined
 
 - `drain` acts on it within seconds. `laradar:status` then shows what is left in quarantine. What is refused again as bad data, or still cannot be
   read, goes back there. Nothing is lost by trying.
+- **One kind does not go back:** if ClickHouse refused a batch in one of the views that fill Laradar's summary, its replay waits in `drain`, with everything behind it,
+  until the cause is repaired. The log then repeats one line with the same `drain_batch`. That points to a fault of Laradar: please report it, and until it is
+  repaired [move the batch aside](#a-stuck-batch).
 - **New events wait until the replay is done.** With 4 GB for ClickHouse, 100 whole batches take a few minutes, and about 18 with 90 days of
-  history. They are accepted meanwhile, and nothing is lost.
+  history. That is an estimate from small batches of 2,000 events, so large ones take longer. New events are accepted meanwhile, and nothing is lost.
 - Free space is checked once before a replay, not before each part of it. On an almost full disk, the replay of a very large quarantine can stop `drain` until you free
   space. Nothing is lost.
 - **A batch that you moved there by hand does not go back by itself.** The replay puts it where it was, and if its reason is not gone, everything waits behind it again.
@@ -648,13 +656,16 @@ docker compose exec drain php artisan laradar:drain --retry-quarantined
 ## Purging quarantine
 
 **Quarantine never expires,** and it holds events as they were sent, possibly with personal data. What can never be stored has to be deleted by
-hand. **This is for good.** Try a [replay](#replaying-quarantine) first, but not of a batch that you moved there by hand and whose reason remains.
+hand. **This is for good.** Try a [replay](#replaying-quarantine) first.
+
+**Do not delete a whole batch that you moved there by hand.** Its repair may have been cut short, and then the charts of its hours stay too low for every app of
+its environments. Only a replay that succeeds makes them right, and it leaves nothing to delete. While the reason remains, leave the batch where it is.
 
 ```bash
 docker compose stop drain
 docker compose exec app ls storage/spool/quarantine storage/spool/quarantine/records
 docker compose exec app rm storage/spool/quarantine/records/NAME.set-aside     # the records of one batch
-docker compose exec app rm -r storage/spool/quarantine/ID                      # a whole batch, of all apps in it
+docker compose exec app rm -r storage/spool/quarantine/ID                      # a whole batch, of all apps in it. Not one that you moved there
 docker compose start drain
 ```
 
