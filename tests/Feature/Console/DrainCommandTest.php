@@ -293,7 +293,9 @@ it('requires every table and view that the migrations create', function (): void
     // This database has none of them, so all that is asked for is missing.
     $empty = new ClickHouse(config('laradar.clickhouse.host'), config('laradar.clickhouse.port'), 'default', 'default', '');
 
-    expect((new FindMissingTablesAction($empty))())->toEqualCanonicalizing($created);
+    expect((new FindMissingTablesAction($empty))())->toEqualCanonicalizing($created)
+        // The banner tells them from the tables by this.
+        ->and(array_values(preg_grep('/_rollup$/', $created)))->toEqualCanonicalizing(FindMissingTablesAction::VIEWS);
 });
 
 it('stores a backlog of 90 days, skips older events, and stores it only once when it is drained again', function (): void {

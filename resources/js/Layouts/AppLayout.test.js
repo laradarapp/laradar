@@ -147,6 +147,19 @@ it('shows the rail on every page, and the environment on it only inside one', as
 const lacksTables = 'ClickHouse lacks tables that Laradar needs.';
 
 it.each([
+    [['query_events'], 'tables'],
+    // It holds the figures and is a table, unlike those that fill it.
+    [['event_rollups'], 'tables'],
+    [['query_events_rollup', 'exception_events_user_rollup'], 'views'],
+    [['query_events', 'query_events_rollup'], 'tables and views'],
+])('names what is missing: %j', async (missing, kinds) => {
+    await links('/environments/abc/requests', 'Events/Requests');
+    current.props.pipeline = { behind: null, quarantined: 0, missing };
+
+    expect(await render()).toContain(`ClickHouse lacks ${kinds} that Laradar needs.`);
+});
+
+it.each([
     ['while nobody has answered', undefined, false],
     ['when nobody knows', null, false],
     ['when nothing is missing', [], false],
