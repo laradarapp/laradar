@@ -599,6 +599,31 @@ Those pass by themselves once they are repaired. The line `ClickHouse lacks tabl
 
 Nothing in that directory may be changed: it also records which part of it is stored already. The banner stays until it is [replayed](#replaying-quarantine).
 
+**After a failed insert, charts can show too little** for the hours of that batch until it is stored. If you move it aside, they do so until you replay it.
+
+**An earlier statement is still running.** After a failure, `drain` sends nothing until ClickHouse has ended what it was sent before, and says so:
+
+```text
+ClickHouse still works on an earlier statement of the drainer, which waits for it. … {"drain_batch":"…","query_id":"laradar-drain:…","elapsed":…}
+```
+
+This ends by itself. If it does not, end the statement that the line names, and Laradar goes on by itself. With `mutation` in place of `query_id` it
+is a deletion, and `error` says why it cannot finish:
+
+```bash
+docker compose exec clickhouse clickhouse-client --host=clickhouse --query="KILL QUERY WHERE query_id = 'the-query-id-of-the-log'"
+docker compose exec clickhouse clickhouse-client --host=clickhouse --query="KILL MUTATION WHERE table = 'event_rollups' AND mutation_id = 'the-mutation-of-the-log'"
+```
+
+The repair deletes a part of the summary from which charts are drawn. That takes seconds with 4 GB for ClickHouse. With less, and a long retention, it can take
+minutes. Laradar waits for it, and accepted events wait meanwhile: **give ClickHouse at least 4 GB.**
+
+**`Rows of a drain batch are not recognised`** means a fault of Laradar. The batch is in quarantine: please report it before you replay it.
+
+**After a power cut** ClickHouse may have a damaged part that it loads but cannot read. Then the same batch repeats with an error such as
+`CHECKSUM_DOESNT_MATCH`, whose message in ClickHouse's own log names the table and the part. `ALTER TABLE … DETACH PART '…'` puts it aside. What only
+that part held is missing from then on. The waiting batch is stored again.
+
 ## Replaying quarantine
 
 Quarantine holds accepted events that could not be stored: whole batches that ClickHouse refused, and records that Laradar could not read, such as
@@ -611,13 +636,13 @@ docker compose exec drain php artisan laradar:drain --retry-quarantined
 
 - `drain` acts on it within seconds. `laradar:status` then shows what is left in quarantine. What is refused again as bad data, or still cannot be
   read, goes back there. Nothing is lost by trying.
-- **New events wait until the replay is done.** With a very large quarantine that can take long. They are accepted meanwhile, and nothing is lost.
+- **New events wait until the replay is done.** With 4 GB for ClickHouse, 100 whole batches take a few minutes, and about 18 with 90 days of
+  history. They are accepted meanwhile, and nothing is lost.
 - Free space is checked once before a replay, not before each part of it. On an almost full disk, the replay of a very large quarantine can stop `drain` until you free
   space. Nothing is lost.
 - **A batch that you moved there by hand does not go back by itself.** The replay puts it where it was, and if its reason is not gone, everything waits behind it again.
   Watch the log of `drain`, and if it repeats that `drain_batch`, take the steps of [A stuck batch](#a-stuck-batch) once more.
-- What was stored already is recognised and not stored twice, with one exception: if a batch was stored in part, and more than 1,000 newer
-  inserts followed before the replay, some of its events can be stored and counted twice. On a busy install that is a matter of hours, **so repair and replay the same day if you can.**
+- What was stored already is recognised and not stored twice, however late the replay is.
 - Events older than 90 days are skipped, and those older than your retention are deleted soon after.
 
 ## Purging quarantine
@@ -663,7 +688,8 @@ otherwise the watcher keeps everything and is refused with `401`. Look at [quara
 
 ## When events can still be lost
 
-An accepted event survives the failure of any one part, but not of the disk it lies on. Events are lost when:
+An accepted event survives the failure of any one part, but not of the disk it lies on. If ClickHouse is killed or fails in the middle of an
+insert, Laradar looks at what was stored before it sends anything again, and adds only what is missing. Events are lost when:
 
 1. **The app's server reaches a limit** while nothing is sent: 250,000 files, 5 GB, or less than 1 GB free. New events are discarded, and the app's log says so.
 2. **The app cannot write its file,** because of permissions or a full disk. The app's log says so.
@@ -672,6 +698,9 @@ An accepted event survives the failure of any one part, but not of the disk it l
    batch but never answers, the watcher waits for up to about ten minutes, and a power cut in that time can also lose what the app recorded meanwhile.
 5. **An event is older than 90 days** when it is stored at last.
 
+Releases up to 0.3.6 could lose the events of one insert if ClickHouse was killed within a few milliseconds of it, without a word in the log.
+They do not come back.
+
 ## Upgrading
 
 **The server first, then laradar-beacon in your apps.** An older server puts the newer kinds of records in quarantine, and a batch with many of them whole. Your apps hold their events while
@@ -679,7 +708,8 @@ Laradar is away.
 
 1. [Back up](#backups) PostgreSQL and `.env`, and keep the old `compose.yaml`. **An older version cannot run on the data of a newer one.** If you have to
    go back, use that old `compose.yaml` with that backup, as in [Restoring](#restoring). Users, teams, environments and tokens that changed since
-   the backup are lost then, and apps with a newer token are refused. Whether an older version works with the newer tables of ClickHouse has
+   the backup are lost then, and apps with a newer token are refused. **Before you go back to an older version,** stop `drain`, then see that
+   `laradar:status` shows nothing waiting and nothing in quarantine. If batches still wait, start it again and let it finish first. Whether an older version works with the newer tables of ClickHouse has
    not been tried.
 2. Set `VERSION` and `RELEASE` again as at the top of this guide, with the new version: a new shell does not know them any more. Then repeat the first `curl`
    command of [First steps](#first-steps) in the directory of the install, which replaces `compose.yaml`. **Not the second one:** it would overwrite your `.env`.
