@@ -220,9 +220,6 @@ guide, which sends them. It downloads that program the first time.
   [laradar-watcher](https://github.com/laradarapp/laradar-watcher#readme) explains it. The app then needs
   `LARADAR_ENABLED=true` instead of the address and the token, and the [shared directory](#shared-file-permissions).
 
-- **If the certificate of Laradar comes from an authority of your own,** set `LARADAR_CA_FILE` to the full path of a PEM file with the certificate of that authority, on
-  the app's server. It needs laradar-beacon 0.2.2, or laradar-watcher 0.2.1 as a service of its own.
-
 ## Shared file permissions
 
 If the web server, the queue workers and `laradar:watch` run as the same user, there is nothing to do here.
@@ -661,7 +658,7 @@ A watcher that runs as a service of its own is upgraded by itself: replace its p
 - While every PHP thread is busy, `/up` does not answer, and a batch that waited for more than 30 seconds can be refused with `408`. The watcher keeps it and sends
   it again: when this was measured, the batch came 56 seconds late and nothing was lost.
 - The watcher reaches Laradar through an outgoing proxy only if `LARADAR_PROXY` names it, and only through an HTTP proxy. It
-  accepts only certificates of public authorities, and of those in the file that `LARADAR_CA_FILE` names.
+  accepts only certificates of public authorities.
 - What the package cannot record stands in the README of laradar-beacon, *Settings for what is recorded* and *What is never recorded*.
 - The pages are made for a desktop screen.
 
