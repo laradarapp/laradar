@@ -59,7 +59,8 @@ it('names what ClickHouse lacks, and fails', function (string $missing): void {
     expect($code)->toBe(1)
         ->and($output)->toContain('ClickHouse answers', 'Tables in ClickHouse 1 missing', "\n {$missing}\n", 'migrate --force', '"Restoring"', 'PostgreSQL answers')
         // Nothing is repaired.
-        ->and(app(FindMissingTablesAction::class)())->toBe([$missing]);
+        ->and(app(FindMissingTablesAction::class)())->toBe([$missing])
+        ->and(clickHouseTimeout($clickHouse))->toBe(120);
 })->with('what ClickHouse may lack');
 
 it('fails when PostgreSQL does not answer, and still reports the rest', function (): void {

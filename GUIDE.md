@@ -371,8 +371,8 @@ of all volumes together, with `sudo cp -a`. `docker volume inspect laradar_click
 Laradar notes in PostgreSQL which tables it has created, **those in ClickHouse included**. So a restored PostgreSQL beside an empty ClickHouse believes that nothing is missing:
 `migrate` does nothing, `drain` waits for its tables for ever, and at last no event is accepted. Step 4 is for that.
 
-If it was left out, `laradar:status` names the missing tables and ends with status 1, and the log of `drain` says the same. The banner does too, as soon as a
-batch waits. Nothing repairs itself.
+If it was left out, `laradar:status` names the missing tables and ends with status 1, and the log of `drain` says the same. The banner does too, once a
+batch has waited for 30 seconds. Nothing repairs itself.
 
 1. In a new directory, put the `compose.yaml` of **the version that made the backup**, the saved `.env`, and `laradar.dump`. If `.env` names directories for the
    data, those of the databases have to be empty.
@@ -477,7 +477,7 @@ docker compose restart drain                            # restarts one part alon
 
 - `laradar:status` ends with status 1 if a database does not answer, ClickHouse lacks tables or the spool cannot be read, so a monitoring tool can call it.
 - Every page shows a **banner** once the oldest batch has waited for more than five minutes, or when something is in quarantine.
-  While a batch waits or something is in quarantine, it also says if ClickHouse lacks tables.
+  Once a batch has waited for 30 seconds, or while something is in quarantine, it also says if ClickHouse lacks tables.
 - **`drain` ends every hour and is started again. That is no fault,** and neither is a growing number of restarts. It has no health check:
   `laradar:status` tells how it does.
 

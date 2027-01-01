@@ -365,7 +365,9 @@ it('accepts batches while ClickHouse lacks a table, and stores each once afterwa
     ($this->post)($environment);
 
     expect($this->spoolFiles('incoming'))->toHaveCount(2)
-        ->and(array_column($this->logged, 'context'))->toBe([['missing' => ['query_events']]]);
+        ->and(array_column($this->logged, 'context'))->toBe([['missing' => ['query_events']]])
+        // It can wait, unlike a page.
+        ->and(clickHouseTimeout($incomplete))->toBe(120);
 
     app()->instance(ClickHouse::class, $complete);
     $this->artisan('laradar:drain --once')->assertSuccessful();

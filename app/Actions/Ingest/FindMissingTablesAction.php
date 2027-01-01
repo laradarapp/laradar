@@ -34,16 +34,17 @@ final readonly class FindMissingTablesAction
      * have finished, all after PostgreSQL was restored beside an empty ClickHouse. ClickHouse refuses rows for a missing
      * table, but says nothing about a missing view: the events would be stored and never counted.
      *
+     * @param  int  $seconds  to wait for the answer, which a busy ClickHouse may give late. A page cannot wait as long
      * @return list<string>
      *
      * @throws ClickHouseException when ClickHouse cannot be asked
      */
-    public function __invoke(): array
+    public function __invoke(int $seconds = ClickHouse::PIPELINE_SECONDS): array
     {
         return $this->clickHouse->missingTables([
             ...array_keys(ApplyRetentionAction::TABLES),
             'ingest_receipts',
             ...self::VIEWS,
-        ]);
+        ], $seconds);
     }
 }

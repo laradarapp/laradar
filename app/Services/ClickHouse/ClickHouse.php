@@ -16,6 +16,13 @@ use Throwable;
  */
 final readonly class ClickHouse
 {
+    // For a question beside what a page is about, which ClickHouse answers from memory.
+    public const int ASIDE_SECONDS = 3;
+
+    // The largest permitted insert took under 3 seconds, and a change of retention over 92 daily parts about 5.
+    // A timeout is safe but repeats the same work, so size alone must never reach it.
+    public const int PIPELINE_SECONDS = 120;
+
     private const float CONNECT_SECONDS = 3;
 
     // Someone is waiting for the page.
@@ -23,13 +30,6 @@ final readonly class ClickHouse
 
     // Someone is waiting for this too, and it is one of many: see DeleteEventsAction.
     private const int DELETE_SECONDS = 3;
-
-    // A page may ask, and ClickHouse answers this from memory.
-    private const int CATALOGUE_SECONDS = 3;
-
-    // The largest permitted insert took under 3 seconds, and a change of retention over 92 daily parts about 5.
-    // A timeout is safe but repeats the same work, so size alone must never reach it.
-    private const int PIPELINE_SECONDS = 120;
 
     /**
      * Keeps each insert one block in its table and in every view's target. Deduplication works per block, so
@@ -241,11 +241,12 @@ final readonly class ClickHouse
 
     /**
      * @param  list<string>  $names  of tables and views
+     * @param  int  $seconds  that the caller can wait
      * @return list<string> those that do not exist, in the same order
      */
-    public function missingTables(array $names): array
+    public function missingTables(array $names, int $seconds): array
     {
-        $this->client->setTimeout(self::CATALOGUE_SECONDS);
+        $this->client->setTimeout($seconds);
 
         try {
             $rows = $this->client->selectWithParams(

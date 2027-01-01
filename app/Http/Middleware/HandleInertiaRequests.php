@@ -10,6 +10,7 @@ use App\Actions\Ingest\FindMissingTablesAction;
 use App\Http\Resources\EnvironmentResource;
 use App\Http\Resources\TeamResource;
 use App\Models\Environment;
+use App\Services\ClickHouse\ClickHouse;
 use App\Services\ClickHouse\EventScope;
 use App\Services\Spool\SpoolStatus;
 use Closure;
@@ -24,6 +25,9 @@ use Throwable;
 final class HandleInertiaRequests extends Middleware
 {
     private const int BEHIND_AFTER_SECONDS = 300;
+
+    /** Under steady traffic some batch always waits for a moment. One that waits for its tables soon waits for longer. */
+    private const int WAITING_AFTER_SECONDS = 30;
 
     /** Keeps the cost of a page flat when an outage has filled the spool: about 21 ms for each 10,000 files. */
     private const int MOST_COUNTED = 10_000;
@@ -103,10 +107,10 @@ final class HandleInertiaRequests extends Middleware
     }
 
     /**
-     * Missing tables are looked for while a batch waits at all, because it may wait for them. That asks ClickHouse, so it
-     * happens in a request of its own, after the page.
+     * What waits for longer than usual may wait for its tables. Whether any are missing is a question to ClickHouse, so it
+     * is asked in a request of its own, after the page.
      *
-     * @return array{behind: string|null, quarantined: int, missing: DeferProp}|null null when nothing waits or is in quarantine
+     * @return array{behind: string|null, quarantined: int, missing: DeferProp}|null null when nothing waits for long or is in quarantine
      */
     private function pipelineWarning(): ?array
     {
@@ -119,14 +123,14 @@ final class HandleInertiaRequests extends Middleware
             return null;
         }
 
-        if ($status->waiting === 0 && $status->quarantined === 0) {
+        if ($status->oldestAgeSeconds <= self::WAITING_AFTER_SECONDS && $status->quarantined === 0) {
             return null;
         }
 
         return [
             'behind' => $status->oldestAgeSeconds > self::BEHIND_AFTER_SECONDS ? $status->oldestAge : null,
             'quarantined' => $status->quarantined,
-            ...($this->deferFigures)(['missing' => fn (): array => ($this->findMissingTables)()], 'pipeline'),
+            ...($this->deferFigures)(['missing' => fn (): array => ($this->findMissingTables)(ClickHouse::ASIDE_SECONDS)], 'pipeline'),
         ];
     }
 }

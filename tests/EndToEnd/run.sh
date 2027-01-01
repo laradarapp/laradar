@@ -569,6 +569,8 @@ kill_drainer() {
 page_has_no_figures() {
     figures requests Requests | jq --exit-status '[has("summary", "chart", "table")] == [true, true, true] and [.summary, .chart, .table] == [null, null, null]'
 }
+# Young batches are no warning, and neither is an empty list of what ClickHouse lacks.
+NO_WARNING='. == null or (.behind == null and .quarantined == 0 and ((.missing // []) | length) == 0)'
 banner() { web "/environments/$ENVIRONMENT/settings" | jq --exit-status ".props.pipeline | $1"; }
 status_exits() {
     local code=0
@@ -609,7 +611,7 @@ everything_agrees() {
     ") == $'0\t1' ]]
 }
 
-banner '. == null' >/dev/null || fail 'the banner is shown before the outage'
+banner "$NO_WARNING" >/dev/null || fail 'the banner is shown before the outage'
 status_exits 0
 before=$(served)
 start_traffic
@@ -657,7 +659,7 @@ expected=$(served)
 wait_for 90 "ClickHouse was away for $((returned - stopped)) seconds; rows, summary and receipts all say $expected" \
     everything_agrees "$expected"
 ok "$((expected - before)) of them were made from just before to just after the stop"
-wait_for 10 'the banner is gone' banner '. == null'
+wait_for 10 'the banner is gone' banner "$NO_WARNING"
 status_exits 0
 [[ $(files "$SPOOL/quarantine" '*') == 0 ]] || fail 'something is in quarantine'
 ok 'quarantine is empty'

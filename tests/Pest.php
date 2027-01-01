@@ -107,6 +107,14 @@ function eventPage(User $user, string $url, string $group = 'figures'): array
 }
 
 /**
+ * For how many seconds this client waited for its last answer at most.
+ */
+function clickHouseTimeout(ClickHouse $clickHouse): int
+{
+    return (int) (new ReflectionProperty(ClickHouse::class, 'client'))->getValue($clickHouse)->getTimeout();
+}
+
+/**
  * Stores records as the watcher and the drainer do.
  *
  * @param  list<string>  $records
