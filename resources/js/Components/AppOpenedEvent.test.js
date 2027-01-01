@@ -1,6 +1,8 @@
+// @vitest-environment mounted
 import { createSSRApp, h } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import { expect, it, vi } from 'vitest';
+import { mount } from '../testing/mount.js';
 import AppOpenedEvent from './AppOpenedEvent.vue';
 
 vi.mock('@inertiajs/vue3', () => ({
@@ -8,8 +10,8 @@ vi.mock('@inertiajs/vue3', () => ({
     usePage: () => ({ props: { environment: { uuid: 'abc' } } }),
 }));
 
-const query = { kind: 'query', group: 'q1', offset: 340 };
-const request = { kind: 'outgoing_request', group: 'h1', offset: 340 };
+const query = { kind: 'query', group: 'q1', offset: 340, label: 'select the beginning', is_label_cut: true };
+const request = { kind: 'outgoing_request', group: 'h1', offset: 340, label: 'api.example.com', is_label_cut: false };
 const run = { duration: 3_100, execution_type: 'job', execution_name: 'App\\Jobs\\Charge' };
 const sql = `select *\n  from "carts" where "note" <> ? and ${'x'.repeat(600)}`;
 const openedQuery = (changes) => ({
@@ -54,6 +56,29 @@ it('shows the run without its figures, and no zeros, when these are unavailable'
     const text = textOf(await render({ opened: openedQuery({ summary: null }) }));
 
     expect(text).toContain('\n3.1 ms\n').toContain('These figures are unavailable').not.toContain('Total time').not.toContain('\n0');
+});
+
+it('asks again when only the figures are unavailable', () => {
+    const onRetry = vi.fn();
+    const mounted = mount(AppOpenedEvent, { row: query, period: '24H', opened: openedQuery({ summary: null }), onRetry });
+    const buttons = mounted.all('button');
+    expect(buttons).toHaveLength(1);
+    expect(mounted.text()).toContain('Try again');
+
+    buttons[0].props.onClick();
+    expect(onRetry).toHaveBeenCalledOnce();
+    mounted.unmount();
+});
+
+it('shows what the line has of the statement or host until the whole is there, and only then', async () => {
+    const loading = await render({});
+    expect(loading).toMatch(/<pre[^>]*role="region" aria-label="Statement"[^>]*>select the beginning…<\/pre>.*role="status"/s);
+    expect(await render({ row: { ...query, is_label_cut: false } })).toContain('>select the beginning</pre>');
+    expect(textOf(await render({ row: request }))).toContain('\nHost\napi.example.com\n').toContain('\nLoading\n');
+
+    expect(await render({ opened: openedQuery() })).not.toContain('the beginning');
+    expect(await render({ hasFailed: true })).not.toContain('the beginning');
+    expect(await render({ opened: null })).not.toContain('the beginning');
 });
 
 it('says that there was none in the period, instead of an average of nothing', async () => {

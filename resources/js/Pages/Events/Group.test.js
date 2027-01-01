@@ -122,7 +122,7 @@ it('shows the whole statement of a query, without what only several queries have
 it('shows where an exception was thrown, whole, and each message in its tooltip', async () => {
     const html = await render('exceptions');
 
-    expect(html).toMatch(/<pre[^>]*aria-label="Thrown in"[^>]*>app\/Http\/Controllers\/CheckoutController\.php:88<\/pre>/);
+    expect(html).toMatch(/<pre[^>]*role="region" aria-label="Thrown in"[^>]*>app\/Http\/Controllers\/CheckoutController\.php:88<\/pre>/);
     expect(html).toContain('title="No stock "left""').not.toContain('In 1 group');
 });
 

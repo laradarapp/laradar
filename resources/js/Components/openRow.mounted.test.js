@@ -361,6 +361,14 @@ it('opens a query of a timeline with a click, tries again after a failure, and c
     await answer({ query: { open: 'query.5.0' }, opened: { id: 'query.5.0', event, summary: null } });
     expect(mounted.text()).toContain('and the rest of it').toContain('This query over the last 7 days');
 
+    // Only the figures are missing.
+    await tryAgain();
+    expect(visits()).toHaveLength(3);
+    expect(visits()[2]).toEqual(visits()[0]);
+    expect(isLoading()).toBe(true);
+    await answer({ opened: { id: 'query.5.0', event, summary: null } });
+    expect(mounted.text()).toContain('and the rest of it').toContain('These figures are unavailable');
+
     document.dispatchEvent(Object.defineProperty(Object.assign(new Event('keydown'), { key: 'Escape' }), 'target', { value: document.body }));
     await nextTick();
     expect(expanded()).toEqual([false, false]);

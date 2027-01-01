@@ -79,6 +79,7 @@ const hrefOf = (column, row) => eventHref(column, row, page.props.environment.uu
             v-if="definition.whole && shown.group"
             class="max-h-60 shrink-0 overflow-y-auto rounded-lg border border-line bg-surface p-4 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap"
             tabindex="0"
+            role="region"
             :aria-label="definition.whole.label"
             >{{ definition.whole.of(shown.group) }}</pre
         >
