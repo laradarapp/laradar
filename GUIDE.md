@@ -220,6 +220,9 @@ guide, which sends them. It downloads that program the first time.
   [laradar-watcher](https://github.com/laradarapp/laradar-watcher#readme) explains it. The app then needs
   `LARADAR_ENABLED=true` instead of the address and the token, and the [shared directory](#shared-file-permissions).
 
+- **If the certificate of Laradar comes from an authority of your own,** set `LARADAR_CA_FILE` to the full path of a PEM file with the certificate of that authority, on
+  the app's server. It needs laradar-beacon 0.2.2, or laradar-watcher 0.2.1 as a service of its own.
+
 ## Shared file permissions
 
 If the web server, the queue workers and `laradar:watch` run as the same user, there is nothing to do here.
@@ -368,6 +371,9 @@ of all volumes together, with `sudo cp -a`. `docker volume inspect laradar_click
 Laradar notes in PostgreSQL which tables it has created, **those in ClickHouse included**. So a restored PostgreSQL beside an empty ClickHouse believes that nothing is missing:
 `migrate` does nothing, `drain` waits for its tables for ever, and at last no event is accepted. Step 4 is for that.
 
+If it was left out, `laradar:status` names the missing tables and ends with status 1, and the log of `drain` says the same. The banner does too, as soon as a
+batch waits. Nothing repairs itself.
+
 1. In a new directory, put the `compose.yaml` of **the version that made the backup**, the saved `.env`, and `laradar.dump`. If `.env` names directories for the
    data, those of the databases have to be empty.
 2. Start only the databases. At their first start they create an empty database each:
@@ -382,14 +388,15 @@ Laradar notes in PostgreSQL which tables it has created, **those in ClickHouse i
    docker compose exec -T postgres pg_restore --username=laradar --dbname=laradar --single-transaction <laradar.dump
    ```
 
-4. **Only if ClickHouse is empty,** make Laradar forget that it has created tables there. It answers `DELETE` and a number:
+4. **Only if ClickHouse is empty, or if `laradar:status` names missing tables or views although others still hold data,** make Laradar forget that it has created
+   tables there. It answers `DELETE` and a number:
 
    ```bash
    docker compose exec postgres psql --username=laradar --dbname=laradar \
        --command="DELETE FROM migrations WHERE migration ~ 'events|rollup|receipts|user_details'"
    ```
 
-   If ClickHouse still has its data, or you restore it from a backup of its own, leave this step out. Such a backup is loaded now. A new ClickHouse has no
+   If ClickHouse still has its data and nothing is missing, or you restore it from a backup of its own, leave this step out. Such a backup is loaded now. A new ClickHouse has no
    directory for it yet:
 
    ```bash
@@ -441,6 +448,16 @@ docker volume rm laradar_clickhouse
 docker compose up -d --wait clickhouse
 ```
 
+**If tables are missing on an install that runs,** because `laradar:status` or the log of `drain` names them and `migrate` has nothing to do, stop `drain` and take
+steps 4 and 6:
+
+```bash
+docker compose stop drain
+```
+
+The tables that are there keep their events, because Laradar can repeat all of these migrations. What was missing comes back empty: a lost table without its
+events, and after a lost view the figures lack the events that were stored in the meantime. What waits in the spool is stored and counted.
+
 ## Retention
 
 - `LARADAR_RETENTION_DAYS` is a whole number from 1 to 90, for all environments. `drain` applies it when it starts.
@@ -453,13 +470,14 @@ docker compose up -d --wait clickhouse
 
 ```bash
 docker compose ps                                       # app, postgres and clickhouse must be "healthy"
-docker compose exec app php artisan laradar:status      # what waits, what is in quarantine, and whether both databases answer
+docker compose exec app php artisan laradar:status      # what waits, what is in quarantine, whether both databases answer, and missing tables
 docker compose logs --since 1h drain                    # or app
 docker compose restart drain                            # restarts one part alone
 ```
 
-- `laradar:status` ends with status 1 if a database does not answer or the spool cannot be read, so a monitoring tool can call it.
+- `laradar:status` ends with status 1 if a database does not answer, ClickHouse lacks tables or the spool cannot be read, so a monitoring tool can call it.
 - Every page shows a **banner** once the oldest batch has waited for more than five minutes, or when something is in quarantine.
+  While a batch waits or something is in quarantine, it also says if ClickHouse lacks tables.
 - **`drain` ends every hour and is started again. That is no fault,** and neither is a growing number of restarts. It has no health check:
   `laradar:status` tells how it does.
 
@@ -485,8 +503,10 @@ behind it waits. Nothing is lost, but nothing new appears either.
 Could not drain the spool. Nothing is lost: the same batch is tried again. {"drain_batch":"…","code":395,…}
 ```
 
-First exclude the ordinary causes: does ClickHouse answer (`laradar:status`), does it have memory (code `241`) and disk space (code `243`), and has `migrate` run?
-Those pass by themselves once they are repaired. If only this one batch is refused, move it aside:
+First exclude the ordinary causes: does ClickHouse answer and have its tables (`laradar:status` says both), does it have memory (code `241`) and disk space (code
+`243`), and has `migrate` run?
+Those pass by themselves once they are repaired. The line `ClickHouse lacks tables or views of Laradar` is not a stuck batch: see
+[Restoring](#restoring). If only this one batch is refused, move it aside:
 
 1. Stop `drain`. **Never move anything while it runs.**
 
@@ -641,7 +661,7 @@ A watcher that runs as a service of its own is upgraded by itself: replace its p
 - While every PHP thread is busy, `/up` does not answer, and a batch that waited for more than 30 seconds can be refused with `408`. The watcher keeps it and sends
   it again: when this was measured, the batch came 56 seconds late and nothing was lost.
 - The watcher reaches Laradar through an outgoing proxy only if `LARADAR_PROXY` names it, and only through an HTTP proxy. It
-  accepts only certificates of public authorities.
+  accepts only certificates of public authorities, and of those in the file that `LARADAR_CA_FILE` names.
 - What the package cannot record stands in the README of laradar-beacon, *Settings for what is recorded* and *What is never recorded*.
 - The pages are made for a desktop screen.
 
