@@ -3,23 +3,35 @@ import { router } from '@inertiajs/vue3';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { periodHref, typed, useEventQuery } from './useEventQuery.js';
 
-const listeners = vi.hoisted(() => ({}));
-
 const page = vi.hoisted(() => ({}));
-const inFlight = vi.hoisted(() => ({}));
+const inertia = vi.hoisted(() => {
+    const listeners = { start: new Set(), finish: new Set() };
+    const send = (name, visit) => [...listeners[name]].forEach((listener) => listener({ detail: { visit } }));
+    let isLoading = false;
+
+    return {
+        listeners,
+        send,
+        /** A visit interrupts the one before it, which then ends. */
+        begin() {
+            isLoading && send('finish', { async: false, interrupted: true });
+            isLoading = true;
+            send('start', { async: false });
+        },
+        end() {
+            isLoading && send('finish', { async: false, interrupted: false });
+            isLoading = false;
+        },
+    };
+});
 
 vi.mock('@inertiajs/vue3', () => ({
     router: {
-        // A visit interrupts the one before it, which then ends.
-        get: vi.fn((url, data, options) => {
-            const interrupted = inFlight.options;
-            inFlight.options = options;
-            interrupted?.onFinish();
-        }),
+        get: vi.fn(inertia.begin),
         on(name, listener) {
-            listeners[name] = listener;
+            inertia.listeners[name].add(listener);
 
-            return () => delete listeners[name];
+            return () => inertia.listeners[name].delete(listener);
         },
     },
     usePage: () => page,
@@ -28,8 +40,7 @@ vi.mock('@inertiajs/vue3', () => ({
 /** The visit ends: with a new address, or without one if it failed. */
 function finish(url = page.url) {
     page.url = url;
-    inFlight.options?.onFinish();
-    delete inFlight.options;
+    inertia.end();
 }
 
 let scope, query;
@@ -66,7 +77,7 @@ it('starts at the first page when the order changes, and loads only the table', 
     expect(router.get).toHaveBeenCalledExactlyOnceWith(
         '/requests?period=7D&search=old&sort=total&direction=desc',
         {},
-        { only: ['table', 'query'], preserveState: true, preserveScroll: true, replace: false, onFinish: expect.any(Function) },
+        { only: ['table', 'query'], preserveState: true, preserveScroll: true, replace: false },
     );
 });
 
@@ -103,10 +114,10 @@ it('leaves a typed text to a visit that starts before the search, and does not s
     expect(typed.value).toEqual({ search: 'new' });
 
     // The figures of the page arrive.
-    listeners.start({ detail: { visit: { async: true } } });
+    inertia.send('start', { async: true });
     expect(typed.value).toEqual({ search: 'new' });
 
-    listeners.start({ detail: { visit: { async: false } } });
+    inertia.begin();
     vi.runAllTimers();
 
     expect(visited()).toEqual([]);
@@ -118,7 +129,7 @@ it('forgets a typed text with the page', () => {
     scope.stop();
 
     expect(typed.value).toEqual({});
-    expect(listeners).toEqual({});
+    expect(inertia.listeners.start.size).toBe(0);
 });
 
 it('opens and closes a row on the same page, and asks for nothing else', () => {
@@ -129,12 +140,12 @@ it('opens and closes a row on the same page, and asks for nothing else', () => {
         [
             '/requests?period=7D&search=old&sort=p95&direction=asc&page=3&open=b2',
             {},
-            { only: ['opened', 'query'], preserveState: true, preserveScroll: true, replace: false, onFinish: expect.any(Function) },
+            { only: ['opened', 'query'], preserveState: true, preserveScroll: true, replace: false },
         ],
         [
             '/requests?period=7D&search=old&sort=p95&direction=asc&page=3',
             {},
-            { only: ['opened', 'query'], preserveState: true, preserveScroll: true, replace: false, onFinish: expect.any(Function) },
+            { only: ['opened', 'query'], preserveState: true, preserveScroll: true, replace: false },
         ],
     ]);
 });

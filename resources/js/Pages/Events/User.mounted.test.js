@@ -5,15 +5,28 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { mount } from '@/testing/mount.js';
 import User from './User.vue';
 
+const listeners = vi.hoisted(() => ({ start: new Set(), finish: new Set() }));
 const page = vi.hoisted(() => ({ url: '', props: { environment: { uuid: 'abc' } } }));
 
 vi.mock('@inertiajs/vue3', () => ({
     Head: { render: () => null },
     Link: { render: () => null },
-    router: { on: () => () => {}, get: vi.fn(), visit: vi.fn() },
+    router: {
+        on(name, listener) {
+            listeners[name].add(listener);
+
+            return () => listeners[name].delete(listener);
+        },
+        get: vi.fn(() => send('start')),
+        visit: vi.fn(),
+    },
     usePage: () => page,
 }));
 vi.mock('@/Components/AppEventChart.vue', () => ({ default: { render: () => null } }));
+
+function send(name) {
+    [...listeners[name]].forEach((listener) => listener({ detail: { visit: { only: [], async: false, interrupted: false } } }));
+}
 
 const event = { time: '2026-12-29T14:02:11.482000Z', label: 'x', message: '', duration: null, execution: null };
 const query = { sort: 'time', descending: true, list: 'requests' };
@@ -57,11 +70,11 @@ it('reads the other list from its first page, and nothing else', () => {
     page.url = '/environments/abc/users/a1?period=7D&page=2';
     const mounted = show();
     buttons(mounted, 'Exceptions')[0].props.onClick();
-    router.get.mock.lastCall[2].onFinish();
+    send('finish');
 
     page.url = '/environments/abc/users/a1?period=7D&list=exceptions&page=2';
     buttons(mounted, 'Requests')[0].props.onClick();
-    router.get.mock.lastCall[2].onFinish();
+    send('finish');
 
     expect(router.get.mock.calls.map(([url, , { only }]) => [url, only])).toEqual([
         ['/environments/abc/users/a1?period=7D&list=exceptions', ['table', 'query']],
@@ -74,7 +87,7 @@ it('keeps the tab marked whose list is shown when the other could not be loaded'
     const mounted = show();
     const marked = () => mounted.all('button').find((button) => button.props['aria-current'] === 'true').children[0].text.trim();
     buttons(mounted, 'Exceptions')[0].props.onClick();
-    router.get.mock.lastCall[2].onFinish();
+    send('finish');
     await nextTick();
     expect(marked()).toBe('Requests');
     mounted.unmount();
@@ -83,7 +96,7 @@ it('keeps the tab marked whose list is shown when the other could not be loaded'
 it('turns the pages of the list that is shown', () => {
     const mounted = show({ query: { ...query, list: 'exceptions' }, table: listOf('handled') });
     buttons(mounted, 'Next')[0].props.onClick();
-    router.get.mock.lastCall[2].onFinish();
+    send('finish');
 
     expect(router.get.mock.lastCall[0]).toBe('/environments/abc/users/a1?period=7D&list=exceptions&page=3');
     mounted.unmount();

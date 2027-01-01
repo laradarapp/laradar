@@ -11,9 +11,10 @@ const TYPING_PAUSE = 300;
 export const typed = ref({});
 
 /**
- * The visit that is still loading, as { url, only, replace }. The address of the page changes only with its answer, and
- * the next visit interrupts it, so that one has to ask for the same and more. All tables of a page share it, and the links
- * to another period follow it.
+ * What was asked for and is not answered, as { url, only, replace } of a visit. The address of the page changes only with an
+ * answer, and the next visit interrupts the one before it, so that one has to ask for the same and more. It outlives a visit
+ * that a link interrupts, because the link to another period takes it along, and so must the next one that is clicked. All
+ * tables of a page share it.
  */
 const pending = shallowRef(null);
 
@@ -49,6 +50,23 @@ export function onVisitEnd(callback) {
 }
 
 /**
+ * Forgets what was asked for once the visit that is starting has an answer, or has failed. The page may have been replaced by
+ * then, so this does not end with it.
+ */
+function forgetWhenAnswered() {
+    const stopListening = router.on('finish', ({ detail: { visit } }) => {
+        if (!visit.async) {
+            stopListening();
+
+            // After one that was interrupted the next begins, and listens itself.
+            if (!visit.interrupted) {
+                pending.value = null;
+            }
+        }
+    });
+}
+
+/**
  * Searches, filters, sorts and pages the table of an event page, and opens a row of it. Each writes to the query string, so
  * that the view can be shared, and loads only what it changes.
  */
@@ -61,8 +79,11 @@ export function useEventQuery() {
         typed.value = {};
     }
 
+    const withTyped = (changes = {}) =>
+        changeQuery(pending.value?.url ?? page.url, { page: null, open: null, ...typed.value, ...changes });
+
     function visit(changes, options = {}) {
-        const url = changeQuery(pending.value?.url ?? page.url, { page: null, open: null, ...typed.value, ...changes });
+        const url = withTyped(changes);
         // The row that was about to open closes again with any other change.
         const unanswered = (pending.value?.only ?? []).filter((name) => name !== 'opened' || changes.open);
         const current = {
@@ -80,18 +101,24 @@ export function useEventQuery() {
             ...options,
             only: current.only,
             replace: current.replace,
-            onFinish() {
-                // One that was interrupted ends after the next has begun.
-                if (pending.value === current) {
-                    pending.value = null;
-                }
-            },
         });
     }
 
-    // Or the search would replace a visit that is slower than the pause. The figures load in a visit of their own, which
-    // is asynchronous and leaves the page as it is.
-    const stopListening = router.on('start', ({ detail: { visit: started } }) => started.async || forget());
+    // The figures load in a visit of their own, which is asynchronous and leaves the page as it is.
+    const stopListening = router.on('start', ({ detail: { visit: started } }) => {
+        if (started.async) {
+            return;
+        }
+
+        // A link was followed before the search was made. The search must not replace its visit, which may be slower than the
+        // pause.
+        if (typed.value.search !== undefined) {
+            pending.value = { url: withTyped(), only: ['table', 'query'], replace: true };
+        }
+
+        forget();
+        forgetWhenAnswered();
+    });
 
     onScopeDispose(() => {
         stopListening();

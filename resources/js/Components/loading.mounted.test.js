@@ -346,7 +346,8 @@ it('does not keep it when the request for the new events fails, nor for another 
     expect(router.get).toHaveBeenCalled();
     expect(mounted.text()).not.toContain('All 40');
     expect(hasPlace()).toBe(true);
-    router.get.mock.lastCall[2].onFinish();
+    await send('start', { only: [], async: false });
+    await send('finish', { only: [], async: false });
 
     await arrive({ opened: openedOf('a1', 40) });
     await visit(Requests, `${shop}?open=b2`, { period: periods['24H'], query: { ...open, open: 'b2' } });

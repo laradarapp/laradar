@@ -5,24 +5,24 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mount } from '@/testing/mount.js';
 import Logs from './Logs.vue';
 
-const listeners = vi.hoisted(() => ({}));
-const inFlight = vi.hoisted(() => ({}));
+const listeners = vi.hoisted(() => ({ start: new Set(), finish: new Set() }));
+const inFlight = vi.hoisted(() => ({ is: false }));
 
 vi.mock('@inertiajs/vue3', () => ({
     Head: { render: () => null },
     Link: { props: ['href'], render: () => null },
     router: {
         on(name, listener) {
-            (listeners[name] ??= new Set()).add(listener);
+            listeners[name].add(listener);
 
             return () => listeners[name].delete(listener);
         },
         // A visit interrupts the one before it, which then ends.
-        get: vi.fn((url, data, options) => {
-            const interrupted = inFlight.options;
-            inFlight.options = options;
-            interrupted?.onFinish();
-            interrupted && listeners.finish.forEach((listener) => listener({ detail: { visit: { only: [], async: false, interrupted: true } } }));
+        get: vi.fn(() => {
+            const visit = { only: [], async: false, interrupted: true };
+            inFlight.is && [...listeners.finish].forEach((listener) => listener({ detail: { visit } }));
+            inFlight.is = true;
+            [...listeners.start].forEach((listener) => listener({ detail: { visit } }));
         }),
     },
     usePage: () => ({ url: '/logs?period=7D&page=3', props: { environment: { uuid: 'abc' } } }),
@@ -57,10 +57,9 @@ const visited = () => router.get.mock.calls.map(([url]) => url);
 /** What Inertia does when a visit ends. A failed one leaves the props as they are. */
 async function finish(visit = { only: [], async: false, interrupted: false }) {
     if (!visit.async) {
-        inFlight.options?.onFinish();
-        delete inFlight.options;
+        inFlight.is = false;
     }
-    await Promise.all([...(listeners.finish ?? [])].map((listener) => listener({ detail: { visit } })));
+    await Promise.all([...listeners.finish].map((listener) => listener({ detail: { visit } })));
     await nextTick();
 }
 
