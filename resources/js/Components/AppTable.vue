@@ -143,22 +143,28 @@ function rangeText() {
                         :key="column.key"
                         scope="col"
                         class="font-medium first:pl-4 last:pr-4"
-                        :class="[column.align === 'right' ? 'text-right' : 'text-left', grid ? 'truncate' : 'px-1.5', column.class]"
+                        :class="[
+                            column.align === 'right' ? 'text-right whitespace-nowrap' : 'text-left',
+                            { 'px-1.5': !grid, truncate: grid && column.align !== 'right' },
+                            column.class,
+                        ]"
                         role="columnheader"
                         :aria-sort="ariaSort(column)"
                     >
                         <button
                             v-if="column.sortable"
                             type="button"
-                            class="inline-flex items-center gap-1 hover:text-ink"
-                            :class="{ 'font-semibold text-ink': isSorted(column) }"
+                            class="relative inline-flex items-center gap-1 hover:text-ink"
+                            :class="{ 'text-ink': isSorted(column) }"
                             @click="eventQuery.sort(column.key, sortsDescending(query, column))"
                         >
                             {{ column.label }}
+                            <!-- A column must not be wider while it is the sorted one. So there is always room for the chevron, which for
+                                 numbers is the space before their column: there are many of them, and the name needs the width. -->
                             <component
-                                :is="query.descending ? ChevronDown : ChevronUp"
-                                v-if="isSorted(column)"
-                                class="size-3"
+                                :is="isSorted(column) && !query.descending ? ChevronUp : ChevronDown"
+                                class="size-3 shrink-0"
+                                :class="{ invisible: !isSorted(column), 'absolute right-full': column.align === 'right' }"
                                 :stroke-width="1.8"
                                 aria-hidden="true"
                             />

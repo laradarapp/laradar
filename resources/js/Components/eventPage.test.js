@@ -122,6 +122,42 @@ it('shows the order, the count and the pages of an event table', async () => {
     expect(html.match(/<button[^>]* disabled(?!:)/g)).toHaveLength(1);
 });
 
+it('holds room for the chevron in every heading that can be sorted', async () => {
+    const headings = async (sort, descending) => {
+        const html = await render(AppTable, {
+            columns: [
+                { key: 'route', label: 'Route', takesRest: true, sortable: true },
+                { key: 'total', label: 'Total', align: 'right', sortable: true },
+                { key: 'p95', label: 'p95', align: 'right', sortable: true },
+                { key: 'state', label: 'State' },
+            ],
+            rows: [],
+            rowKey: 'id',
+            empty: 'None.',
+            query: { sort, descending },
+        });
+
+        return [...html.matchAll(/<th[^>]*>.*?<\/th>/gs)].map(([heading]) => ({
+            chevrons: heading.match(/<svg[^>]*>/g)?.map((tag) => !tag.includes('invisible')) ?? [],
+            isBeside: /<svg[^>]*absolute right-full/.test(heading),
+            cuts: /<th[^>]*truncate/.test(heading),
+            button: heading.match(/<button[^>]*class="([^"]*)"/)?.[1].split(' ') ?? [],
+        }));
+    };
+
+    const byTotal = await headings('total', true);
+    const byP95 = await headings('p95', false);
+
+    expect(byTotal.map(({ chevrons }) => chevrons)).toEqual([[false], [true], [false], []]);
+    expect(byP95.map(({ chevrons }) => chevrons)).toEqual([[false], [false], [true], []]);
+    // Sorted or not, a heading differs in its colour only: bold is wider.
+    expect(byTotal[1].button.filter((name) => !byP95[1].button.includes(name))).toEqual(['text-ink']);
+    expect(byP95[1].button.filter((name) => !byTotal[1].button.includes(name))).toEqual([]);
+    // That of a number takes no width, and would not be seen in a heading that cuts what is outside of it.
+    expect(byTotal.map(({ isBeside }) => isBeside)).toEqual([false, true, true, false]);
+    expect(byTotal.filter(({ isBeside }) => isBeside).some(({ cuts }) => cuts)).toBe(false);
+});
+
 it('is a grid that keeps the roles of a table when a column takes the rest, with the whole of what may be cut', async () => {
     const props = { rows: [{ id: 'a', job: 'Sync', queue: 'exports', total: 2 }], rowKey: 'id', empty: 'None.', isOpen: () => true };
     const columns = (job) => [{ key: 'job', label: 'Job', ...job }, { key: 'queue', label: 'Queue', canBeLong: true }, { key: 'total', label: 'Total' }];
