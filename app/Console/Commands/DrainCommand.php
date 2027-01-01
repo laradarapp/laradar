@@ -32,6 +32,8 @@ final class DrainCommand extends Command
 
     private const int RETRY_SECONDS = 5;
 
+    private const int CHECK_SECONDS = 60;
+
     /** The sealed directory being drained, for the log. */
     private ?string $sealed = null;
 
@@ -81,6 +83,7 @@ final class DrainCommand extends Command
     private function drainUntilTimeIsUp(Spool $spool, FindMissingTablesAction $findMissingTables, ApplyRetentionAction $applyRetention, SealNextBatchAction $seal, DrainSealedBatchAction $drain): int
     {
         $stopAt = now()->addHour();
+        $checkAt = now();
         $isPrepared = false;
 
         // The only place that may ask for a signal: a drain batch that is begun is always finished first, so stopping
@@ -91,13 +94,22 @@ final class DrainCommand extends Command
 
             try {
                 // In here, so that an unreachable or unmigrated ClickHouse is waited for like any other time.
-                if (! $isPrepared) {
+                // Only between two drain batches, and before one that failed is tried again: ClickHouse says nothing about a lost
+                // view, whose events would be stored and never counted. While something is missing, every attempt asks.
+                if (now()->greaterThanOrEqualTo($checkAt)) {
                     $missing = $findMissingTables();
 
                     if ($missing !== []) {
+                        // A table that is made again starts with the retention of its migration.
+                        $isPrepared = false;
+
                         throw new ClickHouseException('Tables or views are missing.', 0, null);
                     }
 
+                    $checkAt = now()->addSeconds(self::CHECK_SECONDS);
+                }
+
+                if (! $isPrepared) {
                     $applyRetention();
                     $isPrepared = true;
                 }

@@ -75,6 +75,8 @@ final class StatusCommand extends Command
         $this->line('  '.implode(', ', $missing));
         $this->line('  Accepted events wait in the spool until these exist. Run php artisan migrate --force. If it says '
             .'"Nothing to migrate", take the steps for missing tables under "Restoring" in the guide.');
+        $this->line('  If a view was lost while drain ran, the events stored before drain noticed, within about a minute, are not in '
+            .'the figures.');
 
         return false;
     }

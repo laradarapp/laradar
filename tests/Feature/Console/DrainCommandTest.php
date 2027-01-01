@@ -31,6 +31,9 @@ beforeEach(function (): void {
     $this->bringBack = fn (ClickHouse $clickHouse, int $port) => (new ReflectionProperty(ClickHouse::class, 'client'))
         ->getValue($clickHouse)->transport()->setHost(config('laradar.clickhouse.host'), $port);
 
+    $this->pointTo = fn (ClickHouse $clickHouse, string $database) => (new ReflectionProperty(ClickHouse::class, 'client'))
+        ->getValue($clickHouse)->database($database);
+
     // Gives another server or database to the step that stores rows, and to nothing else.
     $this->drainWith = fn (?string $host, string $database = '') => app()->when(DrainSealedBatchAction::class)
         ->needs(ClickHouse::class)
@@ -167,7 +170,7 @@ it('stores nothing until every table and view exists', function (string $missing
         $waits[] = [(int) $duration->totalSeconds, $this->storedFigures([$environmentUuid])['rows']];
 
         if (count($waits) === 2) {
-            (new ReflectionProperty(ClickHouse::class, 'client'))->getValue($incomplete)->database($database);
+            ($this->pointTo)($incomplete, $database);
         }
     });
 
@@ -180,6 +183,106 @@ it('stores nothing until every table and view exists', function (string $missing
         ->and($this->storedFigures([$environmentUuid]))
         ->toMatchArray(['rows' => 4, 'summarised_rows' => 4, 'received' => 4, 'receipts' => 1]);
 })->with('what ClickHouse may lack');
+
+it('notices within a minute that a view is gone while it runs, and stores nothing more until it is back', function (): void {
+    $this->freezeTime();
+    $startedAt = now();
+    $first = ($this->accept)();
+    $second = null;
+    $database = config('laradar.clickhouse.database');
+    // For the question alone. It is complete when the drainer starts.
+    $asked = $this->incompleteClickHouse('mail_events_rollup');
+    ($this->pointTo)($asked, $database);
+    app()->when(FindMissingTablesAction::class)->needs(ClickHouse::class)->give(fn (): ClickHouse => $asked);
+
+    $pauses = 0;
+    $noticedAfter = null;
+    $whileMissing = [];
+    Sleep::fake(syncWithCarbon: true);
+    Sleep::whenFakingSleep(function ($duration) use (&$pauses, &$noticedAfter, &$whileMissing, &$second, $asked, $database, $startedAt): void {
+        if (++$pauses === 1) {
+            ($this->pointTo)($asked, "{$database}_incomplete");
+        }
+
+        if ((int) $duration->totalSeconds !== 5) {
+            return;
+        }
+
+        // Sleep has moved the clock already.
+        $noticedAfter ??= (int) $startedAt->diffInSeconds(now()) - 5;
+        $second ??= ($this->accept)();
+        $whileMissing[] = [count($this->spoolFiles('incoming')), $this->storedFigures([$second])['rows']];
+
+        if (count($whileMissing) === 3) {
+            ($this->pointTo)($asked, $database);
+        }
+    });
+
+    $this->artisan('laradar:drain')->assertSuccessful();
+
+    // Any sooner, and it would ask more often than once a minute.
+    expect($noticedAfter)->toBe(60)
+        ->and($whileMissing)->toBe([[1, 0], [1, 0], [1, 0]])
+        ->and(array_column($this->logged, 'context'))->toBe(array_fill(0, 3, ['missing' => ['mail_events_rollup']]));
+
+    foreach ([$first, $second] as $environmentUuid) {
+        expect($this->storedFigures([$environmentUuid]))
+            ->toMatchArray(['rows' => 4, 'summarised_rows' => 4, 'received' => 4, 'receipts' => 1]);
+    }
+});
+
+it('names a table of events that is lost while it runs, and then finishes the sealed batch before the next', function (): void {
+    $database = config('laradar.clickhouse.database');
+    $lossy = $this->incompleteClickHouse('request_events');
+    ($this->pointTo)($lossy, $database);
+
+    foreach ([FindMissingTablesAction::class, DrainSealedBatchAction::class] as $step) {
+        app()->when($step)->needs(ClickHouse::class)->give(fn (): ClickHouse => $lossy);
+    }
+
+    $pauses = 0;
+    $environmentUuids = [];
+    $directories = [];
+    Sleep::fake(syncWithCarbon: true);
+    Sleep::whenFakingSleep(function () use (&$pauses, &$environmentUuids, &$directories, $lossy, $database): void {
+        if (++$pauses === 1) {
+            ($this->pointTo)($lossy, "{$database}_incomplete");
+            $environmentUuids[] = ($this->accept)();
+        }
+
+        if ($pauses === 2) {
+            // Its failed batch is sealed, and this one comes after it.
+            $environmentUuids[] = ($this->accept)();
+        }
+
+        if (array_key_exists('missing', end($this->logged)?->context ?? [])) {
+            $directories[] = [count($this->spoolFiles('sealed')), count($this->spoolFiles('incoming'))];
+
+            if (count($directories) === 2) {
+                ($this->pointTo)($lossy, $database);
+            }
+        }
+    });
+
+    $this->artisan('laradar:drain')->assertSuccessful();
+
+    $contexts = array_column($this->logged, 'context');
+    $named = array_values(array_filter($contexts, fn (array $context): bool => isset($context['missing'])));
+    $failed = array_slice($contexts, 0, -count($named));
+
+    // At first every attempt fails, for no longer than a minute.
+    expect(array_unique(array_column($failed, 'code')))->toBe([60])
+        ->and(count($failed))->toBeLessThanOrEqual(12)
+        ->and(array_unique(array_column($failed, 'drain_batch')))->toHaveCount(1)
+        ->and($named)->toBe(array_fill(0, 2, ['missing' => ['request_events']]))
+        ->and(array_slice($directories, 0, 2))->toBe([[1, 1], [1, 1]])
+        ->and($this->spoolFiles('*'))->toBe([]);
+
+    foreach ($environmentUuids as $environmentUuid) {
+        expect($this->storedFigures([$environmentUuid]))
+            ->toMatchArray(['rows' => 4, 'summarised_rows' => 4, 'received' => 4, 'receipts' => 1]);
+    }
+});
 
 it('requires every table and view that the migrations create', function (): void {
     // Without what other tests make.
@@ -428,7 +531,7 @@ it('keeps a batch unchanged while ClickHouse fails for any other reason than its
     'unknown host' => [6, fn () => ($this->drainWith)('laradar.invalid', 'laradar_test'), fn () => ($this->drainWith)(null)],
     'missing table' => [
         60,
-        // Lost while the drainer runs: it looks for its tables only when it starts.
+        // Lost while the drainer runs, which has just looked for its tables.
         function (): void {
             $this->incompleteClickHouse('request_events');
             ($this->drainWith)(config('laradar.clickhouse.host'), config('laradar.clickhouse.database').'_incomplete');
