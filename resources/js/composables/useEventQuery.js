@@ -10,12 +10,18 @@ const TYPING_PAUSE = 300;
  */
 export const typed = ref({});
 
+/**
+ * The visit that is still loading, as { url, only, replace }. The address of the page changes only with its answer, and
+ * the next visit interrupts it, so that one has to ask for the same and more. All tables of a page share it.
+ */
+let pending = null;
+
 /** The first page of every list, as a change of the query string: the page of one user has two of them. */
 export const firstPages = { page: null, exceptions_page: null };
 
 /**
- * Searches, filters, sorts and pages the table of an event page, and opens a row of it. Each writes to the query string, so that the
- * view can be shared, and loads only what it changes.
+ * Searches, filters, sorts and pages the table of an event page, and opens a row of it. Each writes to the query string, so
+ * that the view can be shared, and loads only what it changes.
  *
  * @param {{prop?: string, page?: string}} list the prop that holds the table, and the parameter of its page, where a page has
  *     several tables. The others stay as they are
@@ -30,10 +36,31 @@ export function useEventQuery({ prop = 'table', page: pageParameter = 'page' } =
     }
 
     function visit(changes, options = {}) {
-        const url = changeQuery(page.url, { [pageParameter]: null, open: null, ...typed.value, ...changes });
+        const url = changeQuery(pending?.url ?? page.url, { [pageParameter]: null, open: null, ...typed.value, ...changes });
+        // The row that was about to open closes again with any other change.
+        const unanswered = (pending?.only ?? []).filter((name) => name !== 'opened' || changes.open);
+        const current = {
+            url,
+            only: [...new Set([...(options.only ?? [prop, 'query']), ...unanswered])],
+            // A change that "back" would undo keeps its place in the history.
+            replace: options.replace === true && pending?.replace !== false,
+        };
         forget();
+        pending = current;
 
-        router.get(url, {}, { only: [prop, 'query'], preserveState: true, preserveScroll: true, ...options });
+        router.get(url, {}, {
+            preserveState: true,
+            preserveScroll: true,
+            ...options,
+            only: current.only,
+            replace: current.replace,
+            onFinish() {
+                // One that was interrupted ends after the next has begun.
+                if (pending === current) {
+                    pending = null;
+                }
+            },
+        });
     }
 
     // Or the search would replace a visit that is slower than the pause. The figures load in a visit of their own, which
@@ -69,7 +96,7 @@ export function useEventQuery({ prop = 'table', page: pageParameter = 'page' } =
          */
         open(id, options = {}) {
             const isSearching = typed.value.search !== undefined;
-            const number = new URLSearchParams(page.url.split('?')[1]).get(pageParameter);
+            const number = new URLSearchParams((pending?.url ?? page.url).split('?')[1]).get(pageParameter);
 
             // A search that still waits is made along with it, or the address and the table would disagree.
             visit(

@@ -50,13 +50,13 @@ it.each([
     mounted.unmount();
 });
 
-it('turns the pages of each list by itself', () => {
+it('turns the pages of each list by itself, and keeps a page that is still loading', () => {
     const mounted = show();
     buttons(mounted, 'Next').forEach(({ props }) => props.onClick());
 
     expect(router.get.mock.calls.map(([url, , { only }]) => [url, only])).toEqual([
         ['/environments/abc/users/a1?period=7D&page=3&exceptions_page=2', ['table', 'query']],
-        ['/environments/abc/users/a1?period=7D&page=2&exceptions_page=3', ['exceptions', 'query']],
+        ['/environments/abc/users/a1?period=7D&page=3&exceptions_page=3', ['exceptions', 'query', 'table']],
     ]);
     mounted.unmount();
 });

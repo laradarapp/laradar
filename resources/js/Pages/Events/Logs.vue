@@ -1,6 +1,6 @@
 <script setup>
-import { computed, ref, watch } from 'vue';
-import { Link, usePage } from '@inertiajs/vue3';
+import { computed, nextTick, onScopeDispose, ref, watch } from 'vue';
+import { Link, router, usePage } from '@inertiajs/vue3';
 import { ChevronDown, ChevronRight } from '@lucide/vue';
 import AppEventPage from '@/Components/AppEventPage.vue';
 import AppFigureCard from '@/Components/AppFigureCard.vue';
@@ -60,10 +60,19 @@ function toggle(id) {
 // The choice shows at once, before the lines arrive.
 const level = ref(props.query.level ?? '');
 
-watch(
-    () => props.query,
-    (query) => (level.value = query.level ?? ''),
-);
+const showAnswered = () => (level.value = props.query.level ?? '');
+
+watch(() => props.query, showAnswered);
+
+// A visit that fails changes nothing, so the choice goes back to what the lines are. It may be a later one that took the
+// choice along. The figures load in visits of their own, which are asynchronous.
+const stopListening = router.on('finish', async ({ detail: { visit } }) => {
+    if (!visit.async && !visit.interrupted) {
+        await nextTick();
+        showAnswered();
+    }
+});
+onScopeDispose(stopListening);
 
 function choose(value, filter) {
     level.value = value;

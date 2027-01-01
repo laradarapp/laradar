@@ -6,10 +6,16 @@ import { typed, useEventQuery } from './useEventQuery.js';
 const listeners = vi.hoisted(() => ({}));
 
 const page = vi.hoisted(() => ({}));
+const inFlight = vi.hoisted(() => ({}));
 
 vi.mock('@inertiajs/vue3', () => ({
     router: {
-        get: vi.fn(),
+        // A visit interrupts the one before it, which then ends.
+        get: vi.fn((url, data, options) => {
+            const interrupted = inFlight.options;
+            inFlight.options = options;
+            interrupted?.onFinish();
+        }),
         on(name, listener) {
             listeners[name] = listener;
 
@@ -18,6 +24,13 @@ vi.mock('@inertiajs/vue3', () => ({
     },
     usePage: () => page,
 }));
+
+/** The visit ends: with a new address, or without one if it failed. */
+function finish(url = page.url) {
+    page.url = url;
+    inFlight.options?.onFinish();
+    delete inFlight.options;
+}
 
 let scope, query;
 
@@ -30,6 +43,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    finish();
     scope.stop();
     vi.useRealTimers();
 });
@@ -52,7 +66,7 @@ it('starts at the first page when the order changes, and loads only the table', 
     expect(router.get).toHaveBeenCalledExactlyOnceWith(
         '/requests?period=7D&search=old&sort=total&direction=desc',
         {},
-        { only: ['table', 'query'], preserveState: true, preserveScroll: true },
+        { only: ['table', 'query'], preserveState: true, preserveScroll: true, replace: false, onFinish: expect.any(Function) },
     );
 });
 
@@ -115,12 +129,12 @@ it('opens and closes a row on the same page, and asks for nothing else', () => {
         [
             '/requests?period=7D&search=old&sort=p95&direction=asc&page=3&open=b2',
             {},
-            { only: ['opened', 'query'], preserveState: true, preserveScroll: true },
+            { only: ['opened', 'query'], preserveState: true, preserveScroll: true, replace: false, onFinish: expect.any(Function) },
         ],
         [
             '/requests?period=7D&search=old&sort=p95&direction=asc&page=3',
             {},
-            { only: ['opened', 'query'], preserveState: true, preserveScroll: true },
+            { only: ['opened', 'query'], preserveState: true, preserveScroll: true, replace: false, onFinish: expect.any(Function) },
         ],
     ]);
 });
@@ -145,7 +159,9 @@ it('turns the pages of one of two lists, and leaves the other', () => {
     page.url = '/users/a1?period=7D&page=3&exceptions_page=2';
     const exceptions = scope.run(() => useEventQuery({ prop: 'exceptions', page: 'exceptions_page' }));
     exceptions.goTo(3);
+    finish();
     exceptions.goTo(1);
+    finish();
     query.goTo(4);
 
     expect(router.get.mock.calls.map(([url, , { only }]) => [url, only])).toEqual([
@@ -166,4 +182,59 @@ it('filters from the first page, with a search that still waits', () => {
         '/requests?period=7D&search=new&sort=p95&direction=asc',
     ]);
     expect(router.get.mock.calls[0][2].only).toEqual(['table', 'query']);
+});
+
+it('keeps a search that is loading when the lines are filtered or sorted, and the other way round', () => {
+    const search = () => {
+        query.search('new');
+        vi.advanceTimersByTime(300);
+    };
+    search();
+    query.filter({ level: 'error' });
+    query.sort('total', true);
+    expect(visited().slice(1)).toEqual([
+        '/requests?period=7D&search=new&sort=p95&direction=asc&level=error',
+        '/requests?period=7D&search=new&sort=total&direction=desc&level=error',
+    ]);
+
+    finish();
+    router.get.mockClear();
+    query.filter({ level: 'error' });
+    search();
+    expect(visited()[1]).toBe('/requests?period=7D&search=new&sort=p95&direction=asc&level=error');
+    // "Back" still leads to the lines before the choice.
+    expect(router.get.mock.calls.map(([, , { replace }]) => replace)).toEqual([false, false]);
+});
+
+it('asks for both lists when the second turns its page while the first loads', () => {
+    page.url = '/users/a1?period=7D';
+    const exceptions = scope.run(() => useEventQuery({ prop: 'exceptions', page: 'exceptions_page' }));
+    query.goTo(2);
+    exceptions.goTo(2);
+
+    expect(visited()[1]).toBe('/users/a1?period=7D&page=2&exceptions_page=2');
+    expect(router.get.mock.calls[1][2].only).toEqual(['exceptions', 'query', 'table']);
+});
+
+it('forgets a visit that has ended, also when it failed', () => {
+    query.goTo(4);
+    finish('/requests?period=7D&page=4');
+    query.sort('total', true);
+    // It failed, so the address is still the one before.
+    finish();
+    query.goTo(5);
+
+    expect(visited().slice(1)).toEqual(['/requests?period=7D&sort=total&direction=desc', '/requests?period=7D&page=5']);
+    expect(router.get.mock.calls[2][2].only).toEqual(['table', 'query']);
+});
+
+it('opens a row of a table that is loading on the page that is coming, and no longer asks for it after another change', () => {
+    query.goTo(4);
+    query.open('b2');
+    query.sort('total', true);
+
+    expect(router.get.mock.calls.map(([url, , { only }]) => [url, only]).slice(1)).toEqual([
+        ['/requests?period=7D&search=old&sort=p95&direction=asc&page=4&open=b2', ['opened', 'query', 'table']],
+        ['/requests?period=7D&search=old&sort=total&direction=desc', ['table', 'query']],
+    ]);
 });

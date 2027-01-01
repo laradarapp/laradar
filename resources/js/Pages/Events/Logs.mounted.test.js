@@ -1,14 +1,30 @@
 // @vitest-environment mounted
 import { nextTick, reactive } from 'vue';
 import { router } from '@inertiajs/vue3';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { mount } from '@/testing/mount.js';
 import Logs from './Logs.vue';
+
+const listeners = vi.hoisted(() => ({}));
+const inFlight = vi.hoisted(() => ({}));
 
 vi.mock('@inertiajs/vue3', () => ({
     Head: { render: () => null },
     Link: { render: () => null },
-    router: { on: () => () => {}, get: vi.fn() },
+    router: {
+        on(name, listener) {
+            (listeners[name] ??= new Set()).add(listener);
+
+            return () => listeners[name].delete(listener);
+        },
+        // A visit interrupts the one before it, which then ends.
+        get: vi.fn((url, data, options) => {
+            const interrupted = inFlight.options;
+            inFlight.options = options;
+            interrupted?.onFinish();
+            interrupted && listeners.finish.forEach((listener) => listener({ detail: { visit: { only: [], async: false, interrupted: true } } }));
+        }),
+    },
     usePage: () => ({ url: '/logs?period=7D&page=3', props: { environment: { uuid: 'abc' } } }),
 }));
 vi.mock('@/Components/AppEventChart.vue', () => ({ default: { render: () => null } }));
@@ -34,7 +50,26 @@ function show(table, changes = {}) {
 
 const select = (mounted) => mounted.vnodes().find(({ props }) => props?.label === 'Level').props;
 
-beforeEach(() => router.get.mockClear());
+const choose = (mounted, level) => select(mounted)['onUpdate:modelValue'](level);
+const type = (mounted, value) => mounted.all('input')[0].props.onInput({ target: { value } });
+const visited = () => router.get.mock.calls.map(([url]) => url);
+
+/** What Inertia does when a visit ends. A failed one leaves the props as they are. */
+async function finish(visit = { only: [], async: false, interrupted: false }) {
+    if (!visit.async) {
+        inFlight.options?.onFinish();
+        delete inFlight.options;
+    }
+    await Promise.all([...(listeners.finish ?? [])].map((listener) => listener({ detail: { visit } })));
+    await nextTick();
+}
+
+beforeEach(async () => {
+    await finish();
+    router.get.mockClear();
+});
+
+afterEach(() => vi.useRealTimers());
 
 it('shows both values when two keys read the same', async () => {
     // As {"a.b": 1, "a": {"b": 2}} does.
@@ -78,6 +113,10 @@ it('narrows the lines to one level, from the first page, and leaves the chart', 
     expect([url, only]).toEqual(['/logs?period=7D&level=error', ['table', 'query']]);
     expect(select(mounted)['model-value']).toBe('error');
 
+    props.query = { ...query, level: 'error' };
+    await finish();
+    expect(select(mounted)['model-value']).toBe('error');
+
     // "Back".
     props.query = { ...query, level: 'info' };
     await nextTick();
@@ -103,4 +142,52 @@ it.each([
     const { mounted } = show({}, { query: { ...query, ...changes } });
 
     expect(mounted.text()).toContain(text);
+});
+
+it('keeps a search that is loading when a level is chosen', () => {
+    vi.useFakeTimers();
+    const { mounted } = show();
+    type(mounted, 'foo');
+    vi.advanceTimersByTime(300);
+    choose(mounted, 'error');
+
+    expect(visited()).toEqual(['/logs?period=7D&search=foo', '/logs?period=7D&search=foo&level=error']);
+});
+
+it('keeps a level that is loading when something is searched', async () => {
+    vi.useFakeTimers();
+    const { mounted } = show();
+    choose(mounted, 'error');
+    type(mounted, 'foo');
+    vi.advanceTimersByTime(300);
+    await nextTick();
+
+    expect(visited()).toEqual(['/logs?period=7D&level=error', '/logs?period=7D&level=error&search=foo']);
+    expect(select(mounted)['model-value']).toBe('error');
+});
+
+it('goes back to the level of the lines when they could not be loaded', async () => {
+    const { mounted } = show({}, { query: { ...query, level: 'info' } });
+    choose(mounted, 'error');
+    await nextTick();
+
+    // The figures of the page arrive meanwhile.
+    await finish({ only: [], async: true, interrupted: false });
+    expect(select(mounted)['model-value']).toBe('error');
+
+    await finish();
+    expect(select(mounted)['model-value']).toBe('info');
+});
+
+it('goes back too when it was the search that took the choice along and failed', async () => {
+    vi.useFakeTimers();
+    const { mounted } = show();
+    choose(mounted, 'error');
+    type(mounted, 'foo');
+    vi.advanceTimersByTime(300);
+    await nextTick();
+    expect(select(mounted)['model-value']).toBe('error');
+
+    await finish();
+    expect(select(mounted)['model-value']).toBe('');
 });
