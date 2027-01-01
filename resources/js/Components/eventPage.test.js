@@ -119,7 +119,7 @@ it('shows the order, the count and the pages of an event table', async () => {
     expect(html.match(/aria-sort="\w+"/g)).toEqual(['aria-sort="descending"']);
     expect(html).toContain('1,026 routes').toContain('1,026 to 1,026 of 1,026 routes').toContain('value="orders"');
     // The first page is far away, and there is no next one.
-    expect(html.match(/<button[^>]* disabled(?!:)/g)).toHaveLength(1);
+    expect(html.match(/<button[^>]* aria-disabled="true"/g)).toHaveLength(1);
 });
 
 it('holds room for the chevron in every heading that can be sorted', async () => {

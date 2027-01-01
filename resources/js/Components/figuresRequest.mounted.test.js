@@ -134,7 +134,7 @@ it('shows a card, and no window of Inertia, when the figures fail', async () => 
 
     await tryAgain();
     expect(mounted.text()).toContain('Request data could not be loaded');
-    expect(mounted.all('button')[0].props.disabled).toBe(false);
+    expect(mounted.all('button')[0].props['aria-disabled']).toBeUndefined();
     expect(browser).toEqual({ dialogs: 0, reloads: 0 });
 });
 

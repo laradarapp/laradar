@@ -86,7 +86,7 @@ async function render(type, changes = {}) {
 }
 
 const title = (html) => html.match(/<h1[^>]*>([^<]*)</)[1];
-const disabled = (html) => [...html.matchAll(/<button([^>]*)>\s*(Previous|Next)/g)].filter(([, attributes]) => / disabled(?!:)/.test(attributes)).map(([, , text]) => text);
+const disabled = (html) => [...html.matchAll(/<button([^>]*)>\s*(Previous|Next)/g)].filter(([, attributes]) => / aria-disabled="true"/.test(attributes)).map(([, , text]) => text);
 
 it.each([
     ['requests', 'POST /checkout', null, '60 requests', ['500', 'Guest', '1.3 s']],
