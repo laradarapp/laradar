@@ -175,7 +175,7 @@ const choices = computed(() => [{ value: '', label: 'All levels' }, ...props.lev
                         >
                         <template v-else>{{ executionName(row.execution_type, row.execution_name) }}</template>
                     </p>
-                    <AppLogContext :context="row.context" />
+                    <AppLogContext :context="row.context" :is-cut="row.context_is_cut" />
                 </div>
             </template>
         </AppTable>

@@ -32,7 +32,7 @@ const isDimmed = useDelayed(() => props.isOld);
                 <time :datetime="opened.line.time" class="font-mono text-ink-muted">{{ formatExactTime(new Date(opened.line.time)) }}</time>
             </div>
             <p class="text-[13px] break-words whitespace-pre-wrap">{{ opened.line.message }}</p>
-            <AppLogContext :context="opened.line.context" />
+            <AppLogContext :context="opened.line.context" :is-cut="opened.line.context_is_cut" />
         </div>
         <p v-else-if="opened" class="p-4 text-ink-muted">This log line is not stored any more.</p>
         <AppOpenedError v-else-if="hasFailed || opened === null" noun="log line" :has-failed="hasFailed" @retry="$emit('retry')" />

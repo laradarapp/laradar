@@ -52,6 +52,7 @@ it('shows each line with its context and what it was written during', function (
                 ['key' => 'payment.items.1', 'value' => '2'],
                 ['key' => 'payment.none', 'value' => '[]'],
             ],
+            'context_is_cut' => false,
             'execution' => $id,
             'execution_type' => 'request',
             'execution_name' => 'POST /checkout',
@@ -75,6 +76,26 @@ it('shows a context whatever PHP makes of it', function (): void {
         ['key' => 'text', 'value' => 'a␀b \\u0000 "␀'],
     ]);
 });
+
+it('shows the beginning of a context that is too long, and says so', function (array $context, int $entries, string $lastKey, int $lastValueBytes, bool $isCut): void {
+    storeRecords($this->environment, [($this->line)(1, 'info', 'Long', ['context' => $context])]);
+
+    [$row] = ($this->show)()['table']['rows'];
+
+    expect($row['context'])->toHaveCount($entries)
+        ->and(array_last($row['context'])['key'])->toBe($lastKey)
+        ->and(strlen(array_last($row['context'])['value']))->toBe($lastValueBytes)
+        ->and($row['context_is_cut'])->toBe($isCut);
+})->with([
+    'the most entries' => [['a' => range(1, 1_000)], 1_000, 'a.999', 4, false],
+    'one entry more' => [['a' => range(1, 1_001)], 1_000, 'a.999', 4, true],
+    'the most bytes' => [['a' => str_repeat('x', 65_535)], 1, 'a', 65_535, false],
+    'one byte more' => [['a' => str_repeat('x', 65_536)], 1, 'a', 65_535, true],
+    // 65,534 bytes are left for the last, which ends between two characters.
+    'a long text after another entry' => [['a' => '', 'b' => str_repeat('€', 30_000)], 2, 'b', 65_532, true],
+    'a long key over many values' => [[str_repeat('k', 2_000) => range(1, 40_000)], 33, str_repeat('k', 1_395), 0, true],
+    'a key that is too long' => [[str_repeat('k', 70_000) => ['a' => ['b' => 1]]], 1, str_repeat('k', 65_536), 0, true],
+]);
 
 it('shows a context that was sent as a list', function (): void {
     storeRecords($this->environment, [

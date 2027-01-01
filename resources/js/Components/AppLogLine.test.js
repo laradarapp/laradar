@@ -18,6 +18,11 @@ it('shows the whole message, the level, the exact time and the context', async (
     expect(html).toContain('>Error<').toContain('14 Mar 14:02:11.482').toContain('user.token').toContain('[redacted]');
 });
 
+it('says when there is more of the context than it shows', async () => {
+    expect(await render({ opened: { id: 'log.1.0', line: { ...line, context_is_cut: true } } })).toContain('… and more');
+    expect(await render({ opened: { id: 'log.1.0', line: { ...line, context_is_cut: false } } })).not.toContain('and more');
+});
+
 it('shows what the row above has of it until the line is there, and only then', async () => {
     const loading = await render({});
     expect(loading).toContain('>Error<').toContain('>SQLSTATE</p>').toContain('role="status"');

@@ -148,6 +148,7 @@ it('opens the whole of a log line, also when others look the same', function ():
             'level' => 'error',
             'message' => "SQLSTATE[HY000]\n  insert",
             'context' => [['key' => 'user.id', 'value' => '7'], ['key' => 'user.token', 'value' => '[redacted]']],
+            'context_is_cut' => false,
             'execution' => $id,
             'execution_type' => 'command',
             'execution_name' => 'orders:export',

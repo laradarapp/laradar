@@ -2,6 +2,8 @@
 defineProps({
     // { key, value } of each, with nested keys written with dots. null when it cannot be read
     context: { type: [Array, null], required: true },
+    // whether there is more of it than this
+    isCut: { type: Boolean, default: false },
 });
 </script>
 
@@ -16,5 +18,6 @@ defineProps({
                 <dd class="min-w-0 break-words whitespace-pre-wrap">{{ value }}</dd>
             </div>
         </dl>
+        <p v-if="isCut" class="text-ink-muted">… and more</p>
     </div>
 </template>
