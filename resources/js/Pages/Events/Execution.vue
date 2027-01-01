@@ -1,8 +1,8 @@
 <script setup>
 import { computed } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
-import AppEventSkeleton from '@/Components/AppEventSkeleton.vue';
 import AppFiguresError from '@/Components/AppFiguresError.vue';
+import AppLoading from '@/Components/AppLoading.vue';
 import AppPageHeader from '@/Components/AppPageHeader.vue';
 import AppStackTrace from '@/Components/AppStackTrace.vue';
 import AppSummaryStrip from '@/Components/AppSummaryStrip.vue';
@@ -20,7 +20,8 @@ import {
 } from '@/composables/execution.js';
 import { formatCount, formatNumberOf } from '@/composables/formatCount.js';
 import { formatDuration } from '@/composables/formatDuration.js';
-import { useFiguresRequest } from '@/composables/useFiguresRequest.js';
+import { useDelayed } from '@/composables/useDelayed.js';
+import { useKept } from '@/composables/useKept.js';
 import { useOpenRow } from '@/composables/useOpenRow.js';
 
 defineOptions({ inheritAttrs: false });
@@ -40,12 +41,15 @@ const props = defineProps({
 });
 
 const page = usePage();
-const { isOpen, opened: openedRow, hasFailed: hasOpenFailed, toggle, retry, alsoAsk } = useOpenRow(props);
+const { isOpen, openRow, toggle, retry, alsoAsk } = useOpenRow(props);
 const parts = computed(() => ['execution', 'timeline', ...alsoAsk.value]);
-const hasFailed = useFiguresRequest('timeline', () => [props.execution, props.timeline].includes(undefined));
+// The same execution again, as after a second click on a link to it.
+const { kept, shown, hasFailed } = useKept(props, ['timeline', 'execution']);
+const isDimmed = useDelayed(() => kept.value !== null);
 
 const state = computed(() => {
-    const arrived = [props.execution, props.timeline];
+    const { execution, timeline } = shown.value;
+    const arrived = [execution, timeline];
 
     if (arrived.includes(null)) {
         return 'unavailable';
@@ -55,22 +59,22 @@ const state = computed(() => {
         return hasFailed.value ? 'failed' : 'loading';
     }
 
-    return props.execution.type === null && props.timeline.rows.length === 0 ? 'unknown' : 'ready';
+    return execution.type === null && timeline.rows.length === 0 ? 'unknown' : 'ready';
 });
 
-const type = computed(() => executionTypes[props.execution?.type]);
+const type = computed(() => executionTypes[shown.value.execution?.type]);
 const hrefOf = (path) => changeQuery(`/environments/${page.props.environment.uuid}/${path}`, { period: props.period });
 const back = computed(() =>
-    type.value ? { href: hrefOf(`${type.value.path}/${props.execution.group}`), label: type.value.backLabel } : null,
+    type.value ? { href: hrefOf(`${type.value.path}/${shown.value.execution.group}`), label: type.value.backLabel } : null,
 );
 
-const total = computed(() => props.execution.duration);
-const rows = computed(() => props.timeline.rows.map((line, id) => ({ id, ...line, bar: placeLine(line, total.value) })));
+const total = computed(() => shown.value.execution.duration);
+const rows = computed(() => shown.value.timeline.rows.map((line, id) => ({ id, ...line, bar: placeLine(line, total.value) })));
 const openLabel = ({ open, label }) => (open ? `Stack trace of ${label}` : null);
 const count = computed(() =>
-    props.timeline.total > rows.value.length
-        ? `The first ${formatCount(rows.value.length)} of ${formatCount(props.timeline.total)}`
-        : formatNumberOf(props.timeline.total, ['event', 'events']),
+    shown.value.timeline.total > rows.value.length
+        ? `The first ${formatCount(rows.value.length)} of ${formatCount(shown.value.timeline.total)}`
+        : formatNumberOf(shown.value.timeline.total, ['event', 'events']),
 );
 
 const columns = computed(() => [
@@ -92,7 +96,7 @@ const barColour = (kind) => (kind === 'exception' ? 'bg-error' : 'bg-chart-bar')
 </script>
 
 <template>
-    <AppPageHeader :title="execution?.name || 'Execution'" :back="back" />
+    <AppPageHeader :title="shown.execution?.name || 'Execution'" :back="back" />
 
     <AppFiguresError v-if="state === 'unavailable'" :only="parts" title="This execution is unavailable">
         Laradar cannot reach its event storage, so there is nothing to show for this page. Your apps are not affected: new events
@@ -102,7 +106,7 @@ const barColour = (kind) => (kind === 'exception' ? 'bg-error' : 'bg-chart-bar')
         The request for it failed. Check your connection, then try again. If it keeps failing, the log of the Laradar server says
         why.
     </AppFiguresError>
-    <AppEventSkeleton v-else-if="state === 'loading'" :figures="0" />
+    <AppLoading v-else-if="state === 'loading'" class="min-h-140 flex-1" />
     <section
         v-else-if="state === 'unknown'"
         class="flex h-140 flex-col items-center justify-center gap-4 rounded-lg border border-line bg-surface text-center"
@@ -112,8 +116,8 @@ const barColour = (kind) => (kind === 'exception' ? 'bg-error' : 'bg-chart-bar')
             It may still be running, its events may be older than Laradar keeps them, or it belongs to another environment.
         </p>
     </section>
-    <template v-else>
-        <AppSummaryStrip v-if="type" :figures="executionFigures(execution, hrefOf)" is-fitted />
+    <div v-else class="flex flex-col gap-4" :class="{ 'is-old': isDimmed }" :inert="kept !== null">
+        <AppSummaryStrip v-if="type" :figures="executionFigures(shown.execution, hrefOf)" is-fitted />
         <p v-else class="rounded-lg border border-line bg-surface px-4 py-3 text-[13px] text-ink-muted">
             The record of the execution itself is not here (yet). Times count from the first event below.
         </p>
@@ -134,7 +138,7 @@ const barColour = (kind) => (kind === 'exception' ? 'bg-error' : 'bg-chart-bar')
                 </div>
             </template>
             <template #detail>
-                <AppStackTrace :opened="openedRow" :has-failed="hasOpenFailed" @retry="retry" />
+                <AppStackTrace :opened="openRow.opened" :has-failed="openRow.hasFailed" :is-old="openRow.isOld" @retry="retry" />
             </template>
             <template #label="{ row }">
                 <span class="flex items-baseline gap-3" :class="{ 'pt-2': row.attempts }">
@@ -191,5 +195,5 @@ const barColour = (kind) => (kind === 'exception' ? 'bg-error' : 'bg-chart-bar')
                 </span>
             </template>
         </AppTable>
-    </template>
+    </div>
 </template>

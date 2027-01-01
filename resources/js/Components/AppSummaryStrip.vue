@@ -1,5 +1,6 @@
 <script setup>
 import { Link } from '@inertiajs/vue3';
+import AppLoading from '@/Components/AppLoading.vue';
 
 defineProps({
     // { label, value (undefined while it loads), note (optional), tone: 'warning' or 'error' (optional), the colour of the note,
@@ -21,9 +22,7 @@ const tones = { warning: 'text-warning', error: 'text-error' };
     >
         <div v-for="figure in figures" :key="figure.label" class="flex h-[102px] min-w-0 flex-1 flex-col gap-1 p-4">
             <dt class="text-xs leading-[1.2] text-ink-muted">{{ figure.label }}</dt>
-            <dd v-if="figure.value === undefined" class="my-1 h-[22px] w-30 rounded bg-skeleton motion-safe:animate-pulse">
-                <span class="sr-only">Loading</span>
-            </dd>
+            <dd v-if="figure.value === undefined" class="flex h-[31.2px]"><AppLoading /></dd>
             <dd v-else class="truncate leading-[1.2] font-semibold" :class="isFitted ? 'my-1 text-lg' : 'text-[26px]'" :title="figure.title ?? figure.value">
                 <Link v-if="figure.href" :href="figure.href" class="text-accent-ink hover:underline">{{ figure.value }}</Link>
                 <template v-else>{{ figure.value }}</template>

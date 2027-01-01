@@ -60,9 +60,9 @@ it('shows the names in their order, and no numbers of events, until the figures 
     const page = await texts();
 
     expect(page.filter((text) => ['API', 'Shop', 'Site'].includes(text))).toEqual(['API', 'Shop', 'Site']);
-    expect(page.filter((text) => text === 'Loading')).toHaveLength(2);
+    expect((await html()).match(/role="status"/g)).toHaveLength(2);
     expect(page.filter((text) => /^\d/.test(text))).toEqual(['1 to 30 December', '3', '30 days']);
-    expect(page.join()).not.toMatch(/receiving events|quiet|No events/);
+    expect(page.join()).not.toMatch(/receiving events|quiet|No events|NaN/);
 });
 
 it('shows the figures, with the most active environment first', async () => {

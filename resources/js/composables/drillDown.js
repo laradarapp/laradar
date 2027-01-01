@@ -297,8 +297,6 @@ export const drillDown = {
         noun: 'runs of this query',
         lines: ['query', 'queries'],
         figures: queryFigures,
-        // how many figures one group has, for the skeleton, unless there are five
-        figureCount: 4,
         series: [{ key: 'total', label: 'Queries', colour: '--chart-bar' }],
         chartTitle: (period) => `Queries per ${names[period].unit}`,
         columns: [time, { key: 'connection', label: 'Connection', canBeLong: true, cell: 'text-xs text-ink-muted' }, ranBy, duration],
@@ -354,7 +352,6 @@ export const drillDown = {
         noun: 'occurrences of this exception',
         lines: ['exception', 'exceptions'],
         figures: exceptionFigures,
-        figureCount: 4,
         series: [
             { key: 'handled', label: 'Handled', colour: '--chart-bar' },
             { key: 'unhandled', label: 'Unhandled', colour: '--error' },
@@ -439,7 +436,6 @@ export const drillDown = {
         noun: 'mail of this kind',
         lines: ['message', 'messages'],
         figures: sentFigures('Mail sent', { label: 'Mailables', note: 'Grouped by class' }),
-        figureCount: 3,
         series: [{ key: 'sent', label: 'Sent', colour: '--chart-bar' }],
         chartTitle: (period) => `Mail sent per ${names[period].unit}`,
         columns: [time, ranBy, duration],
@@ -453,7 +449,6 @@ export const drillDown = {
         noun: 'notifications of this kind',
         lines: ['notification', 'notifications'],
         figures: sentFigures('Notifications sent', { label: 'Notification types', note: 'Grouped by class and channel' }),
-        figureCount: 3,
         series: [{ key: 'sent', label: 'Sent', colour: '--chart-bar' }],
         chartTitle: (period) => `Notifications sent per ${names[period].unit}`,
         columns: [time, ranBy, duration],
@@ -467,7 +462,6 @@ export const drillDown = {
         noun: 'events of this key',
         lines: ['event', 'events'],
         figures: cacheFigures,
-        figureCount: 4,
         // Reads only, while the list has every event of the key.
         series: [
             { key: 'hits', label: 'Hits', colour: '--chart-bar' },
@@ -498,7 +492,6 @@ export const drillDown = {
             { label: 'Requests', value: formatHeadline(requests) },
             { label: 'Exceptions', value: formatHeadline(exceptions), tone: exceptions > 0 ? 'error' : undefined },
         ],
-        figureCount: 2,
         series: [{ key: 'requests', label: 'Requests', colour: '--chart-bar' }],
         chartTitle: (period) => `Requests per ${names[period].unit}`,
         columns: [

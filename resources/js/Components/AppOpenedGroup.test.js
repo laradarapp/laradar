@@ -52,17 +52,17 @@ it('shows the chart, the latest events, and the way to all of them in the same p
 });
 
 it.each([
-    ['nothing has arrived', { opened: undefined }, 'Loading'],
-    ['the answer is for another row', { opened: { ...opened, id: 'b2' } }, 'Loading'],
+    ['nothing has arrived', { opened: undefined }, 'role="status"'],
+    ['the answer is for another row', { opened: { ...opened, id: 'b2' } }, 'role="status"'],
     ['ClickHouse is unavailable', { opened: null }, 'cannot reach its event storage'],
     ['the request failed', { opened: undefined, hasFailed: true }, 'The request for these events failed.'],
     ['a later request failed', { opened: null, hasFailed: true }, 'The request for these events failed.'],
 ])('shows one state when %s', async (_, props, expected) => {
     const html = await render(props);
-    const states = ['Loading', 'cannot reach its event storage', 'The request for these events failed.', 'Latest requests'];
+    const states = ['role="status"', 'cannot reach its event storage', 'The request for these events failed.', 'Latest requests'];
 
     expect(states.filter((state) => html.includes(state))).toEqual([expected]);
-    expect(html.includes('Try again')).toBe(expected !== 'Loading');
+    expect(html.includes('Try again')).toBe(expected !== 'role="status"');
 });
 
 const executionLinks = (html) =>
@@ -191,12 +191,10 @@ it.each([
     ['requests', 'w-[36%]'],
     ['commands', 'w-[46%]'],
     ['exceptions', 'w-[25%]'],
-])('gives the chart of %s its width, also while it loads', async (type, width) => {
+])('gives the chart of %s its width', async (type, width) => {
     const names = { exception: 'RuntimeException', location: 'a.php:1', command: 'orders:export' };
 
-    for (const loaded of [undefined, { ...opened, rows: [] }]) {
-        expect(await render({ type, row: { ...row, ...names }, opened: loaded })).toMatch(new RegExp(`class="${RegExp.escape(width)} `));
-    }
+    expect(await render({ type, row: { ...row, ...names }, opened: { ...opened, rows: [] } })).toMatch(new RegExp(`class="${RegExp.escape(width)} `));
 });
 
 it('mixes the requests and exceptions of a user, and leads to the page of the user', async () => {

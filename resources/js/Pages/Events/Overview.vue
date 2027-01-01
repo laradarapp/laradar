@@ -12,6 +12,7 @@ import { formatAgo } from '@/composables/formatTime.js';
 import { periods as names } from '@/composables/periods.js';
 import { responseSeries } from '@/composables/responses.js';
 import { shortClassName } from '@/composables/shortClassName.js';
+import { useKept } from '@/composables/useKept.js';
 
 defineOptions({ inheritAttrs: false });
 
@@ -26,22 +27,24 @@ const props = defineProps({
     table: { type: [Object, null], default: undefined },
 });
 
+const { kept, shown } = useKept(props);
+
 const linkTo = (path, text) => ({
     text,
-    href: changeQuery(`/environments/${props.environment.uuid}/${path}`, { period: props.period.value }),
+    href: changeQuery(`/environments/${props.environment.uuid}/${path}`, { period: shown.value.period.value }),
 });
 
 /** What is wrong in the period, such as "3 failed jobs", with the way to it. */
 const alertOf = (count, noun, path) =>
-    count === 0 ? null : linkTo(path, `${formatNumberOf(count, noun)} over the last ${names[props.period.value].name}`);
+    count === 0 ? null : linkTo(path, `${formatNumberOf(count, noun)} over the last ${names[shown.value.period.value].name}`);
 
 const activity = computed(() => {
-    const { events, previous, success, client_errors: clientErrors, server_errors: serverErrors, average, p95 } = props.summary.requests;
+    const { events, previous, success, client_errors: clientErrors, server_errors: serverErrors, average, p95 } = shown.value.summary.requests;
     const share = (count) => `${formatShare(count, events)} of requests`;
 
     return {
         figures: [
-            { label: 'Requests', value: formatHeadline(events), note: comparePeriods(events, previous, props.period.value) },
+            { label: 'Requests', value: formatHeadline(events), note: comparePeriods(events, previous, shown.value.period.value) },
             { label: '1/2/3xx', value: formatHeadline(success), note: share(success) },
             {
                 label: '4xx',
@@ -65,7 +68,7 @@ const activity = computed(() => {
 });
 
 const exceptionFigures = computed(() => {
-    const { events, groups, unhandled, unhandled_groups: unhandledGroups, users } = props.summary.exceptions;
+    const { events, groups, unhandled, unhandled_groups: unhandledGroups, users } = shown.value.summary.exceptions;
 
     return [
         { label: 'Occurrences', value: formatHeadline(events) },
@@ -76,7 +79,7 @@ const exceptionFigures = computed(() => {
 });
 
 const jobs = computed(() => {
-    const { attempts, processed, released, failed } = props.summary.jobs;
+    const { attempts, processed, released, failed } = shown.value.summary.jobs;
     const share = (count) => `${formatShare(count, attempts)} of attempts`;
 
     return {
@@ -100,7 +103,7 @@ const line = { key: 'p95', label: 'p95 duration', colour: '--ink-muted' };
 
 /** Handled and unhandled exceptions as one. */
 const occurrences = computed(() => {
-    const { starts, series } = props.chart.exceptions;
+    const { starts, series } = shown.value.chart.exceptions;
 
     return { starts, series: { total: series.handled.map((handled, bar) => handled + series.unhandled[bar]) } };
 });
@@ -133,7 +136,7 @@ function describeOutcomes(job) {
 }
 
 const exceptionsLink = computed(() => {
-    const { groups } = props.summary.exceptions;
+    const { groups } = shown.value.summary.exceptions;
 
     return groups === 0 ? null : linkTo('exceptions', `All ${formatNumberOf(groups, ['group', 'groups'])}`);
 });
@@ -149,12 +152,13 @@ const exceptionsLink = computed(() => {
         :summary="summary"
         :chart="chart"
         :table="table"
+        :kept="kept"
     >
         <AppFigureCard
             title="Activity"
             :figures="activity.figures"
-            :chart="chart.requests"
-            :width="period.width"
+            :chart="shown.chart.requests"
+            :width="shown.period.width"
             :series="responseSeries"
             :line="line"
             :alert="activity.alert"
@@ -163,14 +167,14 @@ const exceptionsLink = computed(() => {
             title="Exceptions"
             :figures="exceptionFigures"
             :chart="occurrences"
-            :width="period.width"
+            :width="shown.period.width"
             :series="occurrenceSeries"
         />
         <AppFigureCard
             title="Jobs"
             :figures="jobs.figures"
-            :chart="chart.jobs"
-            :width="period.width"
+            :chart="shown.chart.jobs"
+            :width="shown.period.width"
             :series="jobSeries"
             :alert="jobs.alert"
         />
@@ -179,7 +183,7 @@ const exceptionsLink = computed(() => {
                 v-slot="{ row }"
                 title="Exceptions"
                 :link="exceptionsLink"
-                :rows="table.exceptions"
+                :rows="shown.table.exceptions"
                 empty="No exceptions in this period."
             >
                 <div class="min-w-0 flex-1 text-xs leading-[1.2]">
@@ -195,7 +199,7 @@ const exceptionsLink = computed(() => {
                 v-slot="{ row }"
                 title="Jobs"
                 :link="linkTo('jobs', 'All jobs')"
-                :rows="table.jobs"
+                :rows="shown.table.jobs"
                 empty="No jobs in this period."
             >
                 <!-- One class may run on several queues, so the queue stands below the name. All that follows has a fixed width, with

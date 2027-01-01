@@ -154,7 +154,7 @@ it.each([
     const nothing = { summary: undefined, chart: undefined, table: undefined, group: undefined };
     const loading = await render(type, nothing);
     expect(title(loading)).toBe(fallback);
-    expect(loading).toContain('Loading');
+    expect(loading).toContain('role="status"');
 
     const unknown = await render(type, { group: null, summary: { ...types[type].summary, events: 0 }, table: { rows: [], total: 0, page: 1, last_page: 1, per_page: 50 } });
     expect(title(unknown)).toBe(fallback);
@@ -283,6 +283,6 @@ it('says so when nothing ran, loads apart from the figures, and is unavailable a
     expect(html).toContain('Outgoing requests it made: unavailable').toContain('Try again').toContain('All runs<');
 
     const loading = await render('queries');
-    expect(loading).toMatch(/Ran by<span[^>]*>: loading/);
+    expect(loading).toMatch(/Ran by<\/h2><div[^>]*role="status"/);
     expect(loading).toContain('All queries<');
 });

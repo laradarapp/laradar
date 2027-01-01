@@ -131,3 +131,47 @@ it('keeps saying that tables are missing while the next page asks again', async 
     expect(await isSaidWith(waiting(['query_events']))).toBe(true);
     expect(await isSaidWith(waiting(null))).toBe(false);
 });
+
+it('keeps saying whether the environment receives events while its next page asks again', async () => {
+    vi.useFakeTimers({ now: new Date('2026-12-30T12:00:00Z') });
+    const props = { team: teams[0], user: { name: 'Zoë', email: 'zoe@acme.test' }, switcher: { teams, environments } };
+    const show = async (environment, receiving) => {
+        reactive(current).props = { ...props, environment, receiving };
+        await nextTick();
+    };
+    Object.assign(current, { url: '/', component: '', props: { ...props, environment: environments[0] } });
+    const layout = mount(AppLayout);
+    const isSaid = () => layout.all('span').some((element) => JSON.stringify(element.props.class ?? '').includes('bg-ok'));
+    const isReceiving = { last_event_at: '2026-12-30T11:59:00Z' };
+    const fail = async () => {
+        for (const listener of listeners.finish) {
+            await listener({ detail: { visit: { only: ['receiving'] } } });
+        }
+        await nextTick();
+    };
+    expect(isSaid()).toBe(false);
+
+    await show(environments[0], isReceiving);
+    expect(isSaid()).toBe(true);
+    await show(environments[0], undefined);
+    expect(isSaid()).toBe(true);
+
+    // Another environment.
+    await show(environments[1], undefined);
+    expect(isSaid()).toBe(false);
+    await show(environments[0], undefined);
+    expect(isSaid()).toBe(false);
+
+    // Nobody knows.
+    await show(environments[0], isReceiving);
+    await show(environments[0], null);
+    expect(isSaid()).toBe(false);
+
+    await show(environments[0], isReceiving);
+    await show(environments[0], undefined);
+    await fail();
+    expect(isSaid()).toBe(false);
+    await show(environments[0], isReceiving);
+    expect(isSaid()).toBe(true);
+    vi.useRealTimers();
+});

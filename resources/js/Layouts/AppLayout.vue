@@ -1,5 +1,5 @@
 <script setup>
-import { computed, provide, ref, watch } from 'vue';
+import { computed, provide, ref, shallowRef, watch } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
 import { Activity, Archive, Bell, Bug, Clock, Database, ExternalLink, House, Layers, LayoutDashboard, Mail, Plus, ScrollText, Settings, Terminal, Users } from '@lucide/vue';
 import AppLogo from '@/Components/AppLogo.vue';
@@ -36,24 +36,35 @@ const hasWarning = computed(
     () => Boolean(pipeline.value) && (pipeline.value.behind !== null || pipeline.value.quarantined > 0 || missing.value.length > 0),
 );
 
-// Whether the environment receives events. It arrives after the page. While it loads, and when nobody knows, there is
-// nothing to say.
-const receiving = computed(() => {
-    const lastEvent = page.props.receiving;
+// A failure of either request must not cover the page.
+const isReceivingUnknown = useFiguresRequest('receiving', () => page.props.receiving === undefined);
+useFiguresRequest('pipeline.missing', () => pipeline.value?.missing === undefined);
 
-    if (!environment.value || !lastEvent) {
+// Whether the environment receives events. It arrives after the page too, and until then the last answer about the same environment
+// counts. Before the first one, and when nobody knows, there is nothing to say.
+const lastAnswer = shallowRef({});
+watch(
+    () => [environment.value?.uuid, page.props.receiving, isReceivingUnknown.value],
+    ([uuid, answer, isUnknown]) => {
+        if (answer !== undefined || isUnknown || uuid !== lastAnswer.value.uuid) {
+            lastAnswer.value = { uuid, answer };
+        }
+    },
+    { immediate: true },
+);
+const receiving = computed(() => {
+    const { uuid, answer } = lastAnswer.value;
+
+    if (!environment.value || uuid !== environment.value.uuid || !answer) {
         return null;
     }
 
-    const { state, text } = describeReceiving(lastEvent.last_event_at);
+    const { state, text } = describeReceiving(answer.last_event_at);
 
     return { dot: receivingDots[state], text: state === 'receiving' ? 'Receiving events' : text };
 });
 // For the top bar, which each page fills with its own title and actions.
 provide('receiving', receiving);
-// A failure of either request must not cover the page.
-useFiguresRequest('receiving', () => page.props.receiving === undefined);
-useFiguresRequest('pipeline.missing', () => pipeline.value?.missing === undefined);
 
 const teamInitial = computed(() => [...team.value.name.trim()][0]?.toUpperCase());
 const teams = computed(() =>

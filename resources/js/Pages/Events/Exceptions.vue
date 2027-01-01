@@ -5,6 +5,7 @@ import AppOpenedGroup from '@/Components/AppOpenedGroup.vue';
 import AppTable from '@/Components/AppTable.vue';
 import { drillDown } from '@/composables/drillDown.js';
 import { agoColumn, countColumn, mainColumn } from '@/composables/eventColumns.js';
+import { useKept } from '@/composables/useKept.js';
 import { useOpenRow } from '@/composables/useOpenRow.js';
 
 defineOptions({ inheritAttrs: false });
@@ -21,7 +22,8 @@ const props = defineProps({
 });
 
 const definition = drillDown.exceptions;
-const { isOpen, opened: openedRow, hasFailed, toggle, retry, alsoAsk } = useOpenRow(props);
+const { kept, shown } = useKept(props);
+const { isOpen, openRow, toggle, retry, alsoAsk } = useOpenRow(props);
 
 const columns = [
     { key: 'exception', label: 'Exception', takesRest: true, sortable: true },
@@ -46,23 +48,24 @@ const fileName = (location) => location.split('/').pop();
         :summary="summary"
         :chart="chart"
         :table="table"
+        :kept="kept"
         :also-ask="alsoAsk"
     >
         <AppFigureCard
-            :title="definition.chartTitle(period.value)"
-            :figures="definition.figures(summary, period.value)"
-            :chart="chart"
-            :width="period.width"
+            :title="definition.chartTitle(shown.period.value)"
+            :figures="definition.figures(shown.summary, shown.period.value)"
+            :chart="shown.chart"
+            :width="shown.period.width"
             :series="definition.series"
         />
         <AppTable
             :columns="columns"
-            :rows="table.rows"
+            :rows="shown.table.rows"
             row-key="id"
             empty="No exception matches this search."
             row-class="min-h-[59px]"
-            :query="query"
-            :paging="table"
+            :query="shown.query"
+            :paging="shown.table"
             :noun="['group', 'groups']"
             search-label="Search exceptions"
             :is-open="isOpen"
@@ -92,9 +95,7 @@ const fileName = (location) => location.split('/').pop();
                 <AppOpenedGroup
                     type="exceptions"
                     :row="row"
-                    :opened="openedRow"
-                    :has-failed="hasFailed"
-                    :period="period"
+                    v-bind="openRow"
                     @retry="retry"
                 />
             </template>

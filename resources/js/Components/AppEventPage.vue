@@ -1,12 +1,13 @@
 <script setup>
 import { computed } from 'vue';
 import AppEmptyPeriod from '@/Components/AppEmptyPeriod.vue';
-import AppEventSkeleton from '@/Components/AppEventSkeleton.vue';
 import AppFiguresError from '@/Components/AppFiguresError.vue';
+import AppLoading from '@/Components/AppLoading.vue';
 import AppPageHeader from '@/Components/AppPageHeader.vue';
 import AppPeriodSelector from '@/Components/AppPeriodSelector.vue';
 import { formatClock } from '@/composables/formatTime.js';
 import { periods as names } from '@/composables/periods.js';
+import { useDelayed } from '@/composables/useDelayed.js';
 import { useFiguresRequest } from '@/composables/useFiguresRequest.js';
 
 const props = defineProps({
@@ -15,8 +16,6 @@ const props = defineProps({
     noun: { type: String, required: true },
     // whose data is unavailable, such as "Request"
     source: { type: String, required: true },
-    // the number of figures beside the chart, for the skeleton
-    figures: { type: Number, default: 5 },
     // { value, width, now }
     period: { type: Object, required: true },
     periods: { type: Array, required: true },
@@ -24,6 +23,8 @@ const props = defineProps({
     summary: { type: [Object, null], default: undefined },
     chart: { type: [Object, null], default: undefined },
     table: { type: [Object, null], default: undefined },
+    // what useKept() gives: the props of the same page for another period, which the slots show until the three are there
+    kept: { type: [Object, null], default: null },
     // The next two are for the page of one group. { href, label } of the page with all groups
     back: { type: Object, default: null },
     // what else to say beside the period
@@ -50,12 +51,20 @@ const state = computed(() => {
     }
 
     if (figures.includes(undefined)) {
-        return hasFailed.value ? 'failed' : 'loading';
+        if (hasFailed.value) {
+            return 'failed';
+        }
+
+        if (!props.kept) {
+            return 'loading';
+        }
     }
 
     // Not the headline, which can be zero while there are events, such as writes to a cache that is never read.
-    return props.summary.events === 0 ? 'empty' : 'ready';
+    return (props.kept ?? props).summary.events === 0 ? 'empty' : 'ready';
 });
+
+const isDimmed = useDelayed(() => props.kept !== null);
 </script>
 
 <template>
@@ -71,9 +80,12 @@ const state = computed(() => {
         The request for these figures failed. Check your connection, then try again. If it keeps failing, the log of the
         Laradar server says why.
     </AppFiguresError>
-    <AppEventSkeleton v-else-if="state === 'loading'" :figures="figures" />
-    <slot v-else-if="state === 'empty'" name="empty">
-        <AppEmptyPeriod :noun="noun" :periods="periods" :current="period.value" />
-    </slot>
-    <slot v-else />
+    <AppLoading v-else-if="state === 'loading'" class="min-h-140 flex-1" />
+    <!-- A click on what is old would be about rows that are about to go. -->
+    <div v-else class="flex flex-col gap-4" :class="{ 'is-old': isDimmed }" :inert="kept !== null">
+        <slot v-if="state === 'empty'" name="empty">
+            <AppEmptyPeriod :noun="noun" :periods="periods" :current="(kept ?? props).period.value" />
+        </slot>
+        <slot v-else />
+    </div>
 </template>

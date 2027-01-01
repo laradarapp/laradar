@@ -6,7 +6,9 @@ import AppButton from '@/Components/AppButton.vue';
 import { gridOf } from '@/composables/eventColumns.js';
 import { formatCount, formatNumberOf } from '@/composables/formatCount.js';
 import { sortsDescending } from '@/composables/sortOrder.js';
+import { useDelayed } from '@/composables/useDelayed.js';
 import { onVisitEnd, typed, useEventQuery } from '@/composables/useEventQuery.js';
+import { useIsAsked } from '@/composables/useIsAsked.js';
 
 const props = defineProps({
     // { key, label, align: 'right' (optional), class: applied to the column's header (optional),
@@ -40,6 +42,9 @@ const props = defineProps({
 const emit = defineEmits(['toggle']);
 
 const eventQuery = props.query ? useEventQuery() : null;
+// Another order, page or search is on its way. Only the rows are old: what asks for it stays as it is, with its focus.
+const isOld = props.query ? useIsAsked('table') : ref(false);
+const isDimmed = useDelayed(() => isOld.value);
 const search = ref(props.query?.search ?? '');
 
 // "Back" changes the search without typing.
@@ -177,7 +182,7 @@ function rangeText() {
                     <th v-if="openLabel" scope="col" :class="{ 'w-11': !grid }" role="columnheader"><span class="sr-only">Details</span></th>
                 </tr>
             </thead>
-            <tbody :class="{ contents: grid }" role="rowgroup">
+            <tbody :class="{ contents: grid }" role="rowgroup" :inert="isOld">
                 <template v-for="row in rows" :key="row[rowKey]">
                     <!-- The click on the button arrives here too. -->
                     <tr
@@ -186,6 +191,7 @@ function rangeText() {
                             line,
                             height,
                             {
+                                'is-old': isDimmed,
                                 'bg-sunken': isOpen(row[rowKey]),
                                 'cursor-pointer hover:bg-sunken': openLabel?.(row),
                                 'shadow-[inset_2px_0_0_var(--accent)]': openLabel?.(row) && isOpen(row[rowKey]),
@@ -230,11 +236,11 @@ function rangeText() {
                             </button>
                         </td>
                     </tr>
-                    <tr v-if="isOpen(row[rowKey])" class="bg-sunken" :class="across" role="row">
+                    <tr v-if="isOpen(row[rowKey])" class="bg-sunken" :class="[across, { 'is-old': isDimmed }]" role="row">
                         <td :colspan="columnCount" class="p-0" :class="{ block: grid }" role="cell"><slot name="detail" :row="row" /></td>
                     </tr>
                 </template>
-                <tr v-if="rows.length === 0" class="h-11 border-t border-line" :class="across" role="row">
+                <tr v-if="rows.length === 0" class="h-11 border-t border-line" :class="[across, { 'is-old': isDimmed }]" role="row">
                     <td :colspan="columnCount" class="px-4 text-ink-muted" :class="{ 'flex h-full items-center': grid }" role="cell">{{ empty }}</td>
                 </tr>
             </tbody>

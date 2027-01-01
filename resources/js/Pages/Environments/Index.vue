@@ -12,7 +12,8 @@ import AppTable from '@/Components/AppTable.vue';
 import { formatChange } from '@/composables/comparePeriods.js';
 import { formatCount, formatHeadline, formatNumberOf } from '@/composables/formatCount.js';
 import { describeReceiving, receivingDots } from '@/composables/receiving.js';
-import { useFiguresRequest } from '@/composables/useFiguresRequest.js';
+import { useDelayed } from '@/composables/useDelayed.js';
+import { useKept } from '@/composables/useKept.js';
 
 const props = defineProps({
     // where a new environment goes
@@ -27,25 +28,26 @@ const props = defineProps({
 
 const page = usePage();
 const hasSeveralTeams = computed(() => page.props.switcher.teams.length > 1);
-const hasFailed = useFiguresRequest('figures', () => props.figures === undefined);
+const { kept, shown, hasFailed } = useKept(props, ['figures']);
+const isDimmed = useDelayed(() => kept.value !== null);
 const hasNoFigures = computed(() => props.figures === null || (props.figures === undefined && hasFailed.value));
 
 const rows = computed(() => {
-    if (!props.figures) {
+    if (!shown.value.figures) {
         return props.environments;
     }
 
     return props.environments
         // One that was deleted since the page was opened has none.
-        .filter(({ uuid }) => props.figures[uuid])
+        .filter(({ uuid }) => shown.value.figures[uuid])
         .map((environment) => {
-            const figures = props.figures[environment.uuid];
+            const ofThis = shown.value.figures[environment.uuid];
 
             return {
                 ...environment,
-                ...figures,
-                receiving: describeReceiving(figures.last_event_at),
-                change: formatChange(figures.this_month, figures.last_month_so_far),
+                ...ofThis,
+                receiving: describeReceiving(ofThis.last_event_at),
+                change: formatChange(ofThis.this_month, ofThis.last_month_so_far),
             };
         })
         .sort((a, b) => b.this_month - a.this_month);
@@ -66,7 +68,7 @@ const columns = computed(() =>
           ],
 );
 
-const sum = (key) => (props.figures ? formatHeadline(rows.value.reduce((total, row) => total + row[key], 0)) : undefined);
+const sum = (key) => (shown.value.figures ? formatHeadline(rows.value.reduce((total, row) => total + row[key], 0)) : undefined);
 
 // Days and months are counted in UTC.
 const today = new Date();
@@ -74,7 +76,7 @@ const monthOf = (time) => new Intl.DateTimeFormat('en-GB', { month: 'long', time
 const lastMonth = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 1));
 
 const receiving = computed(() => {
-    if (!props.figures || rows.value.length === 0) {
+    if (!shown.value.figures || rows.value.length === 0) {
         return null;
     }
 
@@ -128,9 +130,16 @@ function describeDays(days) {
         The request for these figures failed. Check your connection, then try again. If it keeps failing, the log of the
         Laradar server says why.
     </AppFiguresError>
-    <AppSummaryStrip v-else :figures="strip" />
+    <AppSummaryStrip v-else :class="{ 'is-old': isDimmed }" :figures="strip" />
 
-    <AppTable :columns="columns" :rows="rows" row-key="uuid" row-class="h-[57px]" empty="No environments yet.">
+    <AppTable
+        :class="{ 'is-old': isDimmed }"
+        :columns="columns"
+        :rows="rows"
+        row-key="uuid"
+        row-class="h-[57px]"
+        empty="No environments yet."
+    >
         <template #name="{ row }">
             <span class="flex flex-col gap-0.5 leading-tight">
                 <span class="flex items-center gap-3">
@@ -143,16 +152,15 @@ function describeDays(days) {
                 <span v-if="hasSeveralTeams" class="text-xs text-ink-muted">{{ row.team }}</span>
             </span>
         </template>
-        <template v-for="{ key } in figures ? [] : columns.slice(1)" #[key] :key="key">
-            <span class="inline-block h-3 w-17.5 rounded bg-skeleton align-middle motion-safe:animate-pulse" />
-        </template>
-        <template v-if="figures" #receiving="{ row }">
+        <!-- Empty while the figures load, which the strip above says. Without an element the table would format a missing number. -->
+        <template v-for="{ key } in shown.figures ? [] : columns.slice(1)" #[key] :key="key"><span /></template>
+        <template v-if="shown.figures" #receiving="{ row }">
             <span class="flex items-center gap-2">
                 <span class="size-1.5 rounded-full" :class="receivingDots[row.receiving.state]" aria-hidden="true" />
                 <span :class="{ 'text-ink-secondary': row.receiving.state === 'receiving' }">{{ row.receiving.text }}</span>
             </span>
         </template>
-        <template v-if="figures" #days="{ row }">
+        <template v-if="shown.figures" #days="{ row }">
             <span class="flex justify-end"><AppSparkline :values="row.days" :spans="spansOf(row.days)" :label="describeDays(row.days)" /></span>
         </template>
     </AppTable>

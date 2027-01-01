@@ -23,10 +23,10 @@ it.each([
     [{ opened: { id: 'a', frames: [] } }, 'No stack trace was recorded'],
     [{ opened: null }, 'cannot reach its event storage'],
     [{ hasFailed: true }, 'The request for this stack trace failed.'],
-    [{}, 'Loading'],
+    [{}, 'role="status"'],
 ])('has one state for %j', async (props, expected) => {
     const html = await render(props);
-    const states = ['No stack trace was recorded', 'cannot reach its event storage', 'The request for this stack trace failed.', 'Loading'];
+    const states = ['No stack trace was recorded', 'cannot reach its event storage', 'The request for this stack trace failed.', 'role="status"'];
 
     expect(states.filter((state) => html.includes(state))).toEqual([expected]);
 });

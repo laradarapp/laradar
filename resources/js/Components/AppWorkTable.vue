@@ -2,9 +2,11 @@
 import { computed } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
 import AppFiguresError from '@/Components/AppFiguresError.vue';
+import AppLoading from '@/Components/AppLoading.vue';
 import AppTable from '@/Components/AppTable.vue';
 import { changeQuery } from '@/composables/changeQuery.js';
 import { formatCount, formatNumberOf } from '@/composables/formatCount.js';
+import { useDelayed } from '@/composables/useDelayed.js';
 
 const props = defineProps({
     // one of those that workTables() in drillDown.js gives
@@ -13,6 +15,8 @@ const props = defineProps({
     work: { type: [Object, null], default: undefined },
     // whether the request for it ended without it
     hasFailed: { type: Boolean, default: false },
+    // whether it is that of the period before, until the new one arrives
+    isOld: { type: Boolean, default: false },
     // what it covers beside the group of the page
     note: { type: String, default: null },
     // of the pages that it leads to, such as "24H"
@@ -21,6 +25,7 @@ const props = defineProps({
 
 const page = usePage();
 
+const isDimmed = useDelayed(() => props.isOld);
 const rows = computed(() => props.work.rows.map(props.table.rowOf));
 const count = computed(() =>
     props.work.total > rows.value.length
@@ -42,16 +47,14 @@ function hrefOf(row) {
     <AppFiguresError v-else-if="work === undefined && hasFailed" is-low :only="[table.prop]" :title="`${table.title}: not loaded`">
         The request for this table failed. If it keeps failing, the log of the Laradar server says why.
     </AppFiguresError>
-    <div v-else-if="work === undefined" class="rounded-lg border border-line bg-surface" role="status">
-        <h2 class="flex h-11 items-center px-4 text-sm font-semibold">{{ table.title }}<span class="sr-only">: loading</span></h2>
-        <div v-for="line in 3" :key="line" class="flex h-11 items-center gap-10 border-t border-line px-4 motion-safe:animate-pulse">
-            <span class="mr-auto h-3 w-65 rounded bg-skeleton" />
-            <span class="h-3 w-12.5 rounded bg-skeleton" />
-            <span class="h-3 w-17.5 rounded bg-skeleton" />
-        </div>
+    <div v-else-if="work === undefined" class="rounded-lg border border-line bg-surface">
+        <h2 class="flex h-11 items-center px-4 text-sm font-semibold">{{ table.title }}</h2>
+        <AppLoading class="h-33 border-t border-line" :label="`${table.title}: loading`" />
     </div>
     <AppTable
         v-else
+        :class="{ 'is-old': isDimmed }"
+        :inert="isOld"
         class="shrink-0"
         :columns="table.columns"
         :rows="rows"

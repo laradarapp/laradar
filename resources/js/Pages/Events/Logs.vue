@@ -11,6 +11,7 @@ import { formatExactTime } from '@/composables/formatTime.js';
 import { classOfLevel } from '@/composables/logLevels.js';
 import { periods as names } from '@/composables/periods.js';
 import { onVisitEnd } from '@/composables/useEventQuery.js';
+import { useKept } from '@/composables/useKept.js';
 
 defineOptions({ inheritAttrs: false });
 
@@ -26,6 +27,7 @@ const props = defineProps({
 });
 
 const page = usePage();
+const { kept, shown } = useKept(props);
 
 const series = [
     { key: 'info', label: 'Info and debug', colour: '--chart-bar' },
@@ -44,7 +46,7 @@ const columns = [
 const dots = { error: 'bg-error', warning: 'bg-warning', info: 'bg-ink-muted' };
 
 // A line has no id, and two can be equal in every field, so it is known by its place on the page.
-const rows = computed(() => props.table.rows.map((row, id) => ({ id, ...row })));
+const rows = computed(() => shown.value.table.rows.map((row, id) => ({ id, ...row })));
 const open = ref(new Set());
 
 watch(
@@ -73,11 +75,13 @@ function choose(value, filter) {
 }
 
 const empty = computed(() => {
-    if (!props.query.level) {
+    const { level, search } = shown.value.query;
+
+    if (!level) {
         return 'No line matches this search.';
     }
 
-    return props.query.search === '' ? 'No line of this level in this period.' : 'No line of this level matches this search.';
+    return search === '' ? 'No line of this level in this period.' : 'No line of this level matches this search.';
 });
 
 const dotOf = (level) => (level.toLowerCase() === 'debug' ? 'bg-ink-faint' : dots[classOfLevel(level)]);
@@ -92,17 +96,17 @@ const choices = computed(() => [{ value: '', label: 'All levels' }, ...props.lev
         title="Logs"
         noun="log lines"
         source="Log"
-        :figures="0"
         :period="period"
         :periods="periods"
         :summary="summary"
         :chart="chart"
         :table="table"
+        :kept="kept"
     >
         <AppFigureCard
-            :title="`Log lines by level per ${names[period.value].unit}`"
-            :chart="chart"
-            :width="period.width"
+            :title="`Log lines by level per ${names[shown.period.value].unit}`"
+            :chart="shown.chart"
+            :width="shown.period.width"
             :series="series"
         />
         <AppTable
@@ -112,8 +116,8 @@ const choices = computed(() => [{ value: '', label: 'All levels' }, ...props.lev
             :empty="empty"
             row-class="min-h-[41px]"
             :is-open="(id) => open.has(id)"
-            :query="query"
-            :paging="table"
+            :query="shown.query"
+            :paging="shown.table"
             :noun="['line', 'lines']"
             search-label="Search messages"
         >

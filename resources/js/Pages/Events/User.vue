@@ -8,6 +8,7 @@ import { changeQuery } from '@/composables/changeQuery.js';
 import { drillDown, eventHref } from '@/composables/drillDown.js';
 import { formatCount, formatLength } from '@/composables/formatCount.js';
 import { useEventQuery } from '@/composables/useEventQuery.js';
+import { useKept } from '@/composables/useKept.js';
 
 defineOptions({ inheritAttrs: false });
 
@@ -26,8 +27,9 @@ const props = defineProps({
 
 const page = usePage();
 const definition = drillDown.users;
+const { kept, shown } = useKept(props);
 
-const title = computed(() => (props.person ? definition.nameOf(props.person) : definition.group));
+const title = computed(() => (shown.value.person ? definition.nameOf(shown.value.person) : definition.group));
 const back = computed(() => ({
     href: changeQuery(`/environments/${page.props.environment.uuid}/users`, { period: props.period.value }),
     label: 'All users',
@@ -35,12 +37,12 @@ const back = computed(() => ({
 
 const { filter } = useEventQuery();
 // It arrives together with its rows, so the tab that is marked is always the one that they belong to.
-const list = computed(() => definition.lists[props.query.list]);
+const list = computed(() => definition.lists[shown.value.query.list]);
 const linked = computed(() => list.value.columns.filter(({ leadsTo }) => leadsTo));
 const hrefOf = (column, row) => eventHref(column, row, page.props.environment.uuid, props.period.value);
 
 // Two events can be equal in every column, so each is known by its place on the page.
-const rows = computed(() => props.table.rows.map((row, id) => ({ id, ...row })));
+const rows = computed(() => shown.value.table.rows.map((row, id) => ({ id, ...row })));
 </script>
 
 <template>
@@ -48,21 +50,21 @@ const rows = computed(() => props.table.rows.map((row, id) => ({ id, ...row })))
         :title="title"
         :noun="definition.noun"
         :source="definition.source"
-        :figures="definition.figureCount"
         :period="period"
         :periods="periods"
         :summary="summary"
         :chart="chart"
         :table="table"
+        :kept="kept"
         :back="back"
-        :addition="person ? definition.additionOf(person) : null"
+        :addition="shown.person ? definition.additionOf(shown.person) : null"
         :also-ask="['person']"
     >
         <AppFigureCard
-            :title="definition.chartTitle(period.value)"
-            :figures="definition.figures(summary)"
-            :chart="chart"
-            :width="period.width"
+            :title="definition.chartTitle(shown.period.value)"
+            :figures="definition.figures(shown.summary)"
+            :chart="shown.chart"
+            :width="shown.period.width"
             :series="definition.series"
         />
         <AppTable
@@ -70,8 +72,8 @@ const rows = computed(() => props.table.rows.map((row, id) => ({ id, ...row })))
             :rows="rows"
             row-key="id"
             :empty="list.empty"
-            :query="query"
-            :paging="table"
+            :query="shown.query"
+            :paging="shown.table"
             :noun="list.lines"
         >
             <template #heading>
@@ -81,20 +83,20 @@ const rows = computed(() => props.table.rows.map((row, id) => ({ id, ...row })))
                             v-for="({ label }, name) in definition.lists"
                             :key="name"
                             type="button"
-                            :aria-current="name === query.list ? 'true' : undefined"
+                            :aria-current="name === shown.query.list ? 'true' : undefined"
                             class="flex h-[26px] items-center gap-1.5 rounded-[5px] px-3 text-xs"
                             :class="
-                                name === query.list
+                                name === shown.query.list
                                     ? 'bg-surface font-semibold text-ink ring-1 ring-line'
                                     : 'font-medium text-ink-muted hover:text-ink'
                             "
                             @click="filter({ list: name === 'requests' ? null : name })"
                         >
                             {{ label }}
-                            <span class="font-normal text-ink-muted tabular-nums">{{ formatCount(summary[name]) }}</span>
+                            <span class="font-normal text-ink-muted tabular-nums">{{ formatCount(shown.summary[name]) }}</span>
                         </button>
                     </nav>
-                    <p class="text-xs text-ink-muted" aria-live="polite">{{ formatLength(table, list.lines) }}</p>
+                    <p class="text-xs text-ink-muted" aria-live="polite">{{ formatLength(shown.table, list.lines) }}</p>
                 </div>
             </template>
             <template v-for="column in linked" :key="column.key" #[column.key]="{ row }">
@@ -115,7 +117,7 @@ const rows = computed(() => props.table.rows.map((row, id) => ({ id, ...row })))
             </template>
         </AppTable>
 
-        <template v-if="person === null" #empty>
+        <template v-if="shown.person === null" #empty>
             <section class="flex h-140 flex-col items-center justify-center gap-4 rounded-lg border border-line bg-surface text-center">
                 <h2 class="text-lg font-semibold">Nothing is stored for this user</h2>
                 <p class="w-130 text-[13px] text-ink-muted">

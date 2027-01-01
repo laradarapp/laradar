@@ -2,22 +2,27 @@
 import { computed } from 'vue';
 import AppBadge from '@/Components/AppBadge.vue';
 import AppButton from '@/Components/AppButton.vue';
+import AppLoading from '@/Components/AppLoading.vue';
 import { describeFrame } from '@/composables/frames.js';
+import { useDelayed } from '@/composables/useDelayed.js';
 
 const props = defineProps({
     // { id, frames } of the open row. undefined while it loads, null when ClickHouse is unavailable
     opened: { type: [Object, null], default: undefined },
     // whether the request for it ended without it
     hasFailed: { type: Boolean, default: false },
+    // whether it was there before, and is being asked for again
+    isOld: { type: Boolean, default: false },
 });
 
 defineEmits(['retry']);
 
+const isDimmed = useDelayed(() => props.isOld);
 const frames = computed(() => props.opened?.frames.map(describeFrame));
 </script>
 
 <template>
-    <div class="border-t border-line bg-page text-xs">
+    <div class="border-t border-line bg-page text-xs" :class="{ 'is-old': isDimmed }" :inert="isOld">
         <p v-if="frames?.length === 0" class="p-4 text-ink-muted">No stack trace was recorded. An older laradar-beacon does not record any.</p>
         <!-- Fifty frames at most. The whole of it can be reached with the keyboard too. -->
         <ol
@@ -49,9 +54,6 @@ const frames = computed(() => props.opened?.frames.map(describeFrame));
             </p>
             <AppButton variant="secondary" size="small" @click="$emit('retry')">Try again</AppButton>
         </div>
-        <div v-else class="flex h-32 flex-col justify-between p-4 motion-safe:animate-pulse" role="status">
-            <span class="sr-only">Loading</span>
-            <span v-for="line in 4" :key="line" class="h-3 rounded bg-skeleton" />
-        </div>
+        <AppLoading v-else class="h-32" />
     </div>
 </template>

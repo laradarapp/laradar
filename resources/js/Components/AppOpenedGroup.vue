@@ -4,10 +4,12 @@ import { Link, usePage } from '@inertiajs/vue3';
 import AppBadge from '@/Components/AppBadge.vue';
 import AppButton from '@/Components/AppButton.vue';
 import AppEventChart from '@/Components/AppEventChart.vue';
+import AppLoading from '@/Components/AppLoading.vue';
 import { changeQuery } from '@/composables/changeQuery.js';
 import { drillDown, eventHref } from '@/composables/drillDown.js';
 import { formatCount } from '@/composables/formatCount.js';
 import { periods as names } from '@/composables/periods.js';
+import { useDelayed } from '@/composables/useDelayed.js';
 
 const props = defineProps({
     // one of those in drillDown.js
@@ -18,8 +20,10 @@ const props = defineProps({
     opened: { type: [Object, null], default: undefined },
     // whether the request for it ended without it
     hasFailed: { type: Boolean, default: false },
-    // { value, width }
+    // { value, width } of what is shown
     period: { type: Object, required: true },
+    // whether it is that of the period before, until the new one arrives
+    isOld: { type: Boolean, default: false },
 });
 
 defineEmits(['retry']);
@@ -31,6 +35,7 @@ const chartClass = computed(() => definition.value.chartClass ?? 'w-[36%]');
 const widths = computed(() =>
     definition.value.columns.map(({ canBeLong }) => (canBeLong ? 'minmax(0, max-content)' : 'max-content')).join(' '),
 );
+const isDimmed = useDelayed(() => props.isOld);
 const isLoaded = computed(() => props.opened?.id === props.row.id);
 const title = computed(() => `${definition.value.nameOf(props.row)} over the last ${names[props.period.value].name}`);
 const textOf = ({ key, format }, event) => (format ? format(event[key]) : event[key]);
@@ -41,7 +46,7 @@ const href = computed(() =>
 </script>
 
 <template>
-    <div class="h-[266px] border-t border-line bg-page text-xs">
+    <div class="h-[266px] border-t border-line bg-page text-xs" :class="{ 'is-old': isDimmed }" :inert="isOld">
         <div v-if="isLoaded" class="flex h-full">
             <section class="shrink-0 border-r border-line p-4" :class="chartClass">
                 <h3 class="mb-2.5 truncate font-semibold" :title="title">{{ title }}</h3>
@@ -112,12 +117,6 @@ const href = computed(() =>
             </p>
             <AppButton variant="secondary" size="small" @click="$emit('retry')">Try again</AppButton>
         </div>
-        <div v-else class="flex h-full motion-safe:animate-pulse" role="status">
-            <span class="sr-only">Loading</span>
-            <div class="shrink-0 border-r border-line p-4" :class="chartClass"><span class="block h-full rounded bg-skeleton" /></div>
-            <div class="flex flex-1 flex-col justify-between p-4">
-                <span v-for="line in 7" :key="line" class="h-3 rounded bg-skeleton" />
-            </div>
-        </div>
+        <AppLoading v-else class="h-full" />
     </div>
 </template>

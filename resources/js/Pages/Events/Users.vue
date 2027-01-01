@@ -10,6 +10,7 @@ import { agoColumn, mainColumn, troubleColumn } from '@/composables/eventColumns
 import { formatHeadline } from '@/composables/formatCount.js';
 import { formatShare } from '@/composables/formatPercent.js';
 import { periods as names } from '@/composables/periods.js';
+import { useKept } from '@/composables/useKept.js';
 import { useOpenRow } from '@/composables/useOpenRow.js';
 
 defineOptions({ inheritAttrs: false });
@@ -25,13 +26,14 @@ const props = defineProps({
     opened: { type: [Object, null], default: undefined },
 });
 
-const { isOpen, opened: openedRow, hasFailed, toggle, retry, alsoAsk } = useOpenRow(props);
+const { kept, shown } = useKept(props);
+const { isOpen, openRow, toggle, retry, alsoAsk } = useOpenRow(props);
 
 const figures = computed(() => {
-    const { users, previous, requests, all_requests: allRequests } = props.summary;
+    const { users, previous, requests, all_requests: allRequests } = shown.value.summary;
 
     return [
-        { label: 'Active users', value: formatHeadline(users), note: comparePeriods(users, previous, props.period.value) },
+        { label: 'Active users', value: formatHeadline(users), note: comparePeriods(users, previous, shown.value.period.value) },
         {
             label: 'Requests by users',
             value: formatHeadline(requests),
@@ -56,29 +58,29 @@ const columns = [
         title="Users"
         noun="active users"
         source="User"
-        :figures="2"
         :period="period"
         :periods="periods"
         :summary="summary"
         :chart="chart"
         :table="table"
+        :kept="kept"
         :also-ask="alsoAsk"
     >
         <AppFigureCard
-            :title="`Active users per ${names[period.value].unit}`"
+            :title="`Active users per ${names[shown.period.value].unit}`"
             :figures="figures"
-            :chart="chart"
-            :width="period.width"
+            :chart="shown.chart"
+            :width="shown.period.width"
             :series="series"
         />
         <AppTable
             :columns="columns"
-            :rows="table.rows"
+            :rows="shown.table.rows"
             row-key="group"
             empty="No user matches this search."
             row-class="min-h-[59px]"
-            :query="query"
-            :paging="table"
+            :query="shown.query"
+            :paging="shown.table"
             :noun="['user', 'users']"
             search-label="Search by name or email"
             :is-open="isOpen"
@@ -97,9 +99,7 @@ const columns = [
                 <AppOpenedGroup
                     type="users"
                     :row="{ ...row, id: row.group }"
-                    :opened="openedRow"
-                    :has-failed="hasFailed"
-                    :period="period"
+                    v-bind="openRow"
                     @retry="retry"
                 />
             </template>

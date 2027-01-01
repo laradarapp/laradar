@@ -67,6 +67,8 @@ async function click(element) {
 const chevron = (route) => mounted.all('button').find((button) => button.props['aria-label']?.endsWith(route));
 const line = (route) => chevron(route).parent.parent;
 const openRows = () => ['/a', '/b'].filter((route) => chevron(route).props['aria-expanded'] === true);
+/** Whether there is a place for the spinner, which comes only after a moment. */
+const isLoading = () => mounted.all('div').some((element) => element.props.role === 'status');
 const visits = () => router.get.mock.calls.map(([url, , { only }]) => [url, only]);
 
 /** What Inertia does when the answer to the last visit arrives. It keeps the object of a prop that is equal to the old one. */
@@ -101,11 +103,12 @@ it('opens a row at once, with one visit, and closes it with a second click', asy
 
     await click(line('/a').children[1]);
     expect(openRows()).toEqual(['/a']);
-    expect(mounted.text()).toContain('Loading');
+    expect(isLoading()).toBe(true);
     expect(visits()).toEqual([['/environments/abc/requests?period=7D&page=2&open=a1', ['opened', 'query']]]);
 
     await answer({ query: { open: 'a1' }, opened: openedOf('a1', 40_110) });
-    expect(mounted.text()).toContain('GET /a over the last 7 days').not.toContain('Loading');
+    expect(mounted.text()).toContain('GET /a over the last 7 days');
+    expect(isLoading()).toBe(false);
 
     page.url = '/environments/abc/requests?period=7D&page=2&open=a1';
     await click(line('/a'));
@@ -141,7 +144,8 @@ it('shows only what belongs to the open row, one at a time', async () => {
 
     await click(line('/b'));
     expect(openRows()).toEqual(['/b']);
-    expect(mounted.text()).toContain('Loading').not.toContain('over the last');
+    expect(isLoading()).toBe(true);
+    expect(mounted.text()).not.toContain('over the last');
 });
 
 it('says that the events could not be loaded, and tries again', async () => {
@@ -154,7 +158,7 @@ it('says that the events could not be loaded, and tries again', async () => {
     await tryAgain();
     expect(visits()[1]).toEqual(visits()[0]);
     expect(openRows()).toEqual(['/a']);
-    expect(mounted.text()).toContain('Loading');
+    expect(isLoading()).toBe(true);
 
     // ClickHouse is unavailable.
     await answer({ query: { open: 'a1' }, opened: null });
@@ -162,7 +166,8 @@ it('says that the events could not be loaded, and tries again', async () => {
 
     // Which says nothing about another row.
     await click(line('/b'));
-    expect(mounted.text()).toContain('Loading').not.toContain('cannot reach');
+    expect(isLoading()).toBe(true);
+    expect(mounted.text()).not.toContain('cannot reach');
 });
 
 it('shows the result of trying again, although the address stays the same', async () => {
@@ -173,18 +178,22 @@ it('shows the result of trying again, although the address stays the same', asyn
 
     // It still is.
     await tryAgain();
-    expect(mounted.text()).toContain('Loading').not.toContain('cannot reach');
+    expect(isLoading()).toBe(true);
+    expect(mounted.text()).not.toContain('cannot reach');
     await answer({ opened: null });
-    expect(mounted.text()).toContain('cannot reach its event storage').not.toContain('Loading');
+    expect(mounted.text()).toContain('cannot reach its event storage');
+    expect(isLoading()).toBe(false);
 
     // The request itself fails, which the earlier answer must not hide.
     await tryAgain();
     await finish();
-    expect(mounted.text()).toContain('The request for these events failed.').not.toContain('Loading');
+    expect(mounted.text()).toContain('The request for these events failed.');
+    expect(isLoading()).toBe(false);
 
     await tryAgain();
     await answer({ opened: openedOf('a1', 3) });
-    expect(mounted.text()).toContain('GET /a over the last 7 days').not.toContain('Loading');
+    expect(mounted.text()).toContain('GET /a over the last 7 days');
+    expect(isLoading()).toBe(false);
     expect(props.query).toBe(query);
 });
 
@@ -195,7 +204,8 @@ it('shows a row that was left and clicked again before any answer', async () => 
     await answer({ opened: openedOf('a1', 2) });
 
     expect(openRows()).toEqual(['/a']);
-    expect(mounted.text()).toContain('GET /a over the last 7 days').not.toContain('Loading');
+    expect(mounted.text()).toContain('GET /a over the last 7 days');
+    expect(isLoading()).toBe(false);
 });
 
 it.each([
@@ -212,7 +222,8 @@ it('opens nothing for a hash that matches no row', async () => {
     await open({ open: 'c3' }, { opened: openedOf('c3', 0) });
 
     expect(openRows()).toEqual([]);
-    expect(mounted.text()).not.toContain('over the last').not.toContain('Loading');
+    expect(mounted.text()).not.toContain('over the last');
+    expect(isLoading()).toBe(false);
 });
 
 const lastSeen = '2026-12-29T14:02:11.482000Z';
@@ -238,7 +249,8 @@ it.each([
     expect(visits()).toEqual([['/environments/abc/requests?period=7D&page=2&open=a1', ['opened', 'query']]]);
 
     await answer({ query: { open: 'a1' }, opened: openedOf('a1', 7) });
-    expect(mounted.text()).toContain('/a over the last 7 days').not.toContain('Loading');
+    expect(mounted.text()).toContain('/a over the last 7 days');
+    expect(isLoading()).toBe(false);
 
     await open({ open: 'a1' }, { summary: null, chart: null, table: null, opened: null }, component);
     await tryAgain();

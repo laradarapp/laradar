@@ -148,8 +148,6 @@ it('leaves out of one group what only several have', () => {
         notifications: ['Notification types'],
         cache: ['Distinct keys'],
     });
-    // As many as the skeleton has places for.
-    Object.entries(drillDown).forEach(([type, { figureCount }]) => expect(labels(type, true)).toHaveLength(figureCount ?? 5));
 });
 
 it('lists the requests and the exceptions of a user apart, in one order', () => {

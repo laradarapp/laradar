@@ -5,6 +5,7 @@ import AppOpenedGroup from '@/Components/AppOpenedGroup.vue';
 import AppTable from '@/Components/AppTable.vue';
 import { drillDown } from '@/composables/drillDown.js';
 import { agoColumn, durationColumn, mainColumn } from '@/composables/eventColumns.js';
+import { useKept } from '@/composables/useKept.js';
 import { useOpenRow } from '@/composables/useOpenRow.js';
 
 defineOptions({ inheritAttrs: false });
@@ -21,7 +22,8 @@ const props = defineProps({
 });
 
 const definition = drillDown.notifications;
-const { isOpen, opened: openedRow, hasFailed, toggle, retry, alsoAsk } = useOpenRow(props);
+const { kept, shown } = useKept(props);
+const { isOpen, openRow, toggle, retry, alsoAsk } = useOpenRow(props);
 
 const columns = [
     { key: 'notification', label: 'Notification', takesRest: true, sortable: true },
@@ -38,28 +40,28 @@ const columns = [
         title="Notifications"
         noun="notifications"
         source="Notification"
-        :figures="4"
         :period="period"
         :periods="periods"
         :summary="summary"
         :chart="chart"
         :table="table"
+        :kept="kept"
         :also-ask="alsoAsk"
     >
         <AppFigureCard
-            :title="definition.chartTitle(period.value)"
-            :figures="definition.figures(summary, period.value)"
-            :chart="chart"
-            :width="period.width"
+            :title="definition.chartTitle(shown.period.value)"
+            :figures="definition.figures(shown.summary, shown.period.value)"
+            :chart="shown.chart"
+            :width="shown.period.width"
             :series="definition.series"
         />
         <AppTable
             :columns="columns"
-            :rows="table.rows"
+            :rows="shown.table.rows"
             row-key="id"
             empty="No notification matches this search."
-            :query="query"
-            :paging="table"
+            :query="shown.query"
+            :paging="shown.table"
             :noun="['notification', 'notifications']"
             search-label="Search notifications"
             :is-open="isOpen"
@@ -76,9 +78,7 @@ const columns = [
                 <AppOpenedGroup
                     type="notifications"
                     :row="row"
-                    :opened="openedRow"
-                    :has-failed="hasFailed"
-                    :period="period"
+                    v-bind="openRow"
                     @retry="retry"
                 />
             </template>

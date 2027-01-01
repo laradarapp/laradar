@@ -116,7 +116,7 @@ it('loads, and never calls the signed-in person by mistake', async () => {
     const html = await render({ person: undefined, summary: undefined, chart: undefined, table: undefined });
 
     expect(title(html)).toBe('User');
-    expect(html).toContain('Loading').not.toContain('Signed In');
+    expect(html).toContain('role="status"').not.toContain('Signed In');
 });
 
 it.each([
