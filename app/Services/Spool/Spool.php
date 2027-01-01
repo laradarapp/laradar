@@ -25,10 +25,17 @@ final readonly class Spool
      * The free space that the drainer needs before it takes more, 256 MB. A full disk would stop it half-way through a drain
      * batch, again at every start, and everything behind would wait for a person.
      *
-     * The most that one can leave in quarantine is 225 MB: five batches of 9 MB, each with as much as is set aside one by one
-     * (DrainSealedBatchAction::SET_ASIDE_FACTOR, so 36 MB) beside its own size. The rest is for directories and markers.
+     * The most that one can write is 180 MB: for each of its five batches, whose files are on the disk already, four times
+     * the 9 MB of a body (DrainSealedBatchAction::SET_ASIDE_FACTOR). The rest is for directories and markers.
      */
     public const int RESERVE_BYTES = 268_435_456;
+
+    /**
+     * The least free space with which a batch is accepted, 512 MB, however low the floor is set. Otherwise the batches that
+     * wait could use up the drainer's reserve, and it would wait for space that only draining them frees. Twice the reserve,
+     * because uploads that arrive together all pass the check before any of them is written.
+     */
+    public const int LEAST_FLOOR_BYTES = 2 * self::RESERVE_BYTES;
 
     private const array DIRECTORIES = [
         'tmp', 'incoming', 'sealing', 'sealed', 'replaying', 'quarantine', 'quarantine/records',
@@ -381,8 +388,7 @@ final readonly class Spool
     }
 
     /**
-     * Ask this before sealing anything, and never before finishing what is sealed. It does not depend on the floor below
-     * which batches are refused, because that can be set to nothing.
+     * Ask this before sealing anything, and never before finishing what is sealed.
      */
     public function hasRoomToDrain(): bool
     {
@@ -585,7 +591,7 @@ final readonly class Spool
 
     private function checkFreeSpace(): void
     {
-        if ($this->freeBytes() < $this->minimumFreeBytes) {
+        if ($this->freeBytes() < max($this->minimumFreeBytes, self::LEAST_FLOOR_BYTES)) {
             throw new InsufficientSpaceException("Too little free space for {$this->root}.");
         }
     }

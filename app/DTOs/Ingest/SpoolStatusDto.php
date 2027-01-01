@@ -17,14 +17,14 @@ final readonly class SpoolStatusDto
      * @param  int  $waiting  batches that are accepted but not in ClickHouse yet
      * @param  int|null  $oldestAgeSeconds  null when nothing is waiting
      * @param  int  $quarantined  drain batches plus files of records that were set aside
-     * @param  bool  $isFull  the disk has too little free space for the drainer to take more
+     * @param  bool|null  $isFull  the disk has too little free space for the drainer to take more. null when nobody knows
      */
     public function __construct(
         public int $waiting,
         public int $waitingBytes,
         public ?int $oldestAgeSeconds,
         public int $quarantined,
-        public bool $isFull = false,
+        public ?bool $isFull = false,
     ) {
         $this->oldestAge = $oldestAgeSeconds === null
             ? null

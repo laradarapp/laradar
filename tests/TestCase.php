@@ -9,7 +9,9 @@ use App\Actions\Ingest\FindMissingTablesAction;
 use App\Services\ClickHouse\ClickHouse;
 use App\Services\Spool\SetAsideFile;
 use App\Services\Spool\Spool;
+use App\Services\Spool\SpoolStatus;
 use ClickHouseDB\Client;
+use Closure;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\File;
@@ -23,6 +25,9 @@ abstract class TestCase extends BaseTestCase
     private const string DATABASE_PREFIX = 'laradar_test';
 
     private const string REFUSING_VIEW = 'refusing_test_view';
+
+    /** The free space of the spool's disk. The suite must not depend on how full this machine's is. */
+    public int|false $freeBytes = 1_000_000_000_000;
 
     private static bool $clickHouseIsReady = false;
 
@@ -64,6 +69,19 @@ abstract class TestCase extends BaseTestCase
         $this->spoolPath ??= storage_path('framework/testing/spool-'.Str::uuid7());
 
         return rtrim("{$this->spoolPath}/{$path}", '/');
+    }
+
+    /**
+     * A spool as the application makes it, on a disk with $freeBytes.
+     */
+    public function spool(?Closure $afterChange = null): Spool
+    {
+        return new Spool(
+            config('laradar.spool.path'),
+            minimumFreeBytes: (int) config('laradar.spool.min_free_bytes'),
+            afterChange: $afterChange,
+            freeBytes: fn (): int|false => $this->freeBytes,
+        );
     }
 
     /**
@@ -248,8 +266,13 @@ abstract class TestCase extends BaseTestCase
         parent::setUp();
 
         $this->withoutVite();
-        // The suite must not depend on how full this machine's disk is.
         config(['laradar.spool.path' => $this->spoolPath(), 'laradar.spool.min_free_bytes' => 0]);
+
+        // Around what the application makes, so that it still refuses a wrong setting. Also after forgetInstance().
+        $this->app->extend(Spool::class, fn (): Spool => $this->spool());
+        $this->app->extend(SpoolStatus::class, fn (): SpoolStatus => new SpoolStatus(
+            config('laradar.spool.path'), freeBytes: fn (): int|false => $this->freeBytes,
+        ));
     }
 
     protected function tearDown(): void

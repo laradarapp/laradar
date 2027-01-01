@@ -108,7 +108,7 @@ old values. A value that contains a `$` goes between single quotes.
 | `LARADAR_TRUSTED_PROXIES` | nobody | Addresses or ranges of proxies, separated by commas. `*` is ignored, and the log says so |
 | `LARADAR_HTTP_PORT`, `LARADAR_HTTPS_PORT` | `80`, `443` | Ports of the server. `127.0.0.1:8080` is reachable from the server itself only. A taken port shows as `address already in use` |
 | `LARADAR_RETENTION_DAYS` | `30` | From 1 to 90. **Lowering it deletes events for good.** With a value such as `100`, every page answers `500` and `drain` restarts again and again |
-| `LARADAR_SPOOL_MIN_FREE_BYTES` | `5368709120` (5 GB) | Free space below which no event is accepted. Digits only: with `5GB`, nothing is accepted and `drain` restarts again and again |
+| `LARADAR_SPOOL_MIN_FREE_BYTES` | `5368709120` (5 GB) | Free space below which no event is accepted. Less than 512 MB counts as 512 MB, which keeps room for `drain`. Digits only: with `5GB`, nothing is accepted and `drain` restarts again and again |
 | `CLICKHOUSE_MEMORY` | `4g` | Memory limit of ClickHouse. Never less than `4g`: large batches would be refused again and again |
 | `LARADAR_SPOOL_VOLUME`, `POSTGRES_VOLUME`, `CLICKHOUSE_VOLUME` | volumes of Docker | For each, the full path of a directory of the server instead. Choose before the first start: in another place Laradar begins empty |
 | `MAIL_MAILER` | `array`, which is off | `smtp` turns mail on. See [Mail](#mail) |
@@ -392,9 +392,10 @@ spool keeps the two apart. Do this **before the first start**:
 - **With the wrong owner nothing is accepted.** Sending answers `500`, and `drain` restarts again and again with `Could not create` in its log.
   The same `install` command repairs it.
 - The disk needs more than `LARADAR_SPOOL_MIN_FREE_BYTES` free, and beyond that room for as long as ClickHouse may be away.
-- **`drain` needs 256 MB free on it,** whatever that setting says. With less it finishes what it has begun and then waits, and its log repeats
-  `The disk of the spool is almost full`. Nothing is lost: accepted events wait in the spool, and it goes on by itself once there is space. Delete something else
-  on that disk, or [purge quarantine](#purging-quarantine). Never set the floor near or below 256 MB, or the events that wait can themselves fill the disk that far.
+- **`drain` needs 256 MB free on it,** whatever that setting says. Events that wait cannot use these up, because none are accepted with less than 512 MB free. If something else
+  fills the disk that far, `drain` finishes what it has begun and then waits, and its log says once a minute `The disk of the spool is almost full`. Nothing is lost:
+  accepted events wait in the spool, new ones on the servers of your apps, and both go on by themselves once there is space. Delete something else on that disk, or
+  [purge quarantine](#purging-quarantine).
 - **If you change the place later,** what waits in the old one, or is in quarantine there, stays there and is not stored. Stop `app` and `drain`, copy everything with
   `sudo cp -a` into the new directory, change the setting, and run `docker compose up -d`.
 - **Never delete or edit anything in it,** except as this guide says. It may be the only copy.
@@ -543,7 +544,7 @@ docker compose logs --since 1h drain                    # or app
 docker compose restart drain                            # restarts one part alone
 ```
 
-- `laradar:status` ends with status 1 if a database does not answer, ClickHouse lacks tables or views, the disk of the spool is almost full, or the spool cannot be read,
+- `laradar:status` ends with status 1 if a database does not answer, ClickHouse lacks tables or views, the disk of the spool is almost full, or the spool or its free space cannot be read,
   so a monitoring tool can call it. It says something about tables and the disk only when there is something wrong.
 - Every page shows a **banner** once the oldest batch has waited for more than five minutes, or when something is in quarantine.
   Once a batch has waited for 30 seconds, or while something is in quarantine, it also says if ClickHouse lacks tables or views, or if the disk of the spool is almost full.
@@ -611,6 +612,8 @@ docker compose exec drain php artisan laradar:drain --retry-quarantined
 - `drain` acts on it within seconds. `laradar:status` then shows what is left in quarantine. What is refused again as bad data, or still cannot be
   read, goes back there. Nothing is lost by trying.
 - **New events wait until the replay is done.** With a very large quarantine that can take long. They are accepted meanwhile, and nothing is lost.
+- Free space is checked once before a replay, not before each part of it. On an almost full disk, the replay of a very large quarantine can stop `drain` until you free
+  space. Nothing is lost.
 - **A batch that you moved there by hand does not go back by itself.** The replay puts it where it was, and if its reason is not gone, everything waits behind it again.
   Watch the log of `drain`, and if it repeats that `drain_batch`, take the steps of [A stuck batch](#a-stuck-batch) once more.
 - What was stored already is recognised and not stored twice, with one exception: if a batch was stored in part, and more than 1,000 newer

@@ -359,7 +359,7 @@ it('sets a line of 16 MB aside within 128 MB of memory', function (): void {
         'CLICKHOUSE_DATABASE' => config('laradar.clickhouse.database'),
         'LARADAR_SPOOL_PATH' => $this->spoolPath(),
         'LARADAR_SPOOL_MIN_FREE_BYTES' => '0',
-    ])->run([PHP_BINARY, '-d', 'memory_limit=128M', 'artisan', 'laradar:drain', '--once']);
+    ])->run([PHP_BINARY, '-d', 'memory_limit=128M', '-d', 'auto_prepend_file='.base_path('tests/free-disk.php'), 'artisan', 'laradar:drain', '--once']);
 
     [$entry] = ($this->setAside)(...$batch);
 

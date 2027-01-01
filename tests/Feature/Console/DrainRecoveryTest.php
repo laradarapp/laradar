@@ -87,9 +87,7 @@ function runUntilKilled(string $command, int $change, int $signal, ?Closure $exi
         $stopped = null;
         // While tests run, Laravel would not listen to signals.
         Signals::resolveAvailabilityUsing(fn (): bool => true);
-        app()->instance(Spool::class, new Spool(
-            config('laradar.spool.path'),
-            minimumFreeBytes: 0,
+        app()->instance(Spool::class, test()->spool(
             afterChange: function () use (&$changes, &$stopped, $change, $signal, $exitStatus): void {
                 if (++$changes === $change) {
                     $stopped = $exitStatus === null ? null : $exitStatus();

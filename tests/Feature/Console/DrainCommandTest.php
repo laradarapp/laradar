@@ -9,6 +9,7 @@ use App\Actions\Ingest\SealNextBatchAction;
 use App\Models\Environment;
 use App\Services\ClickHouse\ClickHouse;
 use App\Services\ClickHouse\ClickHouseException;
+use App\Services\Spool\InsufficientSpaceException;
 use App\Services\Spool\SetAsideFile;
 use App\Services\Spool\Spool;
 use Illuminate\Console\Signals;
@@ -58,12 +59,6 @@ beforeEach(function (): void {
     };
     // So that no drainer in these tests changes it, unless the test is about that.
     ($this->keep)(30);
-
-    // Gives the spool a disk of which a test sets the free space.
-    $this->free = Spool::RESERVE_BYTES;
-    $this->limitDisk = fn () => app()->instance(Spool::class, new Spool(
-        $this->spoolPath(), minimumFreeBytes: 0, freeBytes: fn (): int => $this->free,
-    ));
 
     $this->logged = [];
     Log::listen(function ($message): void {
@@ -607,9 +602,7 @@ it('stores a quarantined batch exactly once when it is replayed, whatever was st
     if (! $isSummarised) {
         // Only once the batch is sealed: a drainer does not start without the view.
         $isDetached = false;
-        app()->instance(Spool::class, new Spool(
-            config('laradar.spool.path'),
-            minimumFreeBytes: 0,
+        app()->instance(Spool::class, $this->spool(
             afterChange: function () use ($clickHouse, &$isDetached): void {
                 if (! $isDetached && $this->spoolFiles('sealed') !== []) {
                     $isDetached = true;
@@ -726,7 +719,7 @@ it('takes a request while a drainer is running, which acts on it once', function
     Sleep::whenFakingSleep(function () use (&$sleeps, &$replays): void {
         if (++$sleeps === 2) {
             // This process holds the lock as well.
-            expect((new Spool($this->spoolPath(), minimumFreeBytes: 0))->lock())->toBeNull();
+            expect($this->spool()->lock())->toBeNull();
             Artisan::call('laradar:drain --retry-quarantined');
         }
     });
@@ -807,10 +800,9 @@ it('waits and retries the same batch, and stops after an hour', function (): voi
 });
 
 it('takes nothing more while the disk of the spool is almost full, and goes on once there is space', function (Closure $prepare, array $expected): void {
-    ($this->limitDisk)();
     $environmentUuid = $prepare->call($this);
     $before = [...$this->spoolFiles('*'), ...$this->spoolFiles('quarantine/records')];
-    $this->free = Spool::RESERVE_BYTES - 1;
+    $this->freeBytes = Spool::RESERVE_BYTES - 1;
 
     $waits = [];
     Sleep::fake(syncWithCarbon: true);
@@ -820,16 +812,18 @@ it('takes nothing more while the disk of the spool is almost full, and goes on o
             [...$this->spoolFiles('*'), ...$this->spoolFiles('quarantine/records')] === $before,
         ];
 
-        if (count($waits) === 2) {
-            $this->free = Spool::RESERVE_BYTES;
+        if (count($waits) === 13) {
+            $this->freeBytes = Spool::RESERVE_BYTES;
         }
     });
 
     $this->artisan('laradar:drain')->assertSuccessful();
 
-    expect(array_slice($waits, 0, 3))->toBe([[5, true], [5, true], [1, false]])
-        ->and(array_map(fn ($message): array => [$message->level, $message->context], array_slice($this->logged, 0, 2)))
-        ->toBe(array_fill(0, 2, ['error', ['needed_bytes' => 268_435_456]]))
+    // It says so at first, and again after a minute.
+    $errors = array_values(array_filter($this->logged, fn ($message): bool => $message->level === 'error'));
+    expect(array_slice($waits, 0, 14))->toBe([...array_fill(0, 13, [5, true]), [1, false]])
+        ->and(array_map(fn ($message): array => $message->context, $errors))
+        ->toBe(array_fill(0, 2, ['needed_bytes' => 268_435_456]))
         ->and($this->logged[0]->message)->toStartWith('The disk of the spool is almost full')
         ->and($this->storedFigures([$environmentUuid]))->toMatchArray($expected)
         ->and($this->spoolFiles('*'))->toBe([]);
@@ -850,11 +844,10 @@ it('takes nothing more while the disk of the spool is almost full, and goes on o
 ]);
 
 it('finishes what is sealed when the disk of the spool is almost full, and only then waits', function (): void {
-    ($this->limitDisk)();
     $sealed = ($this->accept)();
     app(SealNextBatchAction::class)();
     $waiting = ($this->accept)();
-    $this->free = 0;
+    $this->freeBytes = 0;
 
     $this->artisan('laradar:drain --once')->assertFailed();
 
@@ -865,9 +858,56 @@ it('finishes what is sealed when the disk of the spool is almost full, and only 
         ->and($this->logged)->toHaveCount(1);
 });
 
+it('always has room to drain what was accepted, also without a floor', function (): void {
+    $batchBytes = 100 * 1024 ** 2;
+    $accepted = [];
+    $fits = function () use ($batchBytes): bool {
+        // As if each batch took that much of a disk with 1 GB free.
+        $this->freeBytes = 1024 ** 3 - $batchBytes * count($this->spoolFiles('incoming'));
+
+        return $this->freeBytes >= Spool::LEAST_FLOOR_BYTES;
+    };
+
+    // Nothing is drained meanwhile.
+    while ($fits()) {
+        $accepted[] = ($this->accept)();
+    }
+
+    expect($accepted)->toHaveCount(6)
+        ->and($this->accept)->toThrow(InsufficientSpaceException::class)
+        ->and($this->freeBytes)->toBeGreaterThan(Spool::RESERVE_BYTES);
+
+    $this->artisan('laradar:drain --once')->assertSuccessful();
+
+    expect($this->storedFigures($accepted))->toMatchArray(['rows' => 24, 'summarised_rows' => 24, 'received' => 24, 'receipts' => 6])
+        ->and($fits())->toBeTrue()
+        ->and(($this->accept)())->toBeString();
+});
+
+it('says at once that the disk is almost full when that happens again', function (): void {
+    ($this->accept)();
+    $this->freeBytes = 0;
+    $waits = 0;
+    Sleep::fake(syncWithCarbon: true);
+    Sleep::whenFakingSleep(function () use (&$waits): void {
+        if (++$waits === 1) {
+            $this->freeBytes = Spool::RESERVE_BYTES;
+        } elseif ($waits === 2) {
+            $this->freeBytes = Spool::LEAST_FLOOR_BYTES;
+            ($this->accept)();
+            $this->freeBytes = 0;
+        } elseif ($waits === 3) {
+            $this->freeBytes = Spool::RESERVE_BYTES;
+        }
+    });
+
+    $this->artisan('laradar:drain')->assertSuccessful();
+
+    expect(array_column($this->logged, 'level'))->toBe(['error', 'error']);
+});
+
 it('says nothing about an almost full disk while nothing waits', function (): void {
-    ($this->limitDisk)();
-    $this->free = 0;
+    $this->freeBytes = 0;
 
     $this->artisan('laradar:drain --once')->assertSuccessful();
 
@@ -875,9 +915,8 @@ it('says nothing about an almost full disk while nothing waits', function (): vo
 });
 
 it('ends by itself when it is told to stop while it waits for free space', function (int $signal): void {
-    ($this->limitDisk)();
     ($this->accept)();
-    $this->free = 0;
+    $this->freeBytes = 0;
     $waits = 0;
     // While tests run, Laravel would not listen to signals.
     Signals::resolveAvailabilityUsing(fn (): bool => true);
@@ -903,7 +942,7 @@ it('ends by itself when it is told to stop while it waits for free space', funct
 
 it('ends by itself when it is told to stop', function (int $signal): void {
     $environmentUuid = ($this->accept)();
-    $drainer = new Process([PHP_BINARY, 'artisan', 'laradar:drain'], base_path(), [
+    $drainer = new Process([PHP_BINARY, '-d', 'auto_prepend_file='.base_path('tests/free-disk.php'), 'artisan', 'laradar:drain'], base_path(), [
         // In `testing`, Laravel does not listen to signals.
         'APP_ENV' => 'local',
         'CLICKHOUSE_DATABASE' => config('laradar.clickhouse.database'),

@@ -216,6 +216,29 @@ it('declines batches while disk space is low, and accepts them again afterwards'
     ($this->ingest)()->assertStatus(202);
 });
 
+it('never accepts into the reserve of the drainer, however low the floor is set', function (int $floor): void {
+    config(['laradar.spool.min_free_bytes' => $floor]);
+    app()->forgetInstance(Spool::class);
+
+    $this->freeBytes = 512 * 1024 ** 2 - 1;
+    ($this->ingest)()->assertStatus(503);
+    expect(($this->stored)())->toBe([]);
+
+    $this->freeBytes++;
+    ($this->ingest)()->assertStatus(202);
+})->with([0, 100 * 1024 ** 2]);
+
+it('keeps a higher floor as it is set', function (): void {
+    config(['laradar.spool.min_free_bytes' => 1024 ** 3]);
+    app()->forgetInstance(Spool::class);
+
+    $this->freeBytes = 1024 ** 3 - 1;
+    ($this->ingest)()->assertStatus(503);
+
+    $this->freeBytes++;
+    ($this->ingest)()->assertStatus(202);
+});
+
 it('keeps 5 GB free unless told otherwise', function (): void {
     expect((require config_path('laradar.php'))['spool']['min_free_bytes'])->toBe(5_368_709_120);
 });

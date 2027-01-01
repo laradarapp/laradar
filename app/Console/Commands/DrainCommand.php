@@ -35,6 +35,8 @@ final class DrainCommand extends Command
 
     private const int CHECK_SECONDS = 60;
 
+    private const int REPEAT_SECONDS = 60;
+
     /** The sealed directory being drained, for the log. */
     private ?string $sealed = null;
 
@@ -86,6 +88,7 @@ final class DrainCommand extends Command
         $stopAt = now()->addHour();
         $checkAt = now();
         $isPrepared = false;
+        $repeatFullAt = null;
 
         // The only place that may ask for a signal: a drain batch that is begun is always finished first, so stopping
         // changes nothing in the order of its steps.
@@ -122,12 +125,17 @@ final class DrainCommand extends Command
                 if ($this->sealed !== null) {
                     $drain($this->sealed);
                 }
+
+                $repeatFullAt = null;
             } catch (InsufficientSpaceException) {
-                Log::error(
-                    'The disk of the spool is almost full, so nothing more is stored. Nothing is lost: accepted events wait. Free '
-                        .'space on that disk. What is in quarantine may take it: see "Purging quarantine" in the guide.',
-                    ['needed_bytes' => Spool::RESERVE_BYTES],
-                );
+                if ($repeatFullAt === null || now()->greaterThanOrEqualTo($repeatFullAt)) {
+                    Log::error(
+                        'The disk of the spool is almost full, so nothing more is stored. Nothing is lost: accepted events wait. Free '
+                            .'space on that disk. What is in quarantine may take it: see "Purging quarantine" in the guide.',
+                        ['needed_bytes' => Spool::RESERVE_BYTES],
+                    );
+                    $repeatFullAt = now()->addSeconds(self::REPEAT_SECONDS);
+                }
 
                 if ($this->option('once')) {
                     return self::FAILURE;

@@ -50,14 +50,15 @@ it('adds up all waiting batches and takes the age of the oldest', function (): v
     expect(($this->read)())->toEqual(new SpoolStatusDto(4, 18, 90, 0));
 });
 
-it('says whether the drainer waits for free space', function (int|false $free, bool $isFull): void {
-    $status = new SpoolStatus($this->spoolPath(), freeBytes: fn (): int|false => $free);
+it('says whether the drainer waits for free space', function (int|false $free, ?bool $isFull): void {
+    File::ensureDirectoryExists($this->spoolPath());
+    $this->freeBytes = $free;
 
-    expect($status->read()->isFull)->toBe($isFull);
+    expect(($this->read)()->isFull)->toBe($isFull);
 })->with([
     'enough' => [Spool::RESERVE_BYTES, false],
     'a byte too few' => [Spool::RESERVE_BYTES - 1, true],
-    'unknown' => [false, false],
+    'unknown' => [false, null],
 ]);
 
 it('counts what is in quarantine, but not as waiting', function (): void {

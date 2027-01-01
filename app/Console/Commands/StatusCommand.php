@@ -62,7 +62,11 @@ final class StatusCommand extends Command
                 .'in the spool. What is in quarantine may take the space: see "Purging quarantine" in the guide.');
         }
 
-        return ! $status->isFull;
+        if ($status->isFull === null) {
+            $this->components->twoColumnDetail('Disk of the spool', '<fg=red>its free space could not be read</>');
+        }
+
+        return $status->isFull === false;
     }
 
     private function reportClickHouse(ClickHouse $clickHouse, FindMissingTablesAction $findMissingTables): bool

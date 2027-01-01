@@ -130,7 +130,7 @@ final class HandleInertiaRequests extends Middleware
         return [
             'behind' => $status->oldestAgeSeconds > self::BEHIND_AFTER_SECONDS ? $status->oldestAge : null,
             'quarantined' => $status->quarantined,
-            'isFull' => $status->isFull,
+            'isFull' => $status->isFull === true,
             ...($this->deferFigures)(['missing' => fn (): array => ($this->findMissingTables)(ClickHouse::ASIDE_SECONDS)], 'pipeline'),
         ];
     }

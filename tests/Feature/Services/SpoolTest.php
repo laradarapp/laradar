@@ -16,7 +16,7 @@ function streamOf(string $content): mixed
 }
 
 beforeEach(function (): void {
-    $this->spool = new Spool($this->spoolPath(), minimumFreeBytes: 0);
+    $this->spool = $this->spool();
     $this->environmentUuid = (string) Str::uuid();
     $this->batchId = (string) Str::uuid7();
 
@@ -263,7 +263,7 @@ it('allows one drainer per spool', function (): void {
     $lock = $this->spool->lock();
 
     expect($lock)->toBeResource()
-        ->and((new Spool($this->spoolPath(), minimumFreeBytes: 0))->lock())->toBeNull();
+        ->and($this->spool()->lock())->toBeNull();
 
     fclose($lock);
 
@@ -293,7 +293,7 @@ it('finishes a sealed directory in an order that a kill cannot harm', function (
 
     $left = [];
     $contents = fn (): array => is_dir($sealed) ? array_values(array_diff(scandir($sealed), ['.', '..'])) : ['gone'];
-    $spool = new Spool($this->spoolPath(), minimumFreeBytes: 0, afterChange: function () use (&$left, $contents): void {
+    $spool = $this->spool(afterChange: function () use (&$left, $contents): void {
         $left[] = $contents();
     });
 
@@ -312,7 +312,7 @@ it('finishes a sealed directory in an order that a kill cannot harm', function (
 it('reports a finished write and the rename that follows it separately', function (): void {
     $sealed = $this->spool->seal([($this->accept)()]);
     $seen = [];
-    $spool = new Spool($this->spoolPath(), minimumFreeBytes: 0, afterChange: function () use (&$seen, $sealed): void {
+    $spool = $this->spool(afterChange: function () use (&$seen, $sealed): void {
         $seen[] = [is_file("{$sealed}/.request_events.stored.tmp"), is_file("{$sealed}/request_events.stored")];
     });
 

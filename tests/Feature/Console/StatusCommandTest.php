@@ -5,7 +5,6 @@ declare(strict_types=1);
 use App\Actions\Ingest\FindMissingTablesAction;
 use App\Services\ClickHouse\ClickHouse;
 use App\Services\Spool\Spool;
-use App\Services\Spool\SpoolStatus;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
@@ -42,12 +41,21 @@ it('reports a backlog and a quarantine without failing', function (): void {
 });
 
 it('says that the disk of the spool is almost full, and fails', function (): void {
-    app()->instance(SpoolStatus::class, new SpoolStatus($this->spoolPath(), freeBytes: fn (): int => Spool::RESERVE_BYTES - 1));
+    $this->freeBytes = Spool::RESERVE_BYTES - 1;
 
     [$code, $output] = ($this->status)();
 
     expect($code)->toBe(1)->and($output)
         ->toContain('Disk of the spool almost full', 'until 256 MB are free', '"Purging quarantine"', 'ClickHouse answers', 'PostgreSQL answers');
+});
+
+it('says that the free space cannot be read, and fails', function (): void {
+    File::ensureDirectoryExists($this->spoolPath());
+    $this->freeBytes = false;
+
+    [$code, $output] = ($this->status)();
+
+    expect($code)->toBe(1)->and($output)->toContain('Waiting batches 0', 'Disk of the spool its free space could not be read', 'ClickHouse answers');
 });
 
 it('fails when ClickHouse does not answer, and still reports the rest', function (): void {

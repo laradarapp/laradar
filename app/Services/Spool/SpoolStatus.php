@@ -74,13 +74,18 @@ final readonly class SpoolStatus
     }
 
     /**
-     * Whether the drainer waits for free space. A spool that does not exist yet has no figure, and is not full.
+     * Whether the drainer waits for free space. null when that cannot be read, but a spool that does not exist yet is not
+     * full.
      */
-    private function isFull(): bool
+    private function isFull(): ?bool
     {
         $free = $this->freeBytes === null ? @disk_free_space($this->root) : ($this->freeBytes)();
 
-        return $free !== false && $free < Spool::RESERVE_BYTES;
+        if ($free === false) {
+            return file_exists($this->root) ? null : false;
+        }
+
+        return $free < Spool::RESERVE_BYTES;
     }
 
     /**

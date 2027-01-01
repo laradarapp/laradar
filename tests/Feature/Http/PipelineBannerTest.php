@@ -8,7 +8,6 @@ use App\Models\Team;
 use App\Models\User;
 use App\Services\ClickHouse\ClickHouse;
 use App\Services\Spool\Spool;
-use App\Services\Spool\SpoolStatus;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
@@ -85,8 +84,8 @@ it('gives both warnings together', function (): void {
 });
 
 it('says that the disk of the spool is almost full once a batch has waited for more than 30 seconds', function (): void {
-    app()->instance(SpoolStatus::class, new SpoolStatus($this->spoolPath(), freeBytes: fn (): int => Spool::RESERVE_BYTES - 1));
     ($this->waitFor)(30);
+    $this->freeBytes = Spool::RESERVE_BYTES - 1;
     ($this->expectPipeline)(null);
 
     $this->travel(1)->second();
