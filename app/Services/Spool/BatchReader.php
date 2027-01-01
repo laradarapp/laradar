@@ -48,6 +48,27 @@ final readonly class BatchReader
     }
 
     /**
+     * The size of the gzip that lines() reads, which is the same when a batch that was set aside whole is replayed.
+     *
+     * @return int|null null for a .replay file of single records, whose batch is gone
+     */
+    public function compressedBytes(string $file): ?int
+    {
+        if (str_ends_with($file, '.replay')) {
+            foreach ($this->setAside->entries($file) as $entry) {
+                // A whole batch is the only entry of its file.
+                return $entry['line'] === SetAsideFile::WHOLE_BATCH ? strlen($entry['data']) : null;
+            }
+
+            return null;
+        }
+
+        $bytes = @filesize($file);
+
+        return $bytes === false ? throw new RuntimeException("Could not read {$file}.") : $bytes;
+    }
+
+    /**
      * PHP's gz* file functions stop silently at damaged or missing data, which would lose records.
      *
      * @param  Generator<string>  $pieces

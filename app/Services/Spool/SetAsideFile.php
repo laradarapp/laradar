@@ -21,18 +21,28 @@ final readonly class SetAsideFile
     // A multiple of 3, so that the encoded pieces join without padding between them.
     private const int BYTES_PER_PIECE = 3 * 65_536;
 
+    private const string END = "\"}\n";
+
     /**
      * @param  resource  $file
      */
     public function append(mixed $file, int $line, string $reason, string $data): void
     {
-        $this->write($file, sprintf('{"line":%d,"reason":%s,"data":"', $line, json_encode($reason, JSON_THROW_ON_ERROR)));
+        $this->write($file, $this->start($line, $reason));
 
         for ($offset = 0; $offset < strlen($data); $offset += self::BYTES_PER_PIECE) {
             $this->write($file, base64_encode(substr($data, $offset, self::BYTES_PER_PIECE)));
         }
 
-        $this->write($file, "\"}\n");
+        $this->write($file, self::END);
+    }
+
+    /**
+     * @return int how many bytes append() writes for this entry
+     */
+    public function entryBytes(int $line, string $reason, string $data): int
+    {
+        return strlen($this->start($line, $reason)) + 4 * intdiv(strlen($data) + 2, 3) + strlen(self::END);
     }
 
     /**
@@ -94,6 +104,11 @@ final readonly class SetAsideFile
         } finally {
             fclose($file);
         }
+    }
+
+    private function start(int $line, string $reason): string
+    {
+        return sprintf('{"line":%d,"reason":%s,"data":"', $line, json_encode($reason, JSON_THROW_ON_ERROR));
     }
 
     /**

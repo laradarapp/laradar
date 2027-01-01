@@ -40,6 +40,15 @@ final readonly class DrainSealedBatchAction
         'notification_events',
     ];
 
+    /**
+     * How many bytes the set-aside records of one batch may take, one by one, or else SET_ASIDE_FACTOR times the
+     * compressed batch where that is more. Beyond it the batch is set aside whole: 230 bytes of gzip can hold
+     * 100,000 unreadable lines, which would take 7 MB. Depends on the batch alone, so a retry decides the same.
+     */
+    private const int SET_ASIDE_BYTES = 1_048_576;
+
+    private const int SET_ASIDE_FACTOR = 4;
+
     public function __construct(
         private Spool $spool,
         private BatchReader $reader,
@@ -180,14 +189,26 @@ final readonly class DrainSealedBatchAction
     private function unreadableRecords(string $source, int $sealedAt, array &$counts): Generator
     {
         [$environmentUuid] = $this->spool->identify($source);
+        $compressedBytes = $this->reader->compressedBytes($source);
+        // Records that were set aside one by one stay so. Their batch is gone, and they take no more space than before.
+        $maxBytes = $compressedBytes === null ? PHP_INT_MAX : max(self::SET_ASIDE_BYTES, self::SET_ASIDE_FACTOR * $compressedBytes);
+        $bytes = 0;
 
         foreach ($this->reader->lines($source) as $number => $line) {
             try {
                 $this->count($this->decoder->decode($line, $environmentUuid, $sealedAt * 1_000), $counts);
             } catch (UnreadableRecordException $exception) {
+                $entry = ['line' => $number, 'reason' => $exception->getMessage(), 'data' => $line];
+                $bytes += $this->setAside->entryBytes(...$entry);
+
+                // Before it is written, so that no more than this ever reaches the disk.
+                if ($bytes > $maxBytes) {
+                    throw new UnreadableBatchException('Too much of the batch is unreadable to set its records aside one by one.');
+                }
+
                 $counts['set_aside']++;
 
-                yield ['line' => $number, 'reason' => $exception->getMessage(), 'data' => $line];
+                yield $entry;
             }
         }
     }

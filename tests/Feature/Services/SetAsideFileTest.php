@@ -33,6 +33,18 @@ it('keeps the line, the reason and the exact bytes', function (): void {
         ->and(file($this->path)[0])->toBe('{"line":7,"reason":"Not \"valid\" JSON.","data":"/wAK"}'."\n");
 });
 
+it('knows how many bytes an entry takes', function (int $line, string $reason, string $data): void {
+    ($this->store)([$line, $reason, $data]);
+
+    expect(app(SetAsideFile::class)->entryBytes($line, $reason, $data))->toBe(filesize($this->path));
+})->with([
+    'no data' => [1, 'Empty.', ''],
+    'one byte' => [7, 'Not "valid" JSON.', 'a'],
+    'two bytes' => [99_999, 'Ünreadable.', 'ab'],
+    'three bytes' => [3, 'A reason.', 'abc'],
+    'several pieces' => [0, 'A reason.', str_repeat('a', 500_000)],
+]);
+
 it('stops at a file it cannot read instead of leaving entries out', function (string $damage): void {
     ($this->store)([7, 'A reason.', 'a']);
     file_put_contents($this->path, $damage, FILE_APPEND);

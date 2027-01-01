@@ -130,6 +130,7 @@ it('stores every event exactly once wherever the drainer is killed', function (s
             [$first] = $this->acceptBatch(gzencode(implode("\n", [$record(0, 1), $record(1, 10), 'broken', $record(2, 100)])));
             [$second] = $this->acceptBatch(gzencode(implode("\n", [$record(0, 1_000), $record(2, 10_000)])));
             [$damaged] = $this->acceptBatch(substr(gzencode($record(0, 1_000_000)), 0, -4));
+            [$tooMuch] = $this->acceptBatch(gzencode($record(0, 10_000_000).str_repeat("\nx", 20_000)));
             $resent = $this->acceptBatch(gzencode($record(0, 100_000)));
 
             app(ClickHouse::class)->insert('ingest_receipts', [[
@@ -139,10 +140,10 @@ it('stores every event exactly once wherever the drainer is killed', function (s
                 'received_at' => now()->format('Y-m-d H:i:s.v'),
             ]], Str::uuid7().':ingest_receipts');
 
-            return [$first, $second, $damaged, $resent[0]];
+            return [$first, $second, $damaged, $tooMuch, $resent[0]];
         },
         assert: function (array $prepared, string $when) use ($table, $source, $hasDuration): void {
-            [$first, $second, $damaged, $resent] = $prepared;
+            [$first, $second, $damaged, $tooMuch, $resent] = $prepared;
 
             expect($this->storedFigures([$first], $table, $source, $hasDuration))->toBe([
                 'rows' => 3, 'duration' => 111, 'summarised_rows' => 3, 'summarised_duration' => 111, 'received' => 3, 'receipts' => 1,
@@ -151,6 +152,10 @@ it('stores every event exactly once wherever the drainer is killed', function (s
                     'rows' => 2, 'duration' => 11_000, 'summarised_rows' => 2, 'summarised_duration' => 11_000, 'received' => 2, 'receipts' => 1,
                 ], $when)
                 ->and($this->storedFigures([$damaged], $table, $source, $hasDuration))->toBe([
+                    'rows' => 0, 'duration' => 0, 'summarised_rows' => 0, 'summarised_duration' => 0, 'received' => 0, 'receipts' => 1,
+                ], $when)
+                // Its one readable record waits with the rest of it.
+                ->and($this->storedFigures([$tooMuch], $table, $source, $hasDuration))->toBe([
                     'rows' => 0, 'duration' => 0, 'summarised_rows' => 0, 'summarised_duration' => 0, 'received' => 0, 'receipts' => 1,
                 ], $when)
                 // It was stored before this test, as far as the drainer can know.
@@ -168,6 +173,7 @@ it('stores every event exactly once wherever the drainer is killed', function (s
                 ['line' => 3, 'reason' => 'The line is not a JSON object.', 'data' => 'broken'],
             ], $when)
                 ->and(array_column($setAside($damaged), 'line'))->toBe([0], $when)
+                ->and(array_column($setAside($tooMuch), 'line'))->toBe([0], $when)
                 ->and($setAside($second))->toBe([], $when);
         },
     );
@@ -318,7 +324,7 @@ function expectReplayed(array $environmentUuids, int $rows, int $duration, strin
 
 it('stores everything in quarantine exactly once wherever a replay is killed', function (string $table, string $source, bool $hasDuration, Closure $record): void {
     killAtEveryChange(
-        // Six files, which make two drain batches. All of one day, because each insert makes a part for every day.
+        // Eight files, which make two drain batches. All of one day, because each insert makes a part for every day.
         prepare: function () use ($record): array {
             File::cleanDirectory($this->spoolPath('quarantine/records'));
             [$whole] = $this->acceptBatch(gzencode($record(0, 1)."\n".$record(0, 10)));
@@ -327,19 +333,27 @@ it('stores everything in quarantine exactly once wherever a replay is killed', f
 
             $setAside = array_map(fn (): array => $this->setAsideRecords([[4, $record(0, 100)]]), range(1, 5));
             $setAside[] = $unreadable = $this->setAsideRecords([[2, 'broken'], [6, $record(0, 5_000)]]);
+            // Both were set aside whole. This release can read one of them, and still too little of the other.
+            $setAside[] = $this->setAsideRecords([[0, gzencode($record(0, 20_000)."\n".$record(0, 30_000))]]);
+            $setAside[] = $tooMuch = $this->setAsideRecords([[0, gzencode($record(0, 1_000_000).str_repeat("\nx", 20_000))]]);
             $spool->requestReplay();
 
-            return [$whole, array_column($setAside, 0), $unreadable];
+            return [
+                $whole, array_column($setAside, 0), $unreadable, $tooMuch,
+                file_get_contents($this->spoolPath('quarantine/records/'.implode('_', $tooMuch).'.set-aside')),
+            ];
         },
         assert: function (array $prepared, string $when) use ($table, $source, $hasDuration): void {
-            [$whole, $setAside, $unreadable] = $prepared;
+            [$whole, $setAside, $unreadable, $tooMuch, $tooMuchContent] = $prepared;
 
             expectReplayed([$whole], 2, 11, $table, $source, $hasDuration, $when);
-            expectReplayed($setAside, 6, 5_500, $table, $source, $hasDuration, $when);
+            expectReplayed($setAside, 8, 55_500, $table, $source, $hasDuration, $when);
 
             $left = implode('_', $unreadable).'.set-aside';
+            $leftWhole = implode('_', $tooMuch).'.set-aside';
 
-            expect($this->spoolFiles('quarantine/records'))->toBe([$left], $when)
+            expect($this->spoolFiles('quarantine/records'))->toEqualCanonicalizing([$left, $leftWhole], $when)
+                ->and(file_get_contents($this->spoolPath("quarantine/records/{$leftWhole}")) === $tooMuchContent)->toBeTrue($when)
                 ->and(iterator_to_array(app(SetAsideFile::class)->entries($this->spoolPath("quarantine/records/{$left}"))))
                 ->toBe([['line' => 2, 'reason' => 'The line is not a JSON object.', 'data' => 'broken']], $when);
         },

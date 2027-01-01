@@ -229,7 +229,105 @@ it('sets a batch that cannot be read aside whole, and stores the others', functi
     ],
     'over the ceiling' => [fn (): string => gzencode(requestRecord()."\n".str_repeat("\0", 16 * 1024 * 1024)), 'over 16 MB'],
     'too many lines' => [fn (): string => gzencode(requestRecord().str_repeat("\n", 100_001)), 'more than 100,000 lines'],
+    'too much of it unreadable' => [fn (): string => gzencode(requestRecord().str_repeat("\nx", 99_999)), 'Too much of the batch is unreadable'],
+    'all of a newer beacon' => [
+        fn (): string => gzencode(implode("\n", array_map(fn (int $number): string => eventRecord('query', ['v' => 2, 'duration' => $number]), range(1, 4_000)))),
+        'Too much of the batch is unreadable',
+    ],
 ]);
+
+it('sets records aside one by one up to 1 MB, or four times the batch', function (Closure $content, int $expectedEntries): void {
+    $content = $content();
+    $batch = $this->acceptBatch($content);
+    $sealed = ($this->seal)();
+
+    ($this->drain)($sealed);
+
+    $size = filesize($this->spoolPath('quarantine/records/'.implode('_', $batch).'.set-aside'));
+
+    expect(($this->setAside)(...$batch))->toHaveCount($expectedEntries)
+        ->and($size)->toBeLessThanOrEqual(max(1_048_576, 4 * strlen($content)));
+})->with([
+    // Each of these entries takes 71 bytes, because its line has five digits.
+    'just under 1 MB' => [fn (): string => gzencode(str_repeat("\n", 9_999).str_repeat("x\n", 14_768)), 14_768],
+    'just over 1 MB' => [fn (): string => gzencode(str_repeat("\n", 9_999).str_repeat("x\n", 14_769)), 1],
+    // Hardly compressible, so the entries take about 2.7 times the batch.
+    'over 1 MB, but not over four times the batch' => [
+        fn (): string => gzencode(implode("\n", array_map(fn (): string => bin2hex(random_bytes(50_000)), range(1, 20)))), 20,
+    ],
+]);
+
+it('keeps the earlier decision about single records, however much they take', function (): void {
+    $content = gzencode(requestRecord().str_repeat("\nx", 20_000));
+    $batch = $this->acceptBatch($content);
+    $sealed = ($this->seal)();
+    [$source] = app(Spool::class)->sources($sealed);
+    $entries = array_map(
+        fn (int $line): array => ['line' => $line, 'reason' => 'The line is not a JSON object.', 'data' => 'x'],
+        range(2, 20_001),
+    );
+    // As an older release left it.
+    app(Spool::class)->decide($source, $entries);
+
+    ($this->drain)($sealed);
+
+    expect($this->storedFigures([$batch[0]]))->toMatchArray(['rows' => 1, 'received' => 1, 'receipts' => 1])
+        ->and(($this->setAside)(...$batch) === $entries)->toBeTrue();
+
+    $this->artisan('laradar:drain --retry-quarantined')->assertSuccessful();
+    $this->artisan('laradar:drain --once')->assertSuccessful();
+
+    expect($this->storedFigures([$batch[0]]))->toMatchArray(['rows' => 1, 'received' => 1])
+        ->and(($this->setAside)(...$batch) === $entries)->toBeTrue()
+        ->and($this->spoolFiles('*'))->toBe([]);
+});
+
+it('sets a batch with too much unreadable aside whole again when it is replayed, unchanged', function (): void {
+    $content = gzencode(requestRecord().str_repeat("\nx", 99_999));
+    $batch = $this->acceptBatch($content);
+    $path = $this->spoolPath('quarantine/records/'.implode('_', $batch).'.set-aside');
+
+    $this->artisan('laradar:drain --once')->assertSuccessful();
+    $first = file_get_contents($path);
+
+    foreach ([1, 2] as $replay) {
+        $this->artisan('laradar:drain --retry-quarantined')->assertSuccessful();
+        $this->artisan('laradar:drain --once')->assertSuccessful();
+
+        expect(file_get_contents($path) === $first)->toBeTrue()
+            ->and($this->storedFigures([$batch[0]]))->toMatchArray(['rows' => 0, 'received' => 0])
+            ->and($this->spoolFiles('*'))->toBe([]);
+    }
+
+    expect(strlen($first))->toBeLessThan(2 * strlen($content) + 200);
+});
+
+it('stores a batch of a newer beacon that waited whole, once this release can read it', function (): void {
+    // What the release before it made of these records, which it did not know.
+    $content = gzencode(implode("\n", [
+        ...array_map(fn (int $number): string => eventRecord('query', ['duration' => $number]), range(1, 4_000)), 'broken', requestRecord(),
+    ]));
+    $batch = $this->acceptBatch($content);
+    $sealed = ($this->seal)();
+    [$source] = app(Spool::class)->sources($sealed);
+    app(Spool::class)->decide($source, [[
+        'line' => SetAsideFile::WHOLE_BATCH, 'reason' => 'Too much of the batch is unreadable to set its records aside one by one.', 'data' => $content,
+    ]]);
+
+    ($this->drain)($sealed);
+
+    expect($this->everythingStored($batch[0]))->toBe(['rows' => [], 'summarised' => [], 'received' => 0, 'receipts' => 1]);
+
+    $this->artisan('laradar:drain --retry-quarantined')->assertSuccessful();
+    $this->artisan('laradar:drain --once')->assertSuccessful();
+
+    expect($this->everythingStored($batch[0]))->toBe([
+        'rows' => ['query_events' => 4_000, 'request_events' => 1], 'summarised' => ['query' => 4_000, 'request' => 1],
+        'received' => 4_001, 'receipts' => 2,
+    ])
+        ->and(($this->setAside)(...$batch))->toBe([['line' => 4_001, 'reason' => 'The line is not a JSON object.', 'data' => 'broken']])
+        ->and($this->spoolFiles('*'))->toBe([]);
+});
 
 it('sets aside any number of damaged batches', function (int $count): void {
     $batches = array_map(fn (): array => $this->acceptBatch('damaged'), range(1, $count));

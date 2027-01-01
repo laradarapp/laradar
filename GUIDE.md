@@ -583,8 +583,9 @@ Nothing in that directory may be changed: it also records which part of it is st
 
 ## Replaying quarantine
 
-Quarantine holds accepted events that could not be stored: whole batches that ClickHouse refused, and single records that Laradar could not read, such as
-those of a newer laradar-beacon. A replay helps **once the reason is gone**: after an upgrade, or after ClickHouse was repaired.
+Quarantine holds accepted events that could not be stored: whole batches that ClickHouse refused, and records that Laradar could not read, such as
+those of a newer laradar-beacon. Unreadable records wait one by one, and the rest of their batch is stored. If they would take more than 1 MB, and more
+than four times the batch as it was sent, the whole batch waits instead, **with the records in it that can be read.** A replay helps **once the reason is gone**: after an upgrade, or after ClickHouse was repaired.
 
 ```bash
 docker compose exec drain php artisan laradar:drain --retry-quarantined
@@ -606,7 +607,7 @@ hand. **This is for good.** Try a [replay](#replaying-quarantine) first, but not
 ```bash
 docker compose stop drain
 docker compose exec app ls storage/spool/quarantine storage/spool/quarantine/records
-docker compose exec app rm storage/spool/quarantine/records/NAME.set-aside     # single records of one batch
+docker compose exec app rm storage/spool/quarantine/records/NAME.set-aside     # the records of one batch
 docker compose exec app rm -r storage/spool/quarantine/ID                      # a whole batch, of all apps in it
 docker compose start drain
 ```
@@ -652,7 +653,7 @@ An accepted event survives the failure of any one part, but not of the disk it l
 
 ## Upgrading
 
-**The server first, then laradar-beacon in your apps.** An older server puts the newer kinds of records in quarantine. Your apps hold their events while
+**The server first, then laradar-beacon in your apps.** An older server puts the newer kinds of records in quarantine, and a batch with many of them whole. Your apps hold their events while
 Laradar is away.
 
 1. [Back up](#backups) PostgreSQL and `.env`, and keep the old `compose.yaml`. **An older version cannot run on the data of a newer one.** If you have to
