@@ -113,7 +113,7 @@ const barColour = (kind) => (kind === 'exception' ? 'bg-error' : 'bg-chart-bar')
         </p>
     </section>
     <template v-else>
-        <AppSummaryStrip v-if="type" :figures="executionFigures(execution, hrefOf)" />
+        <AppSummaryStrip v-if="type" :figures="executionFigures(execution, hrefOf)" is-fitted />
         <p v-else class="rounded-lg border border-line bg-surface px-4 py-3 text-[13px] text-ink-muted">
             The record of the execution itself is not here (yet). Times count from the first event below.
         </p>

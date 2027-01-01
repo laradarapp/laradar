@@ -70,6 +70,17 @@ it.each([
     expect(html).not.toContain('the-trace');
 });
 
+it('gives each figure the room of its text, and lets only the id of a job give way to the others', async () => {
+    const strip = (await render({ ...own, type: 'job', name: 'App\\Jobs\\Charge', queue: 'payments', job_id: 'j-1', attempt: 2, queued_by: null })).match(
+        /<dl.*?<\/dl>/s,
+    )[0];
+    const givingWay = [...strip.matchAll(/<dd class="[^"]*contain-inline-size[^"]*" title="([^"]*)"/g)].map(([, title]) => title);
+
+    expect(strip).toMatch(/^<dl class="[^"]*auto-cols-\[minmax\(0,auto\)\]/);
+    expect(strip).toMatch(/title="payments"[^>]*>payments</);
+    expect(givingWay).toEqual(['Job j-1']);
+});
+
 it('leads to the user of a request, in the same period', async () => {
     expect(await render(own)).toMatch(/<a href="\/environments\/abc\/users\/u1\?period=7D"[^>]*>zoe@acme\.test<\/a>/);
     expect(await render({ ...own, user: null, user_group: null })).not.toContain('/users/');

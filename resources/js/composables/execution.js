@@ -116,7 +116,7 @@ export function executionFigures(execution, hrefOf) {
             request: () => [userFigure(execution, hrefOf)],
             job: () => [
                 recordedFigure('Attempt', execution.attempt),
-                { label: 'Queue', value: execution.queue || '–', note: execution.job_id ? `Job ${execution.job_id}` : undefined },
+                { label: 'Queue', value: execution.queue || '–', note: execution.job_id ? `Job ${execution.job_id}` : undefined, hasLongNote: true },
                 queuedByFigure(execution.queued_by, hrefOf),
             ],
             command: () => [],
