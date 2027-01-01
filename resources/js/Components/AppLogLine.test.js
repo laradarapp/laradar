@@ -8,7 +8,7 @@ vi.mock('@inertiajs/vue3', () => ({ Link: { render: () => null } }));
 beforeEach(() => vi.stubEnv('TZ', 'UTC'));
 afterEach(() => vi.unstubAllEnvs());
 
-const render = (props) => renderToString(createSSRApp({ render: () => h(AppLogLine, props) }));
+const render = (props) => renderToString(createSSRApp({ render: () => h(AppLogLine, { level: 'error', message: 'SQLSTATE', ...props }) }));
 const line = { time: '2026-03-14T14:02:11.482123Z', level: 'error', message: 'SQLSTATE[HY000]\n  insert <b>', context: [{ key: 'user.token', value: '[redacted]' }] };
 
 it('shows the whole message, the level, the exact time and the context', async () => {
@@ -16,6 +16,14 @@ it('shows the whole message, the level, the exact time and the context', async (
 
     expect(html).toMatch(/<p class="[^"]*break-words whitespace-pre-wrap">SQLSTATE\[HY000\]\n {2}insert &lt;b&gt;<\/p>/);
     expect(html).toContain('>Error<').toContain('14 Mar 14:02:11.482').toContain('user.token').toContain('[redacted]');
+});
+
+it('shows what the row above has of it until the line is there, and only then', async () => {
+    const loading = await render({});
+    expect(loading).toContain('>Error<').toContain('>SQLSTATE</p>').toContain('role="status"');
+
+    expect(await render({ opened: { id: 'log.1.0', line: { ...line, message: 'Whole' } } })).not.toContain('SQLSTATE');
+    expect(await render({ hasFailed: true })).not.toContain('SQLSTATE');
 });
 
 it.each([

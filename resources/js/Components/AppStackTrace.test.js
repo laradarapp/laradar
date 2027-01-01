@@ -5,7 +5,7 @@ import AppStackTrace from './AppStackTrace.vue';
 
 vi.mock('@inertiajs/vue3', () => ({ Link: { render: () => null } }));
 
-const render = (props) => renderToString(createSSRApp({ render: () => h(AppStackTrace, props) }));
+const render = (props) => renderToString(createSSRApp({ render: () => h(AppStackTrace, { message: 'The beginning', ...props }) }));
 const frames = [
     { file: 'app/Cart.php', line: 88, class: 'App\\Cart', function: 'total' },
     { file: 'vendor/a/b.php', line: 3, class: 'A\\B', function: 'run' },
@@ -23,6 +23,15 @@ it('shows the whole message above them, also without any', async () => {
     const message = 'No stock\n  <b>';
     expect(await render({ opened: { id: 'a', message, frames } })).toMatch(/whitespace-pre-wrap">No stock\n {2}&lt;b&gt;<\/p>.*<ol/s);
     expect(await render({ opened: { id: 'a', message, frames: [] } })).toMatch(/No stock.*No stack trace was recorded/s);
+});
+
+it('shows what the row above has of the message until the whole is there, and only then', async () => {
+    expect(await render({})).toMatch(/whitespace-pre-wrap">The beginning<\/p>.*role="status"/s);
+    // Without an empty line for an exception without a message.
+    expect(await render({ message: '' })).not.toContain('whitespace-pre-wrap');
+
+    expect(await render({ opened: { id: 'a', message: 'Whole', frames } })).not.toContain('The beginning');
+    expect(await render({ hasFailed: true })).not.toContain('The beginning');
 });
 
 it.each([

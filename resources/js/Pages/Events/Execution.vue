@@ -10,6 +10,7 @@ import AppSummaryStrip from '@/Components/AppSummaryStrip.vue';
 import AppTable from '@/Components/AppTable.vue';
 import { changeQuery } from '@/composables/changeQuery.js';
 import {
+    beginningOf,
     describeAttempts,
     describeLine,
     executionFigures,
@@ -145,6 +146,7 @@ const barColour = (kind) => (kind === 'exception' ? 'bg-error' : 'bg-chart-bar')
                 <template #detail="{ row }">
                     <component
                         :is="row.kind === 'log' ? AppLogLine : AppStackTrace"
+                        v-bind="beginningOf(row)"
                         :opened="openRow.opened"
                         :has-failed="openRow.hasFailed"
                         :is-old="openRow.isOld"

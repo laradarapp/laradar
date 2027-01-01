@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import {
+    beginningOf,
     describeAttempts,
     describeLine,
     executionFigures,
@@ -72,6 +73,13 @@ it('words the parts of a line', () => {
     expect(lineDetail({ kind: 'outgoing_request', detail: '503' })).toBe('503');
     expect(lineDetail({ kind: 'cache_event', detail: 'write_failed' })).toBe('Write failed');
     expect(lineDetail({ kind: 'query', detail: 'pgsql' })).toBe('pgsql');
+});
+
+it('has the beginning of what a line opens', () => {
+    expect(beginningOf({ kind: 'log', label: 'No total', detail: 'error', is_label_cut: false })).toEqual({ level: 'error', message: 'No total' });
+    expect(beginningOf({ kind: 'log', label: 'No', detail: 'error', is_label_cut: true }).message).toBe('No…');
+    expect(beginningOf({ kind: 'exception', label: 'E', detail: 'Unhandled: Handled: odd', is_detail_cut: false })).toEqual({ message: 'Handled: odd' });
+    expect(beginningOf({ kind: 'exception', label: 'E', detail: 'Handled: No', is_detail_cut: true }).message).toBe('No…');
 });
 
 it('says in a tooltip when the text goes on, and where', () => {

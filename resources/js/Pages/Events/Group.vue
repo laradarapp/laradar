@@ -127,8 +127,8 @@ const hrefOf = (column, row) => eventHref(column, row, page.props.environment.uu
                 >
                 <template v-else>{{ column.format(row[column.key]) }}</template>
             </template>
-            <template #detail>
-                <AppStackTrace :opened="openRow.opened" :has-failed="openRow.hasFailed" :is-old="openRow.isOld" @retry="retry" />
+            <template #detail="{ row }">
+                <AppStackTrace :message="row.message" :opened="openRow.opened" :has-failed="openRow.hasFailed" :is-old="openRow.isOld" @retry="retry" />
             </template>
             <template #message="{ row }">
                 <span class="block truncate" :title="row.message">{{ row.message }}</span>

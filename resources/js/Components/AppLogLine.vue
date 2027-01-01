@@ -9,6 +9,10 @@ const props = defineProps({
     // { id, line } of the open row, with the line as the page Logs has it, or null for one that is not stored. undefined while it
     // loads, null when ClickHouse is unavailable
     opened: { type: [Object, null], default: undefined },
+    // what the row above has of the line already: its level, and its message or the beginning of it. They show until the line is
+    // there, so that it takes its place at once
+    level: { type: String, required: true },
+    message: { type: String, required: true },
     // whether the request for it ended without it
     hasFailed: { type: Boolean, default: false },
     // whether it was there before, and is being asked for again
@@ -32,18 +36,18 @@ const isDimmed = useDelayed(() => props.isOld);
         </div>
         <p v-else-if="opened" class="p-4 text-ink-muted">This log line is not stored any more.</p>
         <AppOpenedError v-else-if="hasFailed || opened === null" noun="log line" :has-failed="hasFailed" @retry="$emit('retry')" />
-        <!-- The level and the time, the message, and the context. -->
-        <div v-else class="flex h-32 flex-col gap-4 overflow-hidden p-4 motion-safe:animate-pulse" role="status">
-            <span class="sr-only">Loading</span>
-            <span class="flex h-4 items-center gap-4">
-                <span class="h-3 w-14 rounded bg-skeleton" />
-                <span class="h-3 w-24 rounded bg-skeleton" />
-            </span>
-            <span class="flex flex-col gap-1.5">
-                <span class="h-3 w-full rounded bg-skeleton" />
-                <span class="h-3 w-3/5 rounded bg-skeleton" />
-            </span>
-            <span class="h-3 w-16 rounded bg-skeleton" />
+        <!-- As high as a line without a context. How much there is of that, nobody knows yet. -->
+        <div v-else class="flex flex-col gap-4 p-4">
+            <div class="flex items-center gap-4">
+                <AppLogLevel :level="level" />
+                <span class="h-3 w-24 rounded bg-skeleton motion-safe:animate-pulse" />
+            </div>
+            <p class="text-[13px] break-words whitespace-pre-wrap">{{ message }}</p>
+            <div class="flex flex-col gap-1.5 motion-safe:animate-pulse" role="status">
+                <span class="sr-only">Loading</span>
+                <span class="my-[1.2px] h-3 w-12 rounded bg-skeleton" />
+                <span class="my-[1.2px] h-3 w-40 rounded bg-skeleton" />
+            </div>
         </div>
     </div>
 </template>

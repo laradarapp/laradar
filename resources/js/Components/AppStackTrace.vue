@@ -8,6 +8,8 @@ import { useDelayed } from '@/composables/useDelayed.js';
 const props = defineProps({
     // { id, message, frames } of the open row. The message is null if the exception is not stored. undefined while it loads, null when ClickHouse is unavailable
     opened: { type: [Object, null], default: undefined },
+    // what the row above has of the message, which shows until the whole of it is there
+    message: { type: String, required: true },
     // whether the request for it ended without it
     hasFailed: { type: Boolean, default: false },
     // whether it was there before, and is being asked for again
@@ -46,17 +48,17 @@ const frames = computed(() => props.opened?.frames.map(describeFrame));
             </li>
         </ol>
         <AppOpenedError v-else-if="hasFailed || opened === null" noun="stack trace" :has-failed="hasFailed" @retry="$emit('retry')" />
-        <!-- The message, and the first lines below it. -->
-        <div v-else class="h-32 overflow-hidden motion-safe:animate-pulse" role="status">
-            <span class="sr-only">Loading</span>
-            <div class="border-b border-line p-4"><span class="block h-3 w-4/5 rounded bg-skeleton" /></div>
-            <div class="py-2">
-                <span v-for="line in 2" :key="line" class="flex h-7 items-center gap-4 px-4">
+        <template v-else>
+            <p v-if="message" class="border-b border-line p-4 text-[13px] break-words whitespace-pre-wrap">{{ message }}</p>
+            <!-- As high as the list can be, because an exception in Laravel rarely has fewer frames than that. -->
+            <div class="h-[420px] overflow-hidden py-2 motion-safe:animate-pulse" role="status">
+                <span class="sr-only">Loading</span>
+                <span v-for="line in 15" :key="line" class="flex h-7 items-center gap-4 px-4">
                     <span class="h-3 w-6 shrink-0 rounded bg-skeleton" />
                     <span class="h-3 w-[36%] shrink-0 rounded bg-skeleton" />
                     <span class="h-3 w-1/4 rounded bg-skeleton" />
                 </span>
             </div>
-        </div>
+        </template>
     </div>
 </template>

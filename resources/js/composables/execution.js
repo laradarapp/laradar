@@ -167,6 +167,15 @@ export const lineTitles = (line) => {
 };
 
 /**
+ * What a line that opens already has of its text, as props of what it opens: AppLogLine or AppStackTrace.
+ */
+export function beginningOf({ kind, label, detail, is_label_cut: isLabelCut, is_detail_cut: isDetailCut }) {
+    return kind === 'log'
+        ? { level: detail, message: label + (isLabelCut ? '…' : '') }
+        : { message: detail.replace(/^(Handled|Unhandled): /, '') + (isDetailCut ? '…' : '') };
+}
+
+/**
  * The attempts to run a queued job, the latest first.
  *
  * @param {{total: number, rows: {id: string|null, outcome: string, attempt: number|null, moment: number}[]}} attempts moments in
