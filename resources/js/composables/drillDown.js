@@ -1,7 +1,7 @@
 import { comparePeriods } from './comparePeriods.js';
 import { countColumn, durationColumn } from './eventColumns.js';
 import { changeQuery } from './changeQuery.js';
-import { callerKind, callerName, executionHref, executionTypes, linkedExecution, linkedExecutionTitle } from './execution.js';
+import { callerKind, callerName, cutHere, executionHref, executionTypes, linkedExecution, linkedExecutionTitle } from './execution.js';
 import { formatCount, formatHeadline, formatNumberOf } from './formatCount.js';
 import { formatDuration } from './formatDuration.js';
 import { formatShare } from './formatPercent.js';
@@ -234,7 +234,7 @@ const ranQueries = {
     title: 'Queries it ran',
     noun: ['query', 'queries'],
     columns: [{ ...what, key: 'name', label: 'Query', takesRest: true }, { key: 'detail', label: 'Connection', canBeLong: true, cell: 'text-xs text-ink-muted' }, ...usage],
-    rowOf: (row) => ({ ...row, id: row.group, name: row.label, title: row.label }),
+    rowOf: (row) => ({ ...row, id: row.group, name: row.label, title: row.label + (row.is_label_cut ? cutHere('follow the link') : '') }),
     leadsTo: ({ group }) => `queries/${group}`,
 };
 const ranRequests = {

@@ -31,8 +31,8 @@ final readonly class ListWorkAction
      * What a group of each table is called. Statements are cut before ClickHouse holds them, because they can be very long.
      */
     private const array LABELS = [
-        self::QUERIES => 'any(substringUTF8(r.sql, 1, 500)) AS label, toString(any(r.connection)) AS detail',
-        self::OUTGOING_REQUESTS => "any(substringUTF8(r.host, 1, 500)) AS label, '' AS detail",
+        self::QUERIES => 'any(substringUTF8(r.sql, 1, 500)) AS label, max(lengthUTF8(r.sql) > 500) AS is_label_cut, toString(any(r.connection)) AS detail',
+        self::OUTGOING_REQUESTS => "any(substringUTF8(r.host, 1, 500)) AS label, max(lengthUTF8(r.host) > 500) AS is_label_cut, '' AS detail",
     ];
 
     private const string CONDITION = 'AND r.execution_type = {type:String} AND r.execution_name = {name:String} '
@@ -42,7 +42,7 @@ final readonly class ListWorkAction
 
     /**
      * Those that took the longest come first, and `total` is how many there are. `group` is the hash of the statement or host,
-     * and `detail` the connection of a query.
+     * `is_label_cut` whether it goes on, and `detail` the connection of a query.
      *
      * @param  string  $group  the hash of the route, job, command or task
      * @param  string  $table  QUERIES or OUTGOING_REQUESTS
@@ -68,6 +68,7 @@ final readonly class ListWorkAction
             'rows' => array_map(fn (array $row): array => [
                 'group' => $row['hash'],
                 'label' => $labels[$row['hash']]['label'] ?? '',
+                'is_label_cut' => (bool) ($labels[$row['hash']]['is_label_cut'] ?? false),
                 'detail' => $labels[$row['hash']]['detail'] ?? '',
                 'total' => (int) $row['total'],
                 'total_time' => (int) $row['total_time'],

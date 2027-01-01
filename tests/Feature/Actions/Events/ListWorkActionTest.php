@@ -54,11 +54,11 @@ it('lists what an execution ran, the longest first', function (EventDefinition&R
     ($this->insert)('outgoing_request_events', [...$ran, 'group_hash' => md5('host'), 'host' => 'api.stripe.com', 'duration' => 7]);
 
     expect(($this->list)($definition))->toBe(['rows' => [
-        ['group' => md5('select 2'), 'label' => 'select 2', 'detail' => 'pgsql', 'total' => 1, 'total_time' => 500, 'average' => 500],
-        ['group' => md5('select 1'), 'label' => 'select 1', 'detail' => 'pgsql', 'total' => 2, 'total_time' => 31, 'average' => 15],
+        ['group' => md5('select 2'), 'label' => 'select 2', 'is_label_cut' => false, 'detail' => 'pgsql', 'total' => 1, 'total_time' => 500, 'average' => 500],
+        ['group' => md5('select 1'), 'label' => 'select 1', 'is_label_cut' => false, 'detail' => 'pgsql', 'total' => 2, 'total_time' => 31, 'average' => 15],
     ], 'total' => 2])
         ->and(($this->list)($definition, ListWorkAction::OUTGOING_REQUESTS))->toBe(['rows' => [
-            ['group' => md5('host'), 'label' => 'api.stripe.com', 'detail' => '', 'total' => 1, 'total_time' => 7, 'average' => 7],
+            ['group' => md5('host'), 'label' => 'api.stripe.com', 'is_label_cut' => false, 'detail' => '', 'total' => 1, 'total_time' => 7, 'average' => 7],
         ], 'total' => 1])
         // Nothing is known of this one, and events without a caller must not appear in its place.
         ->and(($this->list)($definition, group: 'unknown'))->toBe(['rows' => [], 'total' => 0]);
@@ -86,7 +86,17 @@ it('lists the first 20, says how many there are and cuts long statements', funct
     expect($work['total'])->toBe(21)
         ->and($work['rows'])->toHaveCount(20)
         ->and($work['rows'][0]['label'])->toBe('21'.str_repeat('é', 498))
+        ->and(array_unique(array_column($work['rows'], 'is_label_cut')))->toBe([true])
         ->and($work['rows'][19]['total_time'])->toBe(2);
+});
+
+it('does not say that a statement of exactly the shown length is cut', function (): void {
+    ($this->insert)('command_events', ['name' => 'orders:export', 'group_hash' => md5('1')]);
+    ($this->insert)('query_events', [
+        'execution_type' => 'command', 'execution_name' => 'orders:export', 'sql' => str_repeat('é', 500), 'duration' => 1,
+    ]);
+
+    expect(($this->list)(new CommandDefinition)['rows'][0])->toMatchArray(['label' => str_repeat('é', 500), 'is_label_cut' => false]);
 });
 
 it('finds the work of an execution whose name is longer than events hold', function (int $bytes): void {

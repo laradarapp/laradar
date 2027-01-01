@@ -151,6 +151,13 @@ export function lineDetail({ kind, detail }) {
 }
 
 /**
+ * The end of a tooltip whose text goes on.
+ *
+ * @param {string} how the reader gets to the rest
+ */
+export const cutHere = (how) => `… (cut here: ${how} to see all of it)`;
+
+/**
  * The tooltips of both. A line has only the beginning of a long text, such as a statement or a message, and then says where the
  * rest is.
  *
@@ -158,7 +165,7 @@ export function lineDetail({ kind, detail }) {
  *     place. All others with a long text lead to a page that has it
  */
 export const lineTitles = (line) => {
-    const rest = `… (cut here: ${line.open ? 'open this line' : 'follow the link'} to see all of it)`;
+    const rest = cutHere(line.open ? 'open this line' : 'follow the link');
 
     return {
         label: lineLabel(line) + (line.is_label_cut ? rest : ''),

@@ -19,6 +19,7 @@ final class WorkResource extends EventResource
         return [
             'group' => $this->resource['group'],
             'label' => $this->resource['label'],
+            'is_label_cut' => $this->resource['is_label_cut'],
             // The connection of a query.
             'detail' => $this->resource['detail'],
             'total' => $this->resource['total'],

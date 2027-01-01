@@ -187,3 +187,11 @@ it('has one column that takes the rest in every table of events, callers and wor
 
     expect(tables.map(({ columns }) => columns.filter(({ takesRest }) => takesRest).length)).toEqual(tables.map(() => 1));
 });
+
+it('says in a tooltip when a statement or host goes on', () => {
+    for (const table of workTables(drillDown.requests)) {
+        const row = { group: 'a', label: 'select 1', is_label_cut: false };
+        expect(table.rowOf(row)).toMatchObject({ name: 'select 1', title: 'select 1' });
+        expect(table.rowOf({ ...row, is_label_cut: true }).title).toBe('select 1… (cut here: follow the link to see all of it)');
+    }
+});
