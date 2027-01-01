@@ -204,7 +204,7 @@ describe('what ran events, and what they ran', function (): void {
 describe('the stack trace of an exception', function (): void {
     beforeEach(function (): void {
         $this->frames = [['file' => 'app/Cart.php', 'line' => 88, 'class' => 'App\Cart', 'function' => 'total']];
-        $this->group = ($this->store)('exception', ['class' => 'LogicException', 'frames' => $this->frames, 'execution_id' => (string) Str::uuid7(now())], [1]);
+        $this->group = ($this->store)('exception', ['class' => 'LogicException', 'message' => "No total\nfor this cart", 'frames' => $this->frames, 'execution_id' => (string) Str::uuid7(now())], [1]);
         $this->page = ($this->url)('exceptions', "/{$this->group}");
     });
 
@@ -216,7 +216,7 @@ describe('the stack trace of an exception', function (): void {
 
         $props = eventPage($this->user, "{$this->page}?open={$row['open']}", 'opened');
         expect($props['query']['open'])->toBe($row['open'])
-            ->and($props['opened'])->toBe(['id' => $row['open'], 'frames' => $this->frames]);
+            ->and($props['opened'])->toBe(['id' => $row['open'], 'message' => "No total\nfor this cart", 'frames' => $this->frames]);
 
         $this->flushSession();
         $this->actingAs(User::factory()->create());
@@ -226,7 +226,7 @@ describe('the stack trace of an exception', function (): void {
     it('is empty when none was recorded, and for an exception that is not there', function (): void {
         $id = Str::uuid7(now()).'.1798600000000000';
 
-        expect(eventPage($this->user, "{$this->page}?open={$id}", 'opened')['opened'])->toBe(['id' => $id, 'frames' => []]);
+        expect(eventPage($this->user, "{$this->page}?open={$id}", 'opened')['opened'])->toBe(['id' => $id, 'message' => null, 'frames' => []]);
     });
 
     it('is unavailable without ClickHouse', function (): void {

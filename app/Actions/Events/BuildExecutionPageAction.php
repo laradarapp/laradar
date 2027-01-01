@@ -6,9 +6,11 @@ namespace App\Actions\Events;
 
 use App\DTOs\Events\ExecutionIdDto;
 use App\DTOs\Events\OpenExceptionDto;
+use App\DTOs\Events\OpenLogLineDto;
 use App\Enums\Period;
 use App\Http\Resources\Events\ExecutionEventResource;
 use App\Http\Resources\Events\ExecutionResource;
+use App\Http\Resources\Events\LogLineResource;
 use App\Services\ClickHouse\Definitions\UserDefinition;
 use App\Services\ClickHouse\EventScope;
 
@@ -23,15 +25,16 @@ final readonly class BuildExecutionPageAction
         private FindUserNamesAction $findUserNames,
         private FindQueuingExecutionAction $findQueuing,
         private ListExecutionEventsAction $listEvents,
-        private FindFramesAction $findFrames,
+        private FindExceptionAction $findException,
+        private FindLogLineAction $findLogLine,
     ) {}
 
     /**
      * @param  Period  $period  of the pages that this one leads to
      * @return array<string, mixed> `execution` and `timeline` are null when ClickHouse is unavailable. An `execution` without
-     *                              a type has no record of its own. `opened` exists only while an exception is open
+     *                              a type has no record of its own. `opened` exists only while a line is open
      */
-    public function __invoke(EventScope $scope, string $execution, Period $period, ?OpenExceptionDto $open = null): array
+    public function __invoke(EventScope $scope, string $execution, Period $period, OpenExceptionDto|OpenLogLineDto|null $open = null): array
     {
         $id = ExecutionIdDto::from($execution);
         // Both props need it, so the first one to ask reads it.
@@ -58,11 +61,21 @@ final readonly class BuildExecutionPageAction
             ]),
             // In a request of its own, as an open row of the event pages.
             ...($open === null ? [] : ($this->deferFigures)([
-                'opened' => fn (): array => [
-                    'id' => $open->id, 'frames' => ($this->findFrames)($scope, $open->key, $execution, $open->moment),
-                ],
+                'opened' => fn (): array => ['id' => $open->id, ...($open instanceof OpenLogLineDto
+                    ? ['line' => $this->logLine($scope, $id, $open)]
+                    : ($this->findException)($scope, $open->key, $execution, $open->moment))],
             ], 'opened')),
         ];
+    }
+
+    /**
+     * @return array<string, mixed>|null null if it is not stored (any more)
+     */
+    private function logLine(EventScope $scope, ?ExecutionIdDto $id, OpenLogLineDto $open): ?array
+    {
+        $line = $id === null ? null : ($this->findLogLine)($scope, $id, $open);
+
+        return $line === null ? null : (new LogLineResource($line))->resolve();
     }
 
     /**

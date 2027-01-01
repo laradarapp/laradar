@@ -3,10 +3,11 @@
 declare(strict_types=1);
 
 use App\Actions\Events\ChartEventsAction;
+use App\Actions\Events\FindExceptionAction;
 use App\Actions\Events\FindExecutionsAction;
-use App\Actions\Events\FindFramesAction;
 use App\Actions\Events\FindGroupAction;
 use App\Actions\Events\FindJobAttemptsAction;
+use App\Actions\Events\FindLogLineAction;
 use App\Actions\Events\FindQueuingExecutionAction;
 use App\Actions\Events\FindUserAction;
 use App\Actions\Events\ListCallersAction;
@@ -18,6 +19,7 @@ use App\Actions\Events\ListUserEventsAction;
 use App\Actions\Events\ListWorkAction;
 use App\Actions\Events\SummariseEventsAction;
 use App\DTOs\Events\ExecutionIdDto;
+use App\DTOs\Events\OpenLogLineDto;
 use App\DTOs\Events\TableQueryDto;
 use App\Enums\Period;
 use App\Models\Environment;
@@ -203,7 +205,7 @@ it('says what ran an event, what an execution ran and where an exception came fr
             $callers($scope, new ExceptionDefinition, md5('1'), $window),
             $work($scope, new CommandDefinition, md5($mark), $window, ListWorkAction::QUERIES),
             $work($scope, new CommandDefinition, md5($mark), $window, ListWorkAction::OUTGOING_REQUESTS),
-            app(FindFramesAction::class)($scope, md5('1'), $execution, (int) now()->getPreciseTimestamp(6)),
+            app(FindExceptionAction::class)($scope, md5('1'), $execution, (int) now()->getPreciseTimestamp(6))['frames'],
         ];
     };
     $none = ['rows' => [], 'total' => 0];
@@ -225,6 +227,27 @@ it('says what ran an event, what an execution ran and where an exception came fr
         ->and($ranRequests['rows'][0])->toMatchArray(['label' => 'own', 'total' => 2])
         ->and($frames[0]['file'])->toBe('own')
         ->and($read($other, 'other')[0]['rows'][0])->toMatchArray(['total' => 3, 'group' => md5('other')]);
+});
+
+it('finds a log line in one environment only, also when another has one at the same moment', function (): void {
+    $this->travelTo(now()->setTime(12, 30, 30));
+    [$own, $other] = Environment::factory()->count(2)->create();
+    $execution = (string) Str::uuid7(now());
+    $store = fn (Environment $environment, string $message) => app(ClickHouse::class)->insert('log_events', [[
+        'environment_uuid' => $environment->uuid, 'execution_id' => $execution, 'message' => $message,
+        'timestamp' => now()->format('Y-m-d H:i:s.u'),
+    ]], Str::uuid7().':log_events');
+    $read = fn (Environment $environment, int $position = 0): ?string => app(FindLogLineAction::class)(
+        EventScope::forEnvironment($environment),
+        ExecutionIdDto::from($execution),
+        OpenLogLineDto::from(OpenLogLineDto::idOf((int) now()->getPreciseTimestamp(6), $position)),
+    )['message'] ?? null;
+
+    $store($other, 'other');
+    expect($read($own))->toBeNull()->and($read($other))->toBe('other');
+
+    $store($own, 'own');
+    expect($read($own))->toBe('own')->and($read($own, 1))->toBeNull()->and($read($other, 1))->toBeNull();
 });
 
 it('reads a user of one environment only, also when another has the same id', function (Period $period): void {

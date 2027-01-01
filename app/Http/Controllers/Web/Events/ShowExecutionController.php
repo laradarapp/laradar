@@ -36,7 +36,7 @@ final class ShowExecutionController extends Controller
                 EventScope::forEnvironment($environment),
                 $execution,
                 $request->period(),
-                $request->openException('[0-9a-f]{32}'),
+                $request->openException('[0-9a-f]{32}') ?? $request->openLogLine(),
             ),
         ]);
     }

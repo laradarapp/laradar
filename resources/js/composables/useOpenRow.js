@@ -1,4 +1,4 @@
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useEventQuery } from './useEventQuery.js';
 import { useFiguresRequest } from './useFiguresRequest.js';
 import { useHandover } from './useKept.js';
@@ -48,6 +48,16 @@ export function useOpenRow(props) {
         hasFailed.value = false;
         eventQuery.open(id, { onSuccess: forgetClick });
     }
+
+    // Escape in the table, or where nothing has the focus, as after a click on a row. Elsewhere it is for a menu or the search.
+    function closeOnEscape({ key, target }) {
+        if (key === 'Escape' && open.value !== null && (target === document.body || target.closest?.('table'))) {
+            show(null);
+        }
+    }
+
+    onMounted(() => document.addEventListener('keydown', closeOnEscape));
+    onBeforeUnmount(() => document.removeEventListener('keydown', closeOnEscape));
 
     return {
         isOpen: (id) => id === open.value,

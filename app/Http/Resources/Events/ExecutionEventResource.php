@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Resources\Events;
 
 use App\DTOs\Events\OpenExceptionDto;
+use App\DTOs\Events\OpenLogLineDto;
 use Illuminate\Http\Request;
 
 /**
@@ -27,8 +28,21 @@ final class ExecutionEventResource extends EventResource
             'group' => $this->resource['group'] === '' ? null : $this->resource['group'],
             // Of a queued job, unless nobody can know them.
             'attempts' => $this->resource['attempts'],
-            // What opens the stack trace of an exception.
-            'open' => $this->resource['moment'] === null ? null : OpenExceptionDto::idOf($this->resource['group'], $this->resource['moment']),
+            'open' => $this->openId(),
         ];
+    }
+
+    /**
+     * What opens the stack trace of an exception, or the whole of a log line.
+     */
+    private function openId(): ?string
+    {
+        ['kind' => $kind, 'moment' => $moment] = $this->resource;
+
+        return match ($kind) {
+            'exception' => OpenExceptionDto::idOf($this->resource['group'], $moment),
+            'log' => OpenLogLineDto::idOf($moment, $this->resource['position']),
+            default => null,
+        };
     }
 }

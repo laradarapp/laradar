@@ -93,6 +93,7 @@ async function finish() {
 const tryAgain = () => click(mounted.all('button').find(({ children }) => children.some(({ text }) => text.includes('Try again'))));
 
 beforeEach(() => {
+    vi.stubGlobal('document', Object.assign(new EventTarget(), { body: {} }));
     router.get.mockClear();
     router.visit.mockClear();
 });
@@ -118,6 +119,26 @@ it('opens a row at once, with one visit, and closes it with a second click', asy
     await answer({ query: { open: null } });
     expect(openRows()).toEqual([]);
     expect(mounted.text()).not.toContain('could not').not.toContain('failed');
+});
+
+it('closes the open row with Escape, unless the key is for something else', async () => {
+    await open({ open: 'a1' }, { opened: openedOf('a1', 1) });
+    const press = async (key, target) => {
+        document.dispatchEvent(Object.defineProperty(Object.assign(new Event('keydown'), { key }), 'target', { value: target }));
+        await nextTick();
+    };
+    await press('Escape', { closest: () => null });
+    await press('Enter', document.body);
+    expect(openRows()).toEqual(['/a']);
+
+    await press('Escape', { closest: (selector) => selector === 'table' });
+    expect(openRows()).toEqual([]);
+    expect(visits()).toHaveLength(1);
+
+    // Nothing is open.
+    await press('Escape', document.body);
+    expect(visits()).toHaveLength(1);
+    mounted.unmount();
 });
 
 it('leaves the row as it is after a click on a link in it', async () => {
@@ -278,6 +299,32 @@ it('opens the stack trace of an exception of a group, and nothing for one that h
     await tryAgain();
     await answer({ query: { open: 'e1.5' }, opened: { id: 'e1.5', frames } });
     expect(mounted.text()).toContain('Cart->total').toContain('app/Cart.php:88');
+});
+
+it('opens one log line or exception of a timeline at a time', async () => {
+    const line = { offset: 1, kind: 'log', label: 'Same', detail: 'error', duration: null, group: null, attempts: null, open: 'log.5.0' };
+    const rows = [line, { ...line, open: 'log.5.1' }, { ...line, kind: 'exception', label: 'LogicException', group: 'g1', open: 'g1.5' }];
+    await open({}, { period: '7D', execution: { id: 'e1', type: null }, timeline: { rows, total: 3 } }, Execution);
+    const buttons = () => mounted.all('button').filter((button) => button.props['aria-label']);
+    const expanded = () => buttons().map(({ props }) => props['aria-expanded']);
+    expect(buttons().map(({ props }) => props['aria-label'])).toEqual(['Log line Same', 'Log line Same', 'Stack trace of LogicException']);
+
+    await click(buttons()[1]);
+    expect(expanded()).toEqual([false, true, false]);
+    expect(visits()).toEqual([['/environments/abc/requests?period=7D&page=2&open=log.5.1', ['opened', 'query']]]);
+    await finish();
+    expect(mounted.text()).toContain('The request for this log line failed.');
+
+    await tryAgain();
+    const stored = { time: lastSeen, level: 'error', message: 'Same, and the rest of it', context: [] };
+    await answer({ query: { open: 'log.5.1' }, opened: { id: 'log.5.1', line: stored } });
+    expect(mounted.text()).toContain('Same, and the rest of it').toContain('This line has no context.');
+
+    await click(buttons()[2]);
+    expect(expanded()).toEqual([false, false, true]);
+    expect(mounted.text()).not.toContain('the rest of it');
+    await answer({ query: { open: 'g1.5' }, opened: { id: 'g1.5', message: 'No total for this cart', frames } });
+    expect(mounted.text()).toContain('No total for this cart').toContain('Cart->total');
 });
 
 it('opens the stack trace of an exception in a timeline, and no other line', async () => {

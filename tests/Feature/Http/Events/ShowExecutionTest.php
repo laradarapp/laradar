@@ -68,7 +68,7 @@ it('shows what an execution was, and what was recorded during it', function (str
         ->and($timeline['rows'][0]['group'])->toMatch('/^[0-9a-f]{32}$/')
         ->and(array_map(fn (array $row): array => array_diff_key($row, ['group' => 0]), $timeline['rows']))->toBe([
             ['offset' => 340, 'kind' => 'query', 'label' => 'select 1', 'detail' => 'pgsql', 'duration' => 90, 'attempts' => null, 'open' => null],
-            ['offset' => 341, 'kind' => 'log', 'label' => 'Done', 'detail' => 'info', 'duration' => null, 'attempts' => null, 'open' => null],
+            ['offset' => 341, 'kind' => 'log', 'label' => 'Done', 'detail' => 'info', 'duration' => null, 'attempts' => null, 'open' => 'log.'.($start + 341).'.0'],
         ])
         ->and($timeline['rows'][1]['group'])->toBeNull();
 })->with([
@@ -88,32 +88,90 @@ it('shows what an execution was, and what was recorded during it', function (str
     ],
 ]);
 
-it('opens the stack trace of an exception by the id that its line has', function (): void {
+it('opens the message and the stack trace of an exception by the id that its line has', function (): void {
     $id = ($this->id)();
     $moment = (int) now()->getPreciseTimestamp(6) + 7;
     $frames = [['file' => 'vendor/a/b.php', 'line' => 3, 'class' => '', 'function' => '{closure}']];
+    // Longer than what the line itself has of it.
+    $message = str_repeat('é', 600);
     storeRecords($this->environment, [
         eventRecord('query', ['execution_id' => $id]),
-        eventRecord('exception', ['execution_id' => $id, 'timestamp' => $moment, 'frames' => $frames]),
-        eventRecord('exception', ['execution_id' => $id, 'timestamp' => $moment + 1, 'frames' => null]),
+        eventRecord('exception', ['execution_id' => $id, 'timestamp' => $moment, 'message' => $message, 'frames' => $frames]),
+        eventRecord('exception', ['execution_id' => $id, 'timestamp' => $moment + 1, 'message' => 'Older', 'frames' => null]),
     ]);
 
     [$open, $older] = array_values(array_filter(array_column(($this->show)($id)['timeline']['rows'], 'open')));
     expect($open)->toMatch("/^[0-9a-f]{32}\.{$moment}$/")
         ->and(eventPage($this->user, ($this->url)($id, "?open={$open}"), 'opened'))
-        ->toMatchArray(['query' => ['open' => $open], 'opened' => ['id' => $open, 'frames' => $frames]])
-        ->and(eventPage($this->user, ($this->url)($id, "?open={$older}"), 'opened')['opened'])->toBe(['id' => $older, 'frames' => []]);
+        ->toMatchArray(['query' => ['open' => $open], 'opened' => ['id' => $open, 'message' => $message, 'frames' => $frames]])
+        ->and(eventPage($this->user, ($this->url)($id, "?open={$older}"), 'opened')['opened'])->toBe(['id' => $older, 'message' => 'Older', 'frames' => []]);
 
     // The same line of an execution in another environment.
     $other = Environment::factory()->for($this->environment->team)->create();
-    expect(eventPage($this->user, "/environments/{$other->uuid}/executions/{$id}?open={$open}", 'opened')['opened']['frames'])->toBe([]);
+    expect(eventPage($this->user, "/environments/{$other->uuid}/executions/{$id}?open={$open}", 'opened')['opened'])
+        ->toBe(['id' => $open, 'message' => null, 'frames' => []]);
 });
+
+it('opens the whole of a log line, also when others look the same', function (): void {
+    $id = ($this->id)();
+    $moment = (int) now()->getPreciseTimestamp(6) + 7;
+    $long = str_repeat('é', 600);
+    $log = fn (string $message, array $context, int $after = 0, string $level = 'error'): string => eventRecord('log', [
+        'execution_id' => $id, 'timestamp' => $moment + $after, 'level' => $level, 'message' => $message, 'context' => $context,
+        'execution_type' => 'command', 'execution_name' => 'orders:export',
+    ]);
+    storeRecords($this->environment, [
+        // The timeline cuts these two to the same text, and the next two differ in the level or the context alone.
+        $log("{$long}a", ['n' => 1]),
+        $log("{$long}b", ['n' => 2]),
+        $log('Same', ['n' => 3]),
+        $log('Same', ['n' => 4]),
+        $log('Same', ['n' => 5], level: 'info'),
+        $log("SQLSTATE[HY000]\n  insert", ['user' => ['id' => 7, 'token' => '[redacted]']], after: 1),
+        eventRecord('log', ['execution_id' => ($this->id)(), 'timestamp' => $moment, 'message' => 'Of another execution']),
+    ]);
+    $open = fn (string $line, ?Environment $environment = null): array => eventPage(
+        $this->user, '/environments/'.($environment ?? $this->environment)->uuid."/executions/{$id}?open={$line}", 'opened',
+    );
+
+    $rows = ($this->show)($id)['timeline']['rows'];
+    $ids = array_column($rows, 'open');
+    expect($ids)->toBe([...array_map(fn (int $position): string => "log.{$moment}.{$position}", range(0, 4)), 'log.'.($moment + 1).'.0']);
+
+    $lines = array_map(fn (string $line): array => $open($line)['opened']['line'], $ids);
+    // Each line opens as what it shows, and none twice.
+    expect(array_map(fn (array $line): array => [mb_substr($line['message'], 0, 500), $line['level']], $lines))
+        ->toBe(array_map(fn (array $row): array => [$row['label'], $row['detail']], $rows))
+        ->and(collect($lines)->take(5)->pluck('context.0.value')->sort()->values()->all())->toBe(['1', '2', '3', '4', '5'])
+        ->and($open($ids[5]))->toMatchArray(['query' => ['open' => $ids[5]], 'opened' => ['id' => $ids[5], 'line' => [
+            'time' => now()->addMicroseconds(8)->format('Y-m-d\TH:i:s.u\Z'),
+            'level' => 'error',
+            'message' => "SQLSTATE[HY000]\n  insert",
+            'context' => [['key' => 'user.id', 'value' => '7'], ['key' => 'user.token', 'value' => '[redacted]']],
+            'execution' => $id,
+            'execution_type' => 'command',
+            'execution_name' => 'orders:export',
+        ]]]);
+
+    // A place after the last one, and the same line of an execution in another environment.
+    $other = Environment::factory()->for($this->environment->team)->create();
+    expect($open("log.{$moment}.5")['opened'])->toBe(['id' => "log.{$moment}.5", 'line' => null])
+        ->and($open($ids[5], $other)['opened'])->toBe(['id' => $ids[5], 'line' => null]);
+});
+
+it('says that an open line is unavailable when ClickHouse is unreachable', function (string $open): void {
+    ($this->unreachable)();
+
+    expect(eventPage($this->user, ($this->url)(($this->id)(), "?open={$open}"), 'opened'))
+        ->toMatchArray(['query' => ['open' => $open], 'opened' => null]);
+    Exceptions::assertReportedCount(1);
+})->with(['log line' => 'log.1798600000000000.0', 'exception' => md5('1').'.1']);
 
 it('ignores an open line that is no such id', function (string $open): void {
     $page = $this->actingAs($this->user)->get(($this->url)(($this->id)(), "?open={$open}"))->viewData('page');
 
     expect($page['props']['query'])->toBe(['open' => null])->and($page['deferredProps'])->not->toHaveKey('opened');
-})->with(['', md5('1'), '01a2c14b-f42b-7c31-9e0b-5d2f7a4486c1.1', md5('1').'.x']);
+})->with(['', md5('1'), '01a2c14b-f42b-7c31-9e0b-5d2f7a4486c1.1', md5('1').'.x', 'log.1', 'log.1.x', 'log.1.0000', 'log.12345678901234567.0', 'log.-1.0']);
 
 it('links a queued job with its attempts, in both directions', function (): void {
     [$request, $first, $last] = [($this->id)(), ($this->id)(), ($this->id)()];
@@ -205,10 +263,13 @@ it('refuses a non-member, also when only the timeline is asked for', function ()
         'X-Inertia-Partial-Component' => 'Events/Execution',
         'X-Inertia-Partial-Data' => 'execution,timeline',
     ])->assertForbidden();
-    $this->get($url.'?open='.md5('1').'.1', [
-        'X-Inertia' => 'true',
-        'X-Inertia-Version' => app(HandleInertiaRequests::class)->version(request()),
-        'X-Inertia-Partial-Component' => 'Events/Execution',
-        'X-Inertia-Partial-Data' => 'opened',
-    ])->assertForbidden();
+
+    foreach ([md5('1').'.1', 'log.1.0'] as $open) {
+        $this->get("{$url}?open={$open}", [
+            'X-Inertia' => 'true',
+            'X-Inertia-Version' => app(HandleInertiaRequests::class)->version(request()),
+            'X-Inertia-Partial-Component' => 'Events/Execution',
+            'X-Inertia-Partial-Data' => 'opened',
+        ])->assertForbidden();
+    }
 });

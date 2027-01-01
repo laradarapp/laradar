@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
 import AppFiguresError from '@/Components/AppFiguresError.vue';
 import AppLoading from '@/Components/AppLoading.vue';
+import AppLogLine from '@/Components/AppLogLine.vue';
 import AppPageHeader from '@/Components/AppPageHeader.vue';
 import AppStackTrace from '@/Components/AppStackTrace.vue';
 import AppSummaryStrip from '@/Components/AppSummaryStrip.vue';
@@ -29,14 +30,14 @@ defineOptions({ inheritAttrs: false });
 const props = defineProps({
     // of the pages that this one leads to, such as "24H"
     period: { type: String, required: true },
-    // { open }: the exception whose stack trace is shown, or null
+    // { open }: the exception or log line that is open, or null
     query: { type: Object, required: true },
     // These two arrive after the page, together. Each is null when ClickHouse is unavailable. An execution without a type has
     // no record of its own.
     execution: { type: [Object, null], default: undefined },
     // { rows, total }
     timeline: { type: [Object, null], default: undefined },
-    // { id, frames } of the open exception, if there is one
+    // { id, message, frames } of an open exception, or { id, line } of an open log line
     opened: { type: [Object, null], default: undefined },
 });
 
@@ -70,7 +71,7 @@ const back = computed(() =>
 
 const total = computed(() => shown.value.execution.duration);
 const rows = computed(() => shown.value.timeline.rows.map((line, id) => ({ id, ...line, bar: placeLine(line, total.value) })));
-const openLabel = ({ open, label }) => (open ? `Stack trace of ${label}` : null);
+const openLabel = ({ kind, open, label }) => (open ? `${kind === 'log' ? 'Log line' : 'Stack trace of'} ${label}` : null);
 const count = computed(() =>
     shown.value.timeline.total > rows.value.length
         ? `The first ${formatCount(rows.value.length)} of ${formatCount(shown.value.timeline.total)}`
@@ -140,8 +141,14 @@ const barColour = (kind) => (kind === 'exception' ? 'bg-error' : 'bg-chart-bar')
                         <p class="text-xs text-ink-muted">{{ count }}</p>
                     </div>
                 </template>
-                <template #detail>
-                    <AppStackTrace :opened="openRow.opened" :has-failed="openRow.hasFailed" :is-old="openRow.isOld" @retry="retry" />
+                <template #detail="{ row }">
+                    <component
+                        :is="row.kind === 'log' ? AppLogLine : AppStackTrace"
+                        :opened="openRow.opened"
+                        :has-failed="openRow.hasFailed"
+                        :is-old="openRow.isOld"
+                        @retry="retry"
+                    />
                 </template>
                 <template #label="{ row }">
                     <span class="flex items-baseline gap-3" :class="{ 'pt-2': row.attempts }">

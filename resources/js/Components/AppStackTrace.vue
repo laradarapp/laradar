@@ -1,13 +1,13 @@
 <script setup>
 import { computed } from 'vue';
 import AppBadge from '@/Components/AppBadge.vue';
-import AppButton from '@/Components/AppButton.vue';
 import AppLoading from '@/Components/AppLoading.vue';
+import AppOpenedError from '@/Components/AppOpenedError.vue';
 import { describeFrame } from '@/composables/frames.js';
 import { useDelayed } from '@/composables/useDelayed.js';
 
 const props = defineProps({
-    // { id, frames } of the open row. undefined while it loads, null when ClickHouse is unavailable
+    // { id, message, frames } of the open row. The message is null if the exception is not stored. undefined while it loads, null when ClickHouse is unavailable
     opened: { type: [Object, null], default: undefined },
     // whether the request for it ended without it
     hasFailed: { type: Boolean, default: false },
@@ -23,6 +23,8 @@ const frames = computed(() => props.opened?.frames.map(describeFrame));
 
 <template>
     <div class="border-t border-line bg-page text-xs" :class="{ 'is-old': isDimmed }" :inert="isOld">
+        <!-- The row above has only its beginning. -->
+        <p v-if="opened?.message" class="border-b border-line p-4 text-[13px] break-words whitespace-pre-wrap">{{ opened.message }}</p>
         <p v-if="frames?.length === 0" class="p-4 text-ink-muted">No stack trace was recorded. An older laradar-beacon does not record any.</p>
         <!-- Fifty frames at most. The whole of it can be reached with the keyboard too. -->
         <ol
@@ -44,16 +46,7 @@ const frames = computed(() => props.opened?.frames.map(describeFrame));
                 <AppBadge v-if="frame.isApp" class="shrink-0 font-sans">App</AppBadge>
             </li>
         </ol>
-        <div v-else-if="hasFailed || opened === null" class="flex h-32 flex-col items-center justify-center gap-3" role="alert">
-            <p class="text-ink-muted">
-                {{
-                    hasFailed
-                        ? 'The request for this stack trace failed.'
-                        : 'Laradar cannot reach its event storage, so there is no stack trace to show. New events are still being accepted.'
-                }}
-            </p>
-            <AppButton variant="secondary" size="small" @click="$emit('retry')">Try again</AppButton>
-        </div>
+        <AppOpenedError v-else-if="hasFailed || opened === null" noun="stack trace" :has-failed="hasFailed" @retry="$emit('retry')" />
         <AppLoading v-else class="h-32" />
     </div>
 </template>

@@ -19,8 +19,14 @@ it('shows the frames in order, and which are the application', async () => {
     expect(lines[1]).toContain('B-&gt;run').toContain('vendor/a/b.php:3').not.toContain('>App<');
 });
 
+it('shows the whole message above them, also without any', async () => {
+    const message = 'No stock\n  <b>';
+    expect(await render({ opened: { id: 'a', message, frames } })).toMatch(/whitespace-pre-wrap">No stock\n {2}&lt;b&gt;<\/p>.*<ol/s);
+    expect(await render({ opened: { id: 'a', message, frames: [] } })).toMatch(/No stock.*No stack trace was recorded/s);
+});
+
 it.each([
-    [{ opened: { id: 'a', frames: [] } }, 'No stack trace was recorded'],
+    [{ opened: { id: 'a', message: null, frames: [] } }, 'No stack trace was recorded'],
     [{ opened: null }, 'cannot reach its event storage'],
     [{ hasFailed: true }, 'The request for this stack trace failed.'],
     [{}, 'role="status"'],

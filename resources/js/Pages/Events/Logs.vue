@@ -4,11 +4,12 @@ import { Link, usePage } from '@inertiajs/vue3';
 import { ChevronDown, ChevronRight } from '@lucide/vue';
 import AppEventPage from '@/Components/AppEventPage.vue';
 import AppFigureCard from '@/Components/AppFigureCard.vue';
+import AppLogContext from '@/Components/AppLogContext.vue';
+import AppLogLevel from '@/Components/AppLogLevel.vue';
 import AppTable from '@/Components/AppTable.vue';
 import AppSelect from '@/Components/Form/AppSelect.vue';
 import { executionHref, executionName, shortExecutionName } from '@/composables/execution.js';
 import { formatExactTime } from '@/composables/formatTime.js';
-import { classOfLevel } from '@/composables/logLevels.js';
 import { periods as names } from '@/composables/periods.js';
 import { onVisitEnd } from '@/composables/useEventQuery.js';
 import { useKept } from '@/composables/useKept.js';
@@ -42,8 +43,6 @@ const columns = [
     { key: 'message', label: 'Message', takesRest: true },
     { key: 'execution_name', label: 'Written during', canBeLong: true },
 ];
-
-const dots = { error: 'bg-error', warning: 'bg-warning', info: 'bg-ink-muted' };
 
 // A line has no id, and two can be equal in every field, so it is known by its place on the page.
 const rows = computed(() => shown.value.table.rows.map((row, id) => ({ id, ...row })));
@@ -83,8 +82,6 @@ const empty = computed(() => {
 
     return search === '' ? 'No line of this level in this period.' : 'No line of this level matches this search.';
 });
-
-const dotOf = (level) => (level.toLowerCase() === 'debug' ? 'bg-ink-faint' : dots[classOfLevel(level)]);
 
 const capitalise = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -154,13 +151,7 @@ const choices = computed(() => [{ value: '', label: 'All levels' }, ...props.lev
                 </time>
             </template>
             <template #level="{ row }">
-                <span
-                    class="flex items-center gap-2 text-xs font-medium"
-                    :class="classOfLevel(row.level) === 'info' ? 'text-ink-muted' : 'text-ink'"
-                >
-                    <span class="size-1.5 shrink-0 rounded-full" :class="dotOf(row.level)" aria-hidden="true" />
-                    <span class="truncate">{{ capitalise(row.level) }}</span>
-                </span>
+                <AppLogLevel :level="row.level" />
             </template>
             <template #message="{ row }">
                 <span :class="open.has(row.id) ? 'break-words whitespace-pre-wrap' : 'block truncate'" :title="row.message">{{
@@ -184,15 +175,7 @@ const choices = computed(() => [{ value: '', label: 'All levels' }, ...props.lev
                         >
                         <template v-else>{{ executionName(row.execution_type, row.execution_name) }}</template>
                     </p>
-                    <h3 class="font-medium text-ink-secondary">Context</h3>
-                    <p v-if="row.context === null" class="text-ink-muted">This context cannot be read.</p>
-                    <p v-else-if="row.context.length === 0" class="text-ink-muted">This line has no context.</p>
-                    <dl v-else class="flex flex-col gap-1.5 font-mono">
-                        <div v-for="({ key, value }, index) in row.context" :key="index" class="flex gap-3">
-                            <dt class="w-37.5 shrink-0 break-words text-ink-muted">{{ key }}</dt>
-                            <dd class="min-w-0 break-words whitespace-pre-wrap">{{ value }}</dd>
-                        </div>
-                    </dl>
+                    <AppLogContext :context="row.context" />
                 </div>
             </template>
         </AppTable>

@@ -96,7 +96,7 @@ const hasPlace = () => mounted.all('div').some(({ props }) => props.role === 'st
 beforeEach(() => {
     vi.useFakeTimers({ now: new Date('2026-12-30T12:00:00Z') });
     current = shallowReactive({ visit: { component: { render: () => null }, key: 0, props: {} } });
-    vi.stubGlobal('document', { activeElement: null });
+    vi.stubGlobal('document', Object.assign(new EventTarget(), { activeElement: null }));
     mounted = mount({ render: () => h(current.visit.component, { key: current.visit.key, ...current.visit.props }) });
 });
 

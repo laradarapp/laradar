@@ -30,7 +30,7 @@ final readonly class BuildGroupPageAction
         private ListGroupEventsAction $listEvents,
         private ListCallersAction $listCallers,
         private ListWorkAction $listWork,
-        private FindFramesAction $findFrames,
+        private FindExceptionAction $findException,
     ) {}
 
     /**
@@ -71,7 +71,7 @@ final readonly class BuildGroupPageAction
             ...($this->deferFigures)($this->work($scope, $definition, $group, $table->window), 'work'),
             ...($open === null ? [] : ($this->deferFigures)([
                 'opened' => fn (): array => [
-                    'id' => $open->id, 'frames' => ($this->findFrames)($scope, $group, execution: $open->key, moment: $open->moment),
+                    'id' => $open->id, ...($this->findException)($scope, $group, execution: $open->key, moment: $open->moment),
                 ],
             ], 'opened')),
         ];

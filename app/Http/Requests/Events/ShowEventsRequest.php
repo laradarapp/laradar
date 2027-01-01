@@ -6,6 +6,7 @@ namespace App\Http\Requests\Events;
 
 use App\DTOs\Events\EventPageQueryDto;
 use App\DTOs\Events\OpenExceptionDto;
+use App\DTOs\Events\OpenLogLineDto;
 use App\DTOs\Events\TableQueryDto;
 use App\Enums\Period;
 use App\Services\ClickHouse\Definitions\EventDefinition;
@@ -37,7 +38,7 @@ final class ShowEventsRequest extends FormRequest
     }
 
     /**
-     * The page of an execution has only this and an open exception.
+     * The page of an execution has only this and an open line.
      */
     public function period(): Period
     {
@@ -95,6 +96,14 @@ final class ShowEventsRequest extends FormRequest
     public function openException(string $pattern): ?OpenExceptionDto
     {
         return OpenExceptionDto::from($this->text('open'), $pattern);
+    }
+
+    /**
+     * The log line that is open on the page of its execution.
+     */
+    public function openLogLine(): ?OpenLogLineDto
+    {
+        return OpenLogLineDto::from($this->text('open'));
     }
 
     /**

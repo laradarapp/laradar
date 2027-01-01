@@ -50,7 +50,9 @@ final readonly class ListExecutionEventsAction
      *                                                             the start of the execution or, where that is unknown, from
      *                                                             the first event. It is never below 0. `attempts` is null for
      *                                                             all but a queued job, and for one whose id is unusable.
-     *                                                             `moment` is null for all but an exception
+     *                                                             `moment` is null for all but an exception and a log line,
+     *                                                             `position` for all but a log line, whose place it is among
+     *                                                             those of the same moment
      */
     public function __invoke(EventScope $scope, ExecutionIdDto $id, ?array $execution): array
     {
@@ -60,18 +62,33 @@ final readonly class ListExecutionEventsAction
         $origin = isset($execution['duration']) ? $execution['moment'] : $rows[0]['moment'] ?? 0;
 
         $attempts = $this->attempts($scope, $rows);
+        $positions = [];
 
         return [
-            'rows' => array_map(fn (array $row): array => [
-                // Two clocks can differ by a few microseconds.
-                'offset' => max(0, $row['moment'] - $origin),
-                ...array_diff_key($row, ['moment' => 0, 'job_id' => 0]),
-                // With it, the stack trace is found.
-                'moment' => $row['kind'] === 'exception' ? $row['moment'] : null,
-                'attempts' => $attempts[$row['job_id']] ?? null,
-            ], $rows),
+            'rows' => array_map(function (array $row) use ($origin, $attempts, &$positions): array {
+                $isLog = $row['kind'] === 'log';
+                $positions[$row['moment']] ??= 0;
+
+                return [
+                    // Two clocks can differ by a few microseconds.
+                    'offset' => max(0, $row['moment'] - $origin),
+                    ...array_diff_key($row, ['moment' => 0, 'job_id' => 0]),
+                    // With these, what an open line shows is found.
+                    'moment' => $isLog || $row['kind'] === 'exception' ? $row['moment'] : null,
+                    'position' => $isLog ? $positions[$row['moment']]++ : null,
+                    'attempts' => $attempts[$row['job_id']] ?? null,
+                ];
+            }, $rows),
             'total' => count($rows) < self::LIMIT ? count($rows) : $this->total($scope, $values),
         ];
+    }
+
+    /**
+     * @return string the SQL of a label or a detail, as the timeline has it
+     */
+    public static function cut(string $column): string
+    {
+        return "substringUTF8({$column}, 1, 500)";
     }
 
     /**
@@ -84,7 +101,8 @@ final readonly class ListExecutionEventsAction
             $scope,
             $this->events(),
             ['r.kind', 'toUnixTimestamp64Micro(r.timestamp) AS moment', 'r.duration', 'r.label', 'r.detail', 'r.hash AS group', 'r.job_id'],
-            'ORDER BY r.timestamp, r.kind, r.label LIMIT '.self::LIMIT,
+            // FindLogLineAction finds a line by this order.
+            'ORDER BY r.timestamp, r.kind, r.label, r.detail LIMIT '.self::LIMIT,
             $values,
         );
     }
@@ -118,8 +136,8 @@ final readonly class ListExecutionEventsAction
         $parts = array_map(function (array $columns, string $table): string {
             [$kind, $label, $detail, $hash, $duration, $jobId] = $columns;
 
-            return "SELECT environment_uuid, timestamp, {$kind} AS kind, substringUTF8({$label}, 1, 500) AS label, "
-                ."substringUTF8({$detail}, 1, 500) AS detail, {$hash} AS hash, {$duration} AS duration, {$jobId} AS job_id FROM {$table} ".self::CONDITION;
+            return "SELECT environment_uuid, timestamp, {$kind} AS kind, ".self::cut($label).' AS label, '
+                .self::cut($detail)." AS detail, {$hash} AS hash, {$duration} AS duration, {$jobId} AS job_id FROM {$table} ".self::CONDITION;
         }, self::TABLES, array_keys(self::TABLES));
 
         return '('.implode(' UNION ALL ', $parts).') AS r';
