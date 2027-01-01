@@ -10,7 +10,7 @@ const inFlight = vi.hoisted(() => ({}));
 
 vi.mock('@inertiajs/vue3', () => ({
     Head: { render: () => null },
-    Link: { render: () => null },
+    Link: { props: ['href'], render: () => null },
     router: {
         on(name, listener) {
             (listeners[name] ??= new Set()).add(listener);
@@ -152,6 +152,21 @@ it('keeps a search that is loading when a level is chosen', () => {
     choose(mounted, 'error');
 
     expect(visited()).toEqual(['/logs?period=7D&search=foo', '/logs?period=7D&search=foo&level=error']);
+});
+
+it('leads to another period with the search and the level that are loading', async () => {
+    vi.useFakeTimers();
+    const { mounted } = show();
+    type(mounted, 'foo');
+    vi.advanceTimersByTime(300);
+    choose(mounted, 'error');
+    await nextTick();
+
+    const link = () => mounted.vnodes().find(({ props }) => props?.title === 'Last 24 hours').props.href;
+    expect(link()).toBe('/logs?period=24H&search=foo&level=error');
+
+    await finish();
+    expect(link()).toBe('/logs?period=24H');
 });
 
 it('keeps a level that is loading when something is searched', async () => {

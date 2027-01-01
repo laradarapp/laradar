@@ -1,4 +1,4 @@
-import { onScopeDispose, ref } from 'vue';
+import { onScopeDispose, ref, shallowRef } from 'vue';
 import { router, usePage } from '@inertiajs/vue3';
 import { changeQuery } from '@/composables/changeQuery.js';
 
@@ -12,12 +12,26 @@ export const typed = ref({});
 
 /**
  * The visit that is still loading, as { url, only, replace }. The address of the page changes only with its answer, and
- * the next visit interrupts it, so that one has to ask for the same and more. All tables of a page share it.
+ * the next visit interrupts it, so that one has to ask for the same and more. All tables of a page share it, and the links
+ * to another period follow it.
  */
-let pending = null;
+const pending = shallowRef(null);
 
 /** The first page of every list, as a change of the query string: the page of one user has two of them. */
-export const firstPages = { page: null, exceptions_page: null };
+const firstPages = { page: null, exceptions_page: null };
+
+/**
+ * Where a link to another period leads: to the same view, with every change that is still typed or loading. Only the open row
+ * is that of the page, as if nothing were loading.
+ *
+ * @param {string} url of the page
+ * @param {string} period
+ */
+export function periodHref(url, period) {
+    const open = new URLSearchParams(url.split('?')[1]).get('open');
+
+    return changeQuery(pending.value?.url ?? url, { ...typed.value, ...firstPages, open, period });
+}
 
 /**
  * Searches, filters, sorts and pages the table of an event page, and opens a row of it. Each writes to the query string, so
@@ -36,17 +50,17 @@ export function useEventQuery({ prop = 'table', page: pageParameter = 'page' } =
     }
 
     function visit(changes, options = {}) {
-        const url = changeQuery(pending?.url ?? page.url, { [pageParameter]: null, open: null, ...typed.value, ...changes });
+        const url = changeQuery(pending.value?.url ?? page.url, { [pageParameter]: null, open: null, ...typed.value, ...changes });
         // The row that was about to open closes again with any other change.
-        const unanswered = (pending?.only ?? []).filter((name) => name !== 'opened' || changes.open);
+        const unanswered = (pending.value?.only ?? []).filter((name) => name !== 'opened' || changes.open);
         const current = {
             url,
             only: [...new Set([...(options.only ?? [prop, 'query']), ...unanswered])],
             // A change that "back" would undo keeps its place in the history.
-            replace: options.replace === true && pending?.replace !== false,
+            replace: options.replace === true && pending.value?.replace !== false,
         };
         forget();
-        pending = current;
+        pending.value = current;
 
         router.get(url, {}, {
             preserveState: true,
@@ -56,8 +70,8 @@ export function useEventQuery({ prop = 'table', page: pageParameter = 'page' } =
             replace: current.replace,
             onFinish() {
                 // One that was interrupted ends after the next has begun.
-                if (pending === current) {
-                    pending = null;
+                if (pending.value === current) {
+                    pending.value = null;
                 }
             },
         });
@@ -96,7 +110,7 @@ export function useEventQuery({ prop = 'table', page: pageParameter = 'page' } =
          */
         open(id, options = {}) {
             const isSearching = typed.value.search !== undefined;
-            const number = new URLSearchParams((pending?.url ?? page.url).split('?')[1]).get(pageParameter);
+            const number = new URLSearchParams((pending.value?.url ?? page.url).split('?')[1]).get(pageParameter);
 
             // A search that still waits is made along with it, or the address and the table would disagree.
             visit(

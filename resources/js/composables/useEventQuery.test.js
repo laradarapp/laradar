@@ -1,7 +1,7 @@
 import { effectScope } from 'vue';
 import { router } from '@inertiajs/vue3';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { typed, useEventQuery } from './useEventQuery.js';
+import { periodHref, typed, useEventQuery } from './useEventQuery.js';
 
 const listeners = vi.hoisted(() => ({}));
 
@@ -237,4 +237,49 @@ it('opens a row of a table that is loading on the page that is coming, and no lo
         ['/requests?period=7D&search=old&sort=p95&direction=asc&page=4&open=b2', ['opened', 'query', 'table']],
         ['/requests?period=7D&search=old&sort=total&direction=desc', ['table', 'query']],
     ]);
+});
+
+it.each([
+    ['search', () => query.search('new'), 'search=new&sort=p95&direction=asc'],
+    ['order', () => query.sort('total', true), 'search=old&sort=total&direction=desc'],
+    ['level', () => query.filter({ level: 'error' }), 'search=old&sort=p95&direction=asc&level=error'],
+    ['page', () => query.goTo(4), 'search=old&sort=p95&direction=asc'],
+])('leads to another period with a %s that is loading, and without a page', (_, change, expected) => {
+    page.url = page.url.replace('&open=a1', '');
+    change();
+    vi.advanceTimersByTime(300);
+    expect(router.get).toHaveBeenCalledOnce();
+
+    expect(periodHref(page.url, '24H')).toBe(`/requests?period=24H&${expected}`);
+});
+
+it('leads to another period with the search that is being typed, not with the one that is loading', () => {
+    query.search('new');
+    vi.advanceTimersByTime(300);
+    query.search('newer');
+
+    expect(periodHref(page.url, '24H')).toContain('&search=newer&');
+});
+
+it('leads to another period from the address of the page once nothing is loading', () => {
+    query.sort('total', true);
+    finish('/requests?period=7D&sort=total&direction=desc');
+    expect(periodHref(page.url, '24H')).toBe('/requests?period=24H&sort=total&direction=desc');
+
+    query.filter({ level: 'error' });
+    // It failed.
+    finish();
+    expect(periodHref(page.url, '24H')).toBe('/requests?period=24H&sort=total&direction=desc');
+});
+
+it('leads to another period with the row that is open on the page, whatever is loading', () => {
+    query.open('b2');
+    expect(new URLSearchParams(periodHref(page.url, '24H').split('?')[1]).get('open')).toBe('a1');
+
+    query.sort('total', true);
+    expect(periodHref(page.url, '24H')).toBe('/requests?period=24H&search=old&sort=total&direction=desc&open=a1');
+
+    finish('/requests?period=7D');
+    query.open('b2');
+    expect(periodHref(page.url, '24H')).toBe('/requests?period=24H');
 });
