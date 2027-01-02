@@ -7,6 +7,25 @@ every version between yours and the new one. laradar-beacon and laradar-watcher 
 
 Nothing new of laradar-beacon and laradar-watcher is needed: 0.2.3 and 0.2.2 are still the newest.
 
+### Changed
+
+- Changing somebody's role in a team asks for confirmation first.
+
+### Fixed
+
+- A stack trace shows the whole class and path of each call.
+- Copying a token, a link or recovery codes says what was copied, and a notice stays while the pointer or the focus is on it.
+- The pages are easier to use with a keyboard or a screen reader: the focus is easier to see and moves along with the page, and links, columns and the
+  numbers of a chart have names.
+
+### Upgrading
+
+- There is no new setting and no migration.
+
+## 0.3.7 - 2027-01-02
+
+Goes with laradar-beacon 0.2.3 and laradar-watcher 0.2.2.
+
 ### Added
 
 - A query or an outgoing request in the timeline of an execution opens in place: the whole statement or the host, this run, and the figures of its
@@ -16,17 +35,12 @@ Nothing new of laradar-beacon and laradar-watcher is needed: 0.2.3 and 0.2.2 are
 
 - After a failed insert, and when quarantine is replayed, Laradar first looks at what ClickHouse has stored, sends only what is missing, and makes the
   affected hours of the charts again. New events are accepted meanwhile, and wait.
-- Changing somebody's role in a team asks for confirmation first.
 
 ### Fixed
 
 - **Releases up to 0.3.6 could lose the events of one insert if ClickHouse was killed within a few milliseconds of it,** without a word in the log.
   Events lost in this way do not come back.
 - A batch that was stored in part and replayed after more than 1,000 newer inserts could be stored and counted twice in part.
-- A stack trace shows the whole class and path of each call.
-- Copying a token, a link or recovery codes says what was copied, and a notice stays while the pointer or the focus is on it.
-- The pages are easier to use with a keyboard or a screen reader: the focus is easier to see and moves along with the page, and links, columns and the
-  numbers of a chart have names.
 
 ### Upgrading
 

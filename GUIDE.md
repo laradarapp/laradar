@@ -792,5 +792,6 @@ This section goes once each point was shown with the released image.
 - **The renewal of the authority** that Laradar makes for such a name, before its ten years are over.
 - **Two installs on one server.**
 - **A server whose kernel was started without IPv6.** The network of Laradar asks for it. With IPv6 only switched off by `sysctl`, everything starts.
-- **A power cut.** The server was restarted in the orderly way only. ClickHouse and `drain` were killed 32 times with `docker kill` while 2,500 batches arrived, and every
-  event was stored exactly once. That is not a power cut: what the system had not yet written to the disk survives a kill.
+- **A power cut.** No plug was pulled. With 0.3.7, ClickHouse and `drain` were killed in 365 counted rounds, most of them at the moment at which earlier
+  releases lost events, and every event was stored and counted exactly once. So it was after the damage that a power cut can leave in ClickHouse's record of
+  inserts, made by hand five times. That is not a power cut: what the system had not yet written to the disk survives a kill.
