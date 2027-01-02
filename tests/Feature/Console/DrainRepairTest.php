@@ -45,6 +45,16 @@ beforeEach(function (): void {
         $this->artisan('laradar:drain')->assertSuccessful();
     };
 
+    $this->waitForDeletions = function (): void {
+        $giveUpAt = microtime(true) + 20;
+
+        while ($this->clickHouseRows(
+            "SELECT 1 FROM system.mutations WHERE database = currentDatabase() AND table = 'event_rollups' AND NOT is_done",
+        ) !== [] && microtime(true) < $giveUpAt) {
+            usleep(5_000);
+        }
+    };
+
     $this->figures = fn (int $rows, int $duration): array => [
         'rows' => $rows, 'duration' => $duration, 'summarised_rows' => $rows, 'summarised_duration' => $duration,
         'received' => $rows, 'receipts' => 1,
@@ -270,43 +280,125 @@ it('sends, deletes and marks nothing while an earlier statement is running', fun
     'of an older one' => ["INSERT INTO FUNCTION null('text String') SETTINGS insert_deduplication_token = 'a'", ''],
 ])->with(['with the rows absent' => false, 'with every row there' => true]);
 
-it('does not take a statement that ClickHouse has answered for one that is running', function (?int $question, int $questions): void {
+it('looks again after a statement that is gone when it asks once more', function (?int $question, string $until, int $questions): void {
     [$environmentUuid] = $this->acceptBatch(gzencode(requestRecord(['duration' => 7])));
     ($this->seal)();
-    $isShown = false;
-    $beforeLooking = null;
-    // ClickHouse lists it for some milliseconds more. Only one answer shows it here.
-    $client = $this->watchClickHouse(function (string $sql) use ($question, &$client, &$isShown, &$beforeLooking): ?string {
-        if (str_contains($sql, 'found_execution')) {
-            $beforeLooking ??= $client->questions();
+    $shownAt = null;
+    $goneOnAt = null;
+    // It can be the last one of a drainer that was killed. Only one answer shows it here.
+    $client = $this->watchClickHouse(function (string $sql) use ($question, $until, &$client, &$shownAt, &$goneOnAt): ?string {
+        if ($shownAt !== null && str_contains($sql, $until)) {
+            $goneOnAt ??= $client->questions();
         }
 
         $isNow = $question === null ? array_last($client->changes()) === 'delete' : $client->questions() === $question;
 
-        if ($isShown || ! $isNow || ! str_contains($sql, 'FROM system.processes')) {
+        if ($shownAt !== null || ! $isNow || ! str_contains($sql, 'FROM system.processes')) {
             return null;
         }
 
-        $isShown = true;
+        $shownAt = $client->questions();
+        // Or it would be asked about that as well.
+        ($this->waitForDeletions)();
 
-        return "SELECT 'laradar-drain:answered' AS query_id, 0.0 AS seconds";
+        return "SELECT 'laradar-drain:ended' AS query_id, 0.0 AS seconds";
     });
 
     ($this->drainOnce)();
 
-    expect($isShown)->toBeTrue()
-        ->and($this->logged)->toBe([])
-        ->and($beforeLooking)->toBe($questions)
+    expect($this->logged)->toBe([])
+        ->and($goneOnAt - $shownAt)->toBe($questions)
         ->and($client->changes())->toBe([
             'request_events', 'delete', 'rebuild request', 'rebuild user', 'rebuild user', 'ingest_receipts',
         ])
         ->and($this->storedFigures([$environmentUuid]))->toBe(($this->figures)(1, 7))
         ->and($this->spoolFiles('*'))->toBe([]);
 })->with([
-    // One question at the start, and two answers in a row that nothing is running, which begin again after it was shown.
-    'its own deletion' => [null, 3],
-    'at the first of the two answers' => [2, 5],
-    'at the second' => [3, 6],
+    // Once more, and then two answers in a row that nothing is running.
+    'at the first of the two answers' => [2, 'found_execution', 3],
+    'at the second' => [3, 'found_execution', 3],
+    // And one about the deletion, which is not sent again.
+    'after the deletion' => [null, 'INSERT INTO event_rollups', 4],
+]);
+
+it('does not wait for its own statements that ClickHouse has answered and still lists', function (): void {
+    [$environmentUuid] = $this->acceptBatch(gzencode(eventRecord('request', ['duration' => 7])."\n".eventRecord('query')));
+    ($this->seal)();
+    $client = $this->watchClickHouse(function (string $sql) use (&$client): ?string {
+        $ids = array_filter(array_column($client->sent, 'query_id'));
+
+        return $ids !== [] && str_contains($sql, 'FROM system.processes')
+            ? "SELECT arrayJoin(['".implode("', '", $ids)."']) AS query_id, 0.0 AS seconds"
+            : null;
+    });
+
+    ($this->drainOnce)();
+
+    expect($this->logged)->toBe([])
+        ->and($client->changes())->toBe([
+            'request_events', 'query_events', 'delete', 'rebuild request', 'rebuild user', 'rebuild query', 'rebuild user', 'ingest_receipts',
+        ])
+        ->and($this->everythingStored($environmentUuid))->toMatchArray(['received' => 2, 'receipts' => 1]);
+});
+
+it('makes the summary again after its last statement only if a statement of somebody else came to light', function (bool $isOwn): void {
+    [$environmentUuid] = $this->acceptBatch(gzencode(requestRecord(['duration' => 7])));
+    ($this->seal)();
+    $isShown = false;
+    $client = $this->watchClickHouse(function (string $sql) use ($isOwn, &$client, &$isShown): ?string {
+        // The third is the last: requests, and users from requests and from exceptions.
+        if ($isShown || count(preg_grep('/^rebuild /', $client->changes())) < 3 || ! str_contains($sql, 'FROM system.processes')) {
+            return null;
+        }
+
+        $isShown = true;
+        $id = $isOwn ? array_last(array_filter(array_column($client->sent, 'query_id'))) : 'laradar-drain:late';
+
+        return "SELECT '{$id}' AS query_id, 0.0 AS seconds";
+    });
+
+    ($this->drainOnce)();
+
+    $repaired = ['delete', 'rebuild request', 'rebuild user', 'rebuild user'];
+
+    expect($isShown)->toBeTrue()
+        ->and($client->changes())->toBe(['request_events', ...$repaired, ...($isOwn ? [] : $repaired), 'ingest_receipts'])
+        ->and($this->storedFigures([$environmentUuid]))->toBe(($this->figures)(1, 7));
+})->with(['its own' => true, 'of somebody else' => false]);
+
+it('waits for its own statement that did not answer, or with an error', function (string $statement, Throwable $error): void {
+    [$environmentUuid] = $this->acceptBatch(gzencode(requestRecord(['duration' => 7])));
+    ($this->seal)();
+    $failed = null;
+    $client = $this->watchClickHouse(function (string $sql) use ($statement, $error, &$client, &$failed): ?string {
+        if ($failed === null && str_starts_with($sql, $statement)) {
+            $failed = array_last($client->sent)['query_id'];
+
+            throw $error;
+        }
+
+        return $failed !== null && str_contains($sql, 'FROM system.processes')
+            ? "SELECT '{$failed}' AS query_id, 0.0 AS seconds"
+            : null;
+    });
+
+    $this->artisan('laradar:drain --once')->assertFailed();
+    $changes = $client->changes();
+    $this->artisan('laradar:drain --once')->assertFailed();
+
+    expect($client->changes())->toBe($changes)
+        ->and($this->logged)->toHaveCount(2)
+        ->and($this->logged[1]->message)->toStartWith('ClickHouse still works on an earlier statement')
+        ->and($this->logged[1]->context['query_id'])->toBe($failed);
+
+    $client->before = null;
+    ($this->drainOnce)();
+
+    expect($this->storedFigures([$environmentUuid]))->toBe(($this->figures)(1, 7));
+})->with([
+    'an insert' => ['INSERT INTO request_events', fn () => new QueryException('Timeout.', CURLE_OPERATION_TIMEDOUT)],
+    'a deletion' => ['DELETE', fn () => DatabaseException::fromClickHouse('Failed.', 1000, 'POCO_EXCEPTION')],
+    'a rebuild' => ['INSERT INTO event_rollups', fn () => DatabaseException::fromClickHouse('Failed.', 1000, 'POCO_EXCEPTION')],
 ]);
 
 it('waits for a statement that is still there when it asks again', function (): void {
@@ -484,6 +576,31 @@ describe('while ClickHouse deletes from the summary', function (): void {
             ->and($this->logged[0]->context['mutation'])->toStartWith('mutation_')
             ->and($this->storedFigures([$this->environmentUuid]))->toBe(($this->figures)(1, 7));
     })->with(['laradar:drain', 'laradar:drain --once']);
+
+    it('waits for the deletion alone when its statement is gone at the second look', function (): void {
+        $isShown = false;
+        $this->client->before = function (string $sql) use (&$isShown): ?string {
+            if ($isShown || ! str_contains($sql, 'FROM system.processes') || array_last($this->client->changes()) !== 'delete') {
+                return null;
+            }
+
+            $isShown = true;
+
+            return "SELECT 'laradar-drain:ended' AS query_id, 0.0 AS seconds";
+        };
+        ($this->atWait)([5 => function (): void {
+            ($this->deletions)('START');
+            ($this->waitForDeletions)();
+        }]);
+
+        $this->artisan('laradar:drain --once')->assertSuccessful();
+
+        // The last one is between two new answers that nothing is running.
+        expect($this->waits)->toEqual([3, 0.05, 0.1, 0.2, 0.5, 3])
+            ->and($this->logged)->toBe([])
+            ->and($this->client->changes())->toBe(['delete', ...$this->rebuilt])
+            ->and($this->storedFigures([$this->environmentUuid]))->toBe(($this->figures)(1, 7));
+    });
 
     it('deletes again after a restart, and counts once', function (): void {
         ($this->atWait)([5 => fn () => $this->travel(1)->hours()]);

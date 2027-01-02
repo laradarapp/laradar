@@ -337,8 +337,9 @@ final class DrainCommand extends Command
     /**
      * Waits for what ClickHouse is still doing. There is no limit: going on meanwhile could store or count twice.
      *
-     * A statement is asked about once more first, because ClickHouse lists one for some milliseconds after its answer. If it
-     * is gone, that was the wait: the caller looks again as after any other, and this answer does not count for it.
+     * A statement is asked about once more first, because ClickHouse lists one for some milliseconds after it has ended, such as
+     * the last one of a drainer that was killed. What it did can come to light later still, so after any statement it takes
+     * two new answers that nothing is running.
      *
      * @param  non-empty-list<array<string, string|float>>  $unfinished  the statements before the deletions
      * @return bool false when this run has to end instead, because a single one does not wait for statements
@@ -348,6 +349,7 @@ final class DrainCommand extends Command
     private function waitFor(array $unfinished, ClickHouse $clickHouse, RepairPausesDto $pauses): bool
     {
         if (isset($unfinished[0]['query_id'])) {
+            $this->answers = 0;
             $this->pause($pauses->beforeAskingAgain);
             $unfinished = $clickHouse->unfinishedStatements();
 

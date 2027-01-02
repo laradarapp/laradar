@@ -16,7 +16,7 @@ use Throwable;
 /**
  * The only code that talks to ClickHouse.
  */
-final readonly class ClickHouse
+final class ClickHouse
 {
     // For a question beside what a page is about, which ClickHouse answers from memory.
     public const int ASIDE_SECONDS = 3;
@@ -48,7 +48,18 @@ final readonly class ClickHouse
     /** How the query_id of every insert, delete and rebuild of the drainer begins. */
     private const string DRAINER = 'laradar-drain:';
 
-    private Client $client;
+    private readonly Client $client;
+
+    /**
+     * The statements of the last drain batch that ClickHouse has answered without an error. It lists one for some
+     * milliseconds more, although nothing of it is left to happen. One whose outcome is unknown is never here.
+     *
+     * @var list<string> each a query_id
+     */
+    private array $answered = [];
+
+    /** The drain batch that these belong to. */
+    private ?string $answeredBatch = null;
 
     /**
      * @param  Closure|null  $afterStatement  for the tests that kill the drainer: called after every insert, every delete
@@ -60,7 +71,7 @@ final readonly class ClickHouse
         string $database,
         string $username,
         string $password,
-        private ?Closure $afterStatement = null,
+        private readonly ?Closure $afterStatement = null,
     ) {
         $this->client = new Client(
             ['host' => $host, 'port' => $port, 'username' => $username, 'password' => $password],
@@ -131,10 +142,11 @@ final readonly class ClickHouse
             .'input_format_skip_unknown_fields = 0, '.self::ONE_BLOCK.' FORMAT JSONEachRow';
 
         $this->client->setTimeout(self::PIPELINE_SECONDS);
+        $id = $drainBatch === null ? null : $this->statementId($drainBatch, $table);
 
-        if ($drainBatch !== null) {
+        if ($id !== null) {
             // The client takes no settings for a single call of this method.
-            $this->client->settings()->set('query_id', $this->statementId($drainBatch, $table));
+            $this->client->settings()->set('query_id', $id);
         }
 
         try {
@@ -146,12 +158,12 @@ final readonly class ClickHouse
             $this->client->settings()->set('query_id', null);
         }
 
-        $this->stated();
+        $this->stated($drainBatch, $id);
     }
 
     /**
      * Finds what ClickHouse still does for the drainer: statements that an earlier attempt or an earlier process sent, also
-     * those of a release that did not name them, and deletions from the summary.
+     * those of a release that did not name them, and deletions from the summary. Not those that it has answered to us.
      *
      * An insert is visible only once about 256 KB of its rows have arrived. One that was cut off before stores nothing.
      *
@@ -170,6 +182,9 @@ final readonly class ClickHouse
             ) ORDER BY elapsed DESC",
             ['prefix' => self::DRAINER],
         );
+        // One that is not listed any more never comes back.
+        $this->answered = array_values(array_intersect($this->answered, array_column($statements, 'query_id')));
+        $statements = array_filter($statements, fn (array $row): bool => ! in_array($row['query_id'], $this->answered, true));
         $mutations = $this->read(
             "SELECT mutation_id, dateDiff('second', create_time, now()) AS seconds, latest_fail_error_code_name AS error
             FROM system.mutations
@@ -179,7 +194,7 @@ final readonly class ClickHouse
         return [
             ...array_map(fn (array $row): array => [
                 'query_id' => $row['query_id'], 'elapsed' => (float) $row['seconds'],
-            ], $statements),
+            ], array_values($statements)),
             ...array_map(fn (array $row): array => [
                 'mutation' => $row['mutation_id'], 'table' => 'event_rollups', 'elapsed' => (float) $row['seconds'], 'error' => $row['error'],
             ], $mutations),
@@ -274,18 +289,19 @@ final readonly class ClickHouse
     public function deleteSummary(array $environmentUuids, array $sources, array $hours, string $drainBatch): void
     {
         $this->client->setTimeout(self::PIPELINE_SECONDS);
+        $id = $this->statementId($drainBatch, 'event_rollups');
 
         try {
             $this->client->writeWithParams(
                 'DELETE FROM event_rollups WHERE '.self::SUMMARY.' SETTINGS lightweight_deletes_sync = 0',
                 ['environments' => $environmentUuids, 'sources' => $sources, 'hours' => $hours],
-                querySettings: ['query_id' => $this->statementId($drainBatch, 'event_rollups')],
+                querySettings: ['query_id' => $id],
             );
         } catch (Throwable $exception) {
             throw $this->withoutMessage('Deletion from event_rollups', $exception);
         }
 
-        $this->stated();
+        $this->stated($drainBatch, $id);
     }
 
     /**
@@ -342,6 +358,7 @@ final readonly class ClickHouse
             .$sliceOf($source === 'user' ? 'lower(hex(MD5(user)))' : 'group_hash');
 
         $this->client->setTimeout(self::PIPELINE_SECONDS);
+        $id = $this->statementId($drainBatch, 'event_rollups');
 
         try {
             $this->client->writeWithParams(
@@ -350,13 +367,13 @@ final readonly class ClickHouse
                 SETTINGS async_insert = 0, deduplicate_insert_select = 'disable',
                     additional_table_filters = {'{$table}': '".addcslashes($filter, "\\'")."'}",
                 ['environments' => $environmentUuids, 'hours' => $hours],
-                querySettings: ['query_id' => $this->statementId($drainBatch, 'event_rollups')],
+                querySettings: ['query_id' => $id],
             );
         } catch (Throwable $exception) {
             throw $this->withoutMessage("Insert into event_rollups from {$table}", $exception);
         }
 
-        $this->stated();
+        $this->stated($drainBatch, $id);
     }
 
     /**
@@ -540,8 +557,17 @@ final readonly class ClickHouse
         return self::DRAINER."{$drainBatch}:{$table}:".Str::uuid7();
     }
 
-    private function stated(): void
+    /**
+     * To be called only after an answer without an error.
+     */
+    private function stated(?string $drainBatch, ?string $id): void
     {
+        if ($id !== null) {
+            // So that it stays short while nobody asks what is running.
+            $this->answered = $drainBatch === $this->answeredBatch ? [...$this->answered, $id] : [$id];
+            $this->answeredBatch = $drainBatch;
+        }
+
         if ($this->afterStatement !== null) {
             ($this->afterStatement)();
         }
