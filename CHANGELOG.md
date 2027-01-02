@@ -3,6 +3,14 @@
 What changed in each release of Laradar, for those who run it. [The guide](GUIDE.md#upgrading) explains how to upgrade. Read "Upgrading" of
 every version between yours and the new one. laradar-beacon and laradar-watcher have versions and changelogs of their own.
 
+## Unreleased
+
+Goes with laradar-beacon 0.2.3 and laradar-watcher 0.2.2.
+
+### Changed
+
+- No program in the four containers can gain more rights than it started with (`no-new-privileges` in `compose.yaml`).
+
 ## 0.3.8 - 2027-01-02
 
 Goes with laradar-beacon 0.2.3 and laradar-watcher 0.2.2.

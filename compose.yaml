@@ -11,10 +11,15 @@ x-logging: &logging
     max-size: 10m
     max-file: "5"
 
+# No program in a container can gain rights that it did not start with, as through a file that belongs to root.
+x-security: &security
+  - no-new-privileges:true
+
 x-laradar: &laradar
   # The version of Laradar, named only here: both processes always run the same one.
   image: ghcr.io/laradarapp/laradar:0.3.8
   logging: *logging
+  security_opt: *security
   # Not "on-failure": the drainer ends every hour without a fault, and has to be started again.
   restart: unless-stopped
   environment:
@@ -55,6 +60,10 @@ services:
   # waits for it by itself.
   app:
     <<: *laradar
+    # The right to open ports 80 and 443 comes with the file of the web server, so "no-new-privileges" takes it away. This lets
+    # every program in the container open them. It is Docker's default, and stands here because the web server ends without it.
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: 0
     ports:
       - "${LARADAR_HTTP_PORT:-80}:80"
       - "${LARADAR_HTTPS_PORT:-443}:443"
@@ -80,6 +89,7 @@ services:
   postgres:
     image: postgres:18.7-trixie
     logging: *logging
+    security_opt: *security
     restart: unless-stopped
     environment:
       POSTGRES_DB: laradar
@@ -100,6 +110,7 @@ services:
     # The version that Laradar is tested on. It changes only with a release of Laradar.
     image: clickhouse/clickhouse-server:26.12.11.7
     logging: *logging
+    security_opt: *security
     restart: unless-stopped
     environment:
       CLICKHOUSE_DB: laradar

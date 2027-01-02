@@ -151,6 +151,20 @@ it('limits the logs of every service', function (): void {
         ->and(preg_match_all('/^( +)image: .+\n\1logging: \*logging$/m', $this->compose))->toBe(3);
 });
 
+it('lets no container gain rights, and the web server open its ports all the same', function (): void {
+    // Beside each image, as with the logs.
+    expect($this->compose)->toMatch('/^x-security: &security\n  - no-new-privileges:true$/m')
+        ->and(preg_match_all('/^( +)image: .+\n\1logging: \*logging\n\1security_opt: \*security$/m', $this->compose))->toBe(3)
+        // A service with one of its own would lose the shared one.
+        ->and(substr_count($this->compose, 'security_opt:'))->toBe(3);
+
+    preg_match('/^  app:\n(.*?)\n\n/ms', $this->compose, $app);
+
+    // Without it the web server of the image may not open port 80 under that option, and ends at once.
+    expect($app[1])->toStartWith('    <<: *laradar')
+        ->and($app[1])->toMatch('/^    sysctls:\n      net\.ipv4\.ip_unprivileged_port_start: 0$/m');
+});
+
 it('reads a setting in the same way wherever it is used', function (): void {
     [$uses, $names] = $this->uses;
 
