@@ -66,7 +66,7 @@ function notifyRounds(string $mails, ?Closure $afterMail = null): void
 
     foreach (range(1, ROUNDS) as $round) {
         // Past the pause of a delivery that was claimed by one that died.
-        test()->travel(2)->minutes();
+        test()->travel(6)->minutes();
 
         if (Artisan::call('laradar:notify --once') !== 0) {
             throw new RuntimeException('A round was not completed.');

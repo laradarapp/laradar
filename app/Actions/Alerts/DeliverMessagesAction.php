@@ -24,6 +24,9 @@ final readonly class DeliverMessagesAction
     /** More than can be sent in that time. */
     private const int MOST_DUE = 1_000;
 
+    /** In minutes. Longer than one mail can take, or another notifier would send it meanwhile. */
+    private const int CLAIM = 5;
+
     /** In minutes, after each attempt that delivered nothing. The last one repeats. */
     private const array PAUSES = [1, 2, 4, 8, 16, 32, 60];
 
@@ -87,11 +90,9 @@ final readonly class DeliverMessagesAction
      */
     private function claim(AlertDelivery $delivery): bool
     {
-        $pause = self::PAUSES[$delivery->attempts] ?? self::PAUSES[array_key_last(self::PAUSES)];
-
         return AlertDelivery::query()->whereKey($delivery->id)
             ->whereNull('sent_at')->whereNull('failed_at')->where('next_attempt_at', '<=', now())
-            ->update(['attempts' => DB::raw('attempts + 1'), 'next_attempt_at' => now()->addMinutes($pause)]) === 1;
+            ->update(['attempts' => DB::raw('attempts + 1'), 'next_attempt_at' => now()->addMinutes(self::CLAIM)]) === 1;
     }
 
     private function deliver(AlertDelivery $delivery): void
@@ -125,9 +126,10 @@ final readonly class DeliverMessagesAction
             return;
         }
 
-        if ($outcome === DeliveryOutcome::Uncertain) {
-            $stored->update(['uncertain' => $uncertain, 'next_attempt_at' => now()->addMinutes(self::PAUSES_WHEN_UNCERTAIN[$uncertain - 1])]);
-        }
+        $pause = $outcome === DeliveryOutcome::Uncertain
+            ? self::PAUSES_WHEN_UNCERTAIN[$uncertain - 1]
+            : self::PAUSES[$delivery->attempts] ?? self::PAUSES[array_key_last(self::PAUSES)];
+        $stored->update(['uncertain' => $uncertain, 'next_attempt_at' => now()->addMinutes($pause)]);
     }
 
     private function send(string $address, AlertMessage $message): DeliveryOutcome

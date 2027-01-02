@@ -263,17 +263,47 @@ describe('trying again', function (): void {
             ->and($delivery->failed_at === null)->toBe($failure === null);
     })->with(['works' => [null], 'refuses' => ['refusal']]);
 
-    it('leaves a delivery to the notifier that has claimed it', function (): void {
+    it('leaves a delivery to the notifier that claims it first', function (): void {
         ($this->serverFails)(null);
-        // As if it died after the claim.
-        AlertDelivery::query()->update(['attempts' => 1, 'next_attempt_at' => now()->addMinute()]);
-        ($this->deliver)();
-        expect($this->attempts)->toBe(0);
 
-        $this->travel(1)->minutes();
-        ($this->deliver)();
-        expect($this->attempts)->toBe(1)->and(AlertDelivery::sole()->attempts)->toBe(2);
+        // Asked between reading what is due and claiming it, which is when another one takes it.
+        app(DeliverMessagesAction::class)(function (): bool {
+            AlertDelivery::query()->update(['attempts' => 1, 'next_attempt_at' => now()->addMinutes(5)]);
+
+            return false;
+        });
+
+        expect($this->attempts)->toBe(0)->and(AlertDelivery::sole())->attempts->toBe(1)->sent_at->toBeNull();
     });
+
+    it('keeps its claim for as long as a mail can take', function (): void {
+        $this->attempts = 0;
+        mailTo(function (): void {
+            $this->attempts++;
+            expect(AlertDelivery::sole()->next_attempt_at)->toEqual($this->madeAt->addMinutes(5));
+            // A slow server, and another notifier that looks meanwhile.
+            $this->travelTo($this->madeAt->addMinutes(4)->addSeconds(59));
+            ($this->deliver)();
+        });
+
+        ($this->deliver)();
+
+        expect($this->attempts)->toBe(1)->and(AlertDelivery::sole()->sent_at)->not->toBeNull();
+    });
+
+    it('counts a pause from the end of an attempt', function (Throwable $failure, int $minutes): void {
+        mailTo(function () use ($failure): void {
+            $this->travelTo($this->madeAt->addMinutes(2));
+
+            throw $failure;
+        });
+        ($this->deliver)();
+
+        expect(AlertDelivery::sole()->next_attempt_at)->toEqual($this->madeAt->addMinutes(2 + $minutes));
+    })->with([
+        'refused' => [fn () => $this->refusal, 1],
+        'uncertain' => [fn () => $this->silence, 10],
+    ]);
 });
 
 it('throws nothing and keeps nothing when the environment is deleted meanwhile', function (): void {
