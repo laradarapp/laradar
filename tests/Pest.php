@@ -15,12 +15,14 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Session;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
 use PragmaRX\Google2FA\Google2FA;
+use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
 pest()->extend(TestCase::class)
@@ -298,6 +300,30 @@ function silentPort(): int
     test()->{"silentPort{$port}"} = $server;
 
     return $port;
+}
+
+/**
+ * Lets mail go to a small server of the test's own, and gives the directory in which it keeps what it took.
+ *
+ * @param  string  $mode  see tests/EndToEnd/smtp.php
+ */
+function smtpServer(string $mode = 'accept'): string
+{
+    $directory = test()->spoolPath(uniqid('mails-'));
+    File::ensureDirectoryExists($directory);
+    $server = new Process([PHP_BINARY, base_path('tests/EndToEnd/smtp.php'), '0', $directory, $mode]);
+    $server->start();
+    $server->waitUntil(fn (string $type, string $output): bool => str_contains($output, "\n"));
+    // It ends as soon as nothing refers to it.
+    test()->{'smtpServer'.spl_object_id($server)} = $server;
+
+    config([
+        'mail.default' => 'smtp', 'mail.mailers.smtp.host' => '127.0.0.1', 'mail.mailers.smtp.port' => (int) $server->getOutput(),
+        'mail.mailers.smtp.username' => null, 'mail.mailers.smtp.timeout' => 1,
+    ]);
+    Mail::purge('smtp');
+
+    return $directory;
 }
 
 /**

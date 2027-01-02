@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\DTOs\Alerts\AlertMessageDto;
+use App\Enums\DeliveryOutcome;
 use App\Mail\BrandedMail;
 use App\Services\Mail\MailService;
 use Illuminate\Log\Events\MessageLogged;
@@ -18,6 +20,10 @@ beforeEach(function (): void {
     });
     $this->send = fn (): bool => app(MailService::class)
         ->send('sam@acme.example', 'Subject', 'Heading', 'Paragraph', 'Button', SECRET_LINK, 'Note');
+    $this->entry = ['label' => 'Fault of customer 7', 'text' => '3 times', 'time' => '14:00', 'link' => 'https://laradar.example/e', 'message' => null];
+    $this->sendAlert = fn (): DeliveryOutcome => app(MailService::class)->sendAlert('sam@acme.example', new AlertMessageDto(
+        'Subject', 'Heading', 'Paragraph', [$this->entry], null, 'Button', 'https://laradar.example/list', 'Note',
+    ));
 });
 
 it('is off until somebody sets a mailer', function (): void {
@@ -122,6 +128,59 @@ it('brings its mark along, and loads nothing from a server', function (): void {
         // The button and the address below it.
         ->and(substr_count($html, 'http'))->toBe(2)
         ->and(substr_count($html, SECRET_LINK))->toBe(2);
+});
+
+it('lists the entries of an alert, escapes them, and loads nothing from a server', function (): void {
+    $entry = array_map(fn (string $text): string => "<i>{$text}</i>", ['label' => 'l', 'text' => 't', 'time' => 'h', 'link' => 'k', 'message' => 'm']);
+    $html = (new BrandedMail('1', '2', '3', '4', SECRET_LINK, '5', [$entry, [...$this->entry, 'link' => null]], '<i>more</i>'))->render();
+
+    expect($html)->not->toContain('<i>')->not->toContain('src="http')
+        ->toContain('href="&lt;i&gt;k&lt;/i&gt;"', '&lt;i&gt;l&lt;/i&gt;', '&lt;i&gt;m&lt;/i&gt;', '&lt;i&gt;more&lt;/i&gt;', 'Fault of customer 7')
+        ->and(substr_count($html, '<a '))->toBe(2);
+});
+
+it('has no trace of a list in a mail without one', function (): void {
+    $html = (new BrandedMail('Subject', 'Heading', 'Paragraph', 'Button', SECRET_LINK, 'Note'))->render();
+
+    expect(preg_match('~>Paragraph</p>\n {24}<p style="margin:0 0 24px;">\n {28}<a href~', $html))->toBe(1)
+        ->and(substr_count($html, '<table'))->toBe(3);
+});
+
+describe('an alert', function (): void {
+    it('is handed over', function (): void {
+        $mails = smtpServer();
+
+        expect(($this->sendAlert)())->toBe(DeliveryOutcome::Sent)->and(glob("{$mails}/*"))->toHaveCount(1)->and($this->logged)->toBe([]);
+    });
+
+    it('is not sent while mail is off', function (): void {
+        expect(($this->sendAlert)())->toBe(DeliveryOutcome::Refused)->and($this->logged)->toBe([]);
+    });
+
+    it('says whether it may have arrived all the same', function (Closure $prepare, DeliveryOutcome $outcome): void {
+        $prepare();
+
+        expect(($this->sendAlert)())->toBe($outcome)
+            ->and($this->logged)->toHaveCount(1)
+            ->and($this->logged[0][1])->toHaveKeys(['error', 'outcome'])->toHaveCount(2)
+            ->and(json_encode($this->logged))->not->toContain('customer 7')->not->toContain('sam@')->not->toContain('laradar.example');
+    })->with([
+        'nothing listens' => [function (): void {
+            smtpServer();
+            config(['mail.mailers.smtp.port' => 1]);
+        }, DeliveryOutcome::Refused],
+        'the server says no' => [fn () => smtpServer('refuse'), DeliveryOutcome::Refused],
+        'TLS is insisted on' => [function (): void {
+            smtpServer();
+            config(['mail.mailers.smtp.require_tls' => true]);
+        }, DeliveryOutcome::Refused],
+        'an empty answer after the mail' => [fn () => smtpServer('drop'), DeliveryOutcome::Uncertain],
+        'an answer that comes too late' => [fn () => smtpServer('late'), DeliveryOutcome::Uncertain],
+        'silence' => [function (): void {
+            smtpServer();
+            config(['mail.mailers.smtp.port' => silentPort()]);
+        }, DeliveryOutcome::Uncertain],
+    ]);
 });
 
 it('makes links on APP_URL, whatever host the request names', function (): void {

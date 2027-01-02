@@ -17,7 +17,7 @@ const ofMany = (data, noun) => ({ what: formatNumberOf(data.number, noun), place
 
 /*
  * For each trigger its name, the page with all events of the kind, and a function of what was found, which gives
- * { what, place, figure }.
+ * { what, place, figure }. The mail says the same in App\Actions\Alerts\DescribeMessageAction.
  */
 const triggers = {
     new_exception: {

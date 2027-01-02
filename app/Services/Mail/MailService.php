@@ -4,18 +4,32 @@ declare(strict_types=1);
 
 namespace App\Services\Mail;
 
+use App\DTOs\Alerts\AlertMessageDto;
+use App\Enums\DeliveryOutcome;
 use App\Mail\BrandedMail;
 use Illuminate\Contracts\Mail\Factory;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use SensitiveParameter;
+use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
+use Symfony\Component\Mailer\Exception\UnexpectedResponseException;
 use Throwable;
 
 /**
- * Every mail holds a secret link, so none is sent through a mailer that could write it to the log, and nothing that a
- * mail server answers is logged.
+ * Mails hold secret links, and those about alerts what happened in an app. So none is sent through a mailer that could write
+ * it to the log, and nothing that a mail server answers is logged.
  */
 final readonly class MailService
 {
+    /**
+     * How messages of Symfony begin where the server cannot have taken the mail: no connection, no encryption, no login.
+     */
+    private const array REFUSALS = [
+        'Connection could not be established', 'Unable to connect with STARTTLS', 'TLS required', 'Failed to authenticate',
+        'Failed to find an authenticator',
+    ];
+
     public function __construct(private Factory $mail) {}
 
     /**
@@ -62,6 +76,48 @@ final readonly class MailService
         }
 
         return true;
+    }
+
+    /**
+     * Sends an alert. Unlike for the others it matters what happened when it fails, because it is tried again.
+     */
+    public function sendAlert(string $to, AlertMessageDto $message): DeliveryOutcome
+    {
+        if (! $this->isOn()) {
+            return DeliveryOutcome::Refused;
+        }
+
+        try {
+            $this->mail->mailer()->to($to)->send(new BrandedMail(
+                $message->subject, $message->heading, $message->paragraph, $message->button, $message->link, $message->note,
+                $message->entries, $message->more,
+            ));
+        } catch (Throwable $exception) {
+            $outcome = $this->isRefusal($exception) ? DeliveryOutcome::Refused : DeliveryOutcome::Uncertain;
+            Log::warning('An alert could not be sent. It is tried again later.', ['error' => $exception::class, 'outcome' => $outcome->name]);
+
+            return $outcome;
+        }
+
+        return DeliveryOutcome::Sent;
+    }
+
+    /**
+     * Ends the connection to the mail server, for a process that goes on. Servers close idle ones.
+     */
+    public function disconnect(): void
+    {
+        Mail::purge();
+    }
+
+    /**
+     * Only what is known for certain. An empty answer has the code 0, and so has silence: both can come after the server has
+     * taken the mail.
+     */
+    private function isRefusal(Throwable $exception): bool
+    {
+        return ($exception instanceof UnexpectedResponseException && $exception->getCode() !== 0)
+            || ($exception instanceof TransportExceptionInterface && Str::startsWith($exception->getMessage(), self::REFUSALS));
     }
 
     /**
