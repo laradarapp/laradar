@@ -10,6 +10,7 @@ use App\Models\AlertSetting;
 use App\Models\Environment;
 use App\Models\User;
 use App\Services\ClickHouse\ClickHouse;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
@@ -226,6 +227,30 @@ function mailOn(): void
 {
     config(['mail.default' => 'smtp']);
     Mail::fake();
+}
+
+/**
+ * Stands still in the middle of the hour before this one. Alerts are judged by the clock hour, which must not end during a
+ * test, and ClickHouse keeps only what is recent by its own clock.
+ *
+ * @return CarbonImmutable the start of that hour
+ */
+function freezeWithinHour(): CarbonImmutable
+{
+    $hour = CarbonImmutable::now('UTC')->startOfHour()->subHour();
+    test()->travelTo($hour->addMinutes(30));
+
+    return $hour;
+}
+
+/**
+ * An eventRecord() of a given time.
+ *
+ * @param  array<string, mixed>  $changes
+ */
+function recordAt(DateTimeInterface $time, string $type, array $changes = []): string
+{
+    return eventRecord($type, ['timestamp' => $time->getTimestamp() * 1_000_000, ...$changes]);
 }
 
 /**
