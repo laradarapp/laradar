@@ -22,7 +22,8 @@ every version between yours and the new one. laradar-beacon and laradar-watcher 
 
 - There is one more process. With Compose it starts by itself. Without it, whoever wants alerts adds `laradar:notify` [beside the drainer](GUIDE.md#the-workers).
 - There is one new setting, `LARADAR_OPERATOR_EMAIL`, and it is optional.
-- The new migrations are of PostgreSQL only, and take no time.
+- The new migrations are of PostgreSQL only, and take no time. **They need PostgreSQL 15 or later.** `compose.yaml` has 18.
+- Going back to an older version with Compose needs `docker compose up -d --remove-orphans`, or the container of `notify` stays.
 - Nobody gets a mail until they ask for it.
 
 ## 0.3.9 - 2027-01-02

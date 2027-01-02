@@ -129,7 +129,7 @@ These commands were run on Ubuntu 24.04. **Type them as root,** in one shell, be
    apt-get install -y nodejs
    ```
 
-3. PostgreSQL, in the version that Laradar is tested on:
+3. PostgreSQL, in the version that Laradar is tested on. **It needs 15 or later:**
 
    ```bash
    /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
@@ -435,7 +435,7 @@ supervisorctl status
 ```
 
 - **Both end every hour with status 0 and have to be started again.** `autorestart=true` does that, `unexpected` would not.
-- **Exactly one process of each.** A second `drain` says `Another drainer is already running on this spool` and ends. A second `notify` says that another is at work, and waits.
+- **Exactly one process of each.** A second `drain` says `Another drainer is already running on this spool` and ends. Run `notify` only once too.
 - **The same user as the pool.** `drain` and the pages both write to the spool, and `notify` reads in it how much waits.
 - `TERM` lets `drain` finish the batch that it has begun, and `notify` its mail. If `drain` is killed instead, nothing is lost: the next start looks at what was stored. After a kill of
   `notify`, one mail may come twice.
@@ -504,7 +504,7 @@ A tool such as VitoDeploy, Forge or Ploi does the same from a few fields:
 | A second worker, for [alerts](#alerts) | `php artisan laradar:notify`, in the same way. Both are restarted after each deploy |
 | Deploy script | The commands of [Upgrading](#upgrading), without Docker |
 
-- Make the databases, the spool and `.env` as above. **Set `LARADAR_SPOOL_PATH` to a directory outside of every release.** It is the same one after each deploy.
+- Make the databases, the spool and `.env` as above. If the tool brings PostgreSQL, it has to be 15 or later. **Set `LARADAR_SPOOL_PATH` to a directory outside of every release.** It is the same one after each deploy.
 - **If the pool runs as another user than the one that deploys,** such as `www-data`, run both workers as the user of the pool too, and type `laradar:status` as that user.
   If that cannot be done, let both share a group, here `deploy` as the user of the code and the workers, and `www-data`. In the directory of the code:
 
@@ -673,6 +673,7 @@ MAIL_FROM_ADDRESS=laradar@example.com
   says whether a mail was sent, because that would tell who has an account.
 - Use `smtp` only. The mailers `log` and `array`, and any `failover` or `roundrobin` with one of them, count as off, so that no link reaches a
   log. A `failover` between real servers logs the address of the recipient when one fails.
+  With `failover` or `roundrobin`, [alerts](#alerts) are given up after about two hours without a working server, and not after six. One attempt can also hand the same mail to every server in the list.
 - **Who reads the link of a reset can set the password.** With `MAIL_SCHEME` empty, mail is encrypted only if the server offers it, so somebody in between
   can prevent it. `MAIL_SCHEME=smtps` encrypts from the first byte and sends nothing otherwise, or to a server without a valid certificate. The server needs a port
   for that, usually `MAIL_PORT=465`. With port 465, an empty `MAIL_SCHEME` does the same.
@@ -1115,7 +1116,7 @@ curl --head https://laradar.example.com/up              # 200 while nginx and PH
   so a monitoring tool can call it. It says something about tables and the disk only when there is something wrong.
 - Every page shows a **banner** once the oldest batch has waited for more than five minutes, or when something is in quarantine.
   Once a batch has waited for 30 seconds, or while something is in quarantine, it also says if ClickHouse lacks tables or views, or if the disk of the spool is almost full.
-- It also says when `notify` last looked at everything, or `never`. That never changes the status with which it ends, because no event depends on it. If somebody has asked for
+- `laradar:status` also says when `notify` last looked at everything, or `never`. That never changes the status with which it ends, because no event depends on it. If somebody has asked for
   [alerts](#alerts) and that was more than ten minutes ago, the banner says so too.
 - **`drain` and `notify` end every hour and are started again. That is no fault,** and neither is a growing number of restarts. They have no health check:
   `laradar:status` tells how they do.
@@ -1295,7 +1296,8 @@ They do not come back.
 Laradar is away.
 
 1. [Back up](#backups) PostgreSQL and `.env`, and keep the old `compose.yaml`. **An older version cannot run on the data of a newer one.** If you have to
-   go back, use that old `compose.yaml` with that backup, as in [Restoring](#restoring). Users, teams, environments and tokens that changed since
+   go back, use that old `compose.yaml` with that backup, as in [Restoring](#restoring), and start it with `docker compose up -d --remove-orphans`. Without
+   that option the container of a part that the older version does not have, such as `notify`, goes on. Users, teams, environments and tokens that changed since
    the backup are lost then, and apps with a newer token are refused. **Before you go back to an older version,** stop `drain`, then see that
    `laradar:status` shows nothing waiting and nothing in quarantine. If batches still wait, start it again and let it finish first. Whether an older version works with the newer tables of ClickHouse has
    not been tried.

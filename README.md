@@ -11,7 +11,7 @@ The current release is 0.3.9. The guide names its [limits](GUIDE.md#limits).
 ## Run it locally
 
 You need PHP 8.4, Composer, Node, PostgreSQL and ClickHouse, each database server with an empty database named
-`laradar`. Laradar is tested on ClickHouse 26.12 and PostgreSQL 18.
+`laradar`. Laradar is tested on ClickHouse 26.12 and PostgreSQL 18, and needs PostgreSQL 15 or later.
 
 ```bash
 composer install
