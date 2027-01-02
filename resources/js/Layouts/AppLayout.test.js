@@ -52,6 +52,7 @@ it('keeps the period, and nothing else, on the way to another event page', async
         'exceptions?period=7D',
         'logs?period=7D',
         'users?period=7D',
+        'alerts',
         'settings',
     ]);
 });

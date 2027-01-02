@@ -1,7 +1,7 @@
 <script setup>
 import { computed, provide, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { Link, usePage } from '@inertiajs/vue3';
-import { Activity, Archive, Bell, Bug, Clock, Database, ExternalLink, House, Layers, LayoutDashboard, Mail, Plus, ScrollText, Settings, Terminal, Users } from '@lucide/vue';
+import { Activity, Archive, Bell, Bug, Clock, Database, ExternalLink, House, Layers, LayoutDashboard, Mail, Plus, ScrollText, Settings, Siren, Terminal, Users } from '@lucide/vue';
 import AppLogo from '@/Components/AppLogo.vue';
 import AppMenu from '@/Components/AppMenu.vue';
 import AppNavItem from '@/Components/AppNavItem.vue';
@@ -146,6 +146,7 @@ const groups = [
     {
         heading: 'Environment',
         items: [
+            { label: 'Alerts', path: 'alerts', component: 'Alerts/Index', icon: Siren },
             { label: 'Settings', path: 'settings', component: 'Environments/Settings', leadsTo: 'Environments/Delete', icon: Settings },
         ],
     },
