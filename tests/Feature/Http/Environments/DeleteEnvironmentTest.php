@@ -99,6 +99,8 @@ it('forgets wrong tries after the right password', function (): void {
 it('puts an environment out of reach at once, whatever ClickHouse does', function (?Closure $port): void {
     storeRecords($this->environment, [requestRecord()]);
     $other = Environment::factory()->for($this->team)->create();
+    storeAlerts($this->environment, $this->member);
+    storeAlerts($other, $this->member);
     $token = $this->environment->token;
     $figures = fn (): int => $this->storedFigures([$this->environment->uuid])['rows'];
     expect($figures())->toBe(1);
@@ -113,7 +115,8 @@ it('puts an environment out of reach at once, whatever ClickHouse does', functio
         ->assertRedirect('/')
         ->assertInertiaFlash('notice', $this->notice);
 
-    expect(microtime(true) - $startedAt)->toBeLessThan(10);
+    expect(microtime(true) - $startedAt)->toBeLessThan(10)
+        ->and(array_unique(alertRows()))->toBe(['alert_settings' => 1]);
 
     ($this->useClickHousePort)($real);
 

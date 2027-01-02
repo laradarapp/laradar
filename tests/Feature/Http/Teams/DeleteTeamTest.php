@@ -70,6 +70,8 @@ it('deletes the team with its environments, whatever ClickHouse does', function 
     TeamInvitation::factory()->for($this->team)->create();
     $other = Team::factory()->withMember($this->member)->create();
     $kept = Environment::factory()->for($other)->create();
+    $this->environments->push($kept)->each(fn (Environment $environment) => storeAlerts($environment, $this->member));
+    $this->environments->pop();
     $figures = fn (): int => $this->storedFigures($uuids)['rows'];
     $users = User::count();
     expect($figures())->toBe(2);
@@ -93,6 +95,7 @@ it('deletes the team with its environments, whatever ClickHouse does', function 
     expect(Team::pluck('id')->all())->toBe([$other->id])
         ->and(Environment::pluck('id')->all())->toBe([$kept->id])
         ->and(TeamInvitation::count())->toBe(0)
+        ->and(array_unique(alertRows()))->toBe(['alert_settings' => 1])
         ->and(User::count())->toBe($users);
 
     // It was the only team of one, and one of two of the other.

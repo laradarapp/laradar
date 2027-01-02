@@ -2,6 +2,11 @@
 
 declare(strict_types=1);
 
+use App\Models\AlertDelivery;
+use App\Models\AlertFinding;
+use App\Models\AlertMessage;
+use App\Models\AlertRule;
+use App\Models\AlertSetting;
 use App\Models\Environment;
 use App\Models\User;
 use App\Services\ClickHouse\ClickHouse;
@@ -224,6 +229,40 @@ function mailOn(): void
 }
 
 /**
+ * Something in every table of alerts: one person has the environment switched on and waits for a message with one finding.
+ */
+function storeAlerts(Environment $environment, User $user): AlertDelivery
+{
+    AlertSetting::factory()->create(['environment_id' => $environment->id]);
+    AlertRule::factory()->create(['environment_id' => $environment->id]);
+    subscribe($user, $environment);
+    $message = AlertMessage::factory()->create(['environment_id' => $environment->id]);
+    AlertFinding::factory()->settled($message)->create(['environment_id' => $environment->id]);
+
+    return AlertDelivery::factory()->create(['message_id' => $message->id, 'user_id' => $user->id]);
+}
+
+/**
+ * @return array<string, int> how many rows the tables of alerts have, without that of the notifier
+ */
+function alertRows(): array
+{
+    $tables = ['alert_settings', 'alert_rules', 'alert_subscriptions', 'alert_findings', 'alert_messages', 'alert_deliveries'];
+
+    return array_combine($tables, array_map(fn (string $table): int => DB::table($table)->count(), $tables));
+}
+
+/**
+ * Switches the alerts of an environment on for somebody, whether or not they are in its team.
+ */
+function subscribe(User $user, Environment ...$environments): void
+{
+    DB::table('alert_subscriptions')->insert(array_map(fn (Environment $environment): array => [
+        'environment_id' => $environment->id, 'user_id' => $user->id, 'created_at' => now(),
+    ], $environments));
+}
+
+/**
  * A local port that accepts connections and never answers, until the end of the test.
  */
 function silentPort(): int
@@ -307,9 +346,12 @@ function atTheSameMoment(Closure $prepare, Closure $assert): void
             }
 
             // In this order, because an environment keeps its team from being deleted.
-            foreach (['environments', 'teams', 'users', 'password_reset_tokens', 'sessions', 'cache'] as $table) {
+            // What alerts hold of an environment goes with it, and what is about the install does not.
+            foreach (['environments', 'teams', 'users', 'password_reset_tokens', 'sessions', 'cache', 'alert_findings', 'alert_messages'] as $table) {
                 DB::table($table)->delete();
             }
+
+            DB::table('alert_notifier')->update(['ran_at' => null, 'completed_at' => null, 'behind_at' => null]);
         } finally {
             // Whatever failed, the next test must not commit what it stores.
             config(['database.default' => $default]);
