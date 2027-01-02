@@ -13,6 +13,9 @@ vi.mock('@inertiajs/vue3', () => ({
     useForm: (fields) => ({ ...fields, errors: {}, processing: false }),
 }));
 
+// It has tests of its own.
+vi.mock('./AlertsCard.vue', () => ({ default: { render: () => null } }));
+
 // v-model on a real input needs a DOM.
 vi.mock('@/Components/Form/AppInput.vue', () => ({ default: { render: () => h('input') } }));
 
@@ -20,7 +23,7 @@ const token = `ldr_${'x'.repeat(44)}last`;
 const environment = { uuid: 'abc', name: 'Shop', classification: 'Production' };
 
 function open(props) {
-    const page = mount(Settings, { environment, can_delete: false, token, rotation: null, server_url: 'https://laradar.example', ...props });
+    const page = mount(Settings, { environment, can_delete: false, token, rotation: null, server_url: 'https://laradar.example', alerts: {}, ...props });
     const [dialog] = page.all('dialog');
     Object.assign(dialog, { showModal: vi.fn(), close: vi.fn() });
     const textOf = (node) => node.text + node.children.map(textOf).join('');

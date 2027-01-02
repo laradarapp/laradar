@@ -1,10 +1,11 @@
 <script setup>
-import { computed } from 'vue';
-import { useForm } from '@inertiajs/vue3';
+import { computed, ref } from 'vue';
+import { router, useForm } from '@inertiajs/vue3';
 import AppButton from '@/Components/AppButton.vue';
 import AppCard from '@/Components/AppCard.vue';
 import AppPageHeader from '@/Components/AppPageHeader.vue';
 import AppInput from '@/Components/Form/AppInput.vue';
+import { formatNumberOf } from '@/composables/formatCount.js';
 import TwoFactorCard from './TwoFactorCard.vue';
 
 const props = defineProps({
@@ -12,6 +13,8 @@ const props = defineProps({
     profile: { type: Object, required: true },
     // see TwoFactorCard
     two_factor: { type: [Object, null], required: true },
+    // { environments: for how many the user gets alerts, is_mail_on }
+    alerts: { type: Object, required: true },
 });
 
 const details = useForm({ ...props.profile, password: '' });
@@ -26,6 +29,15 @@ const password = useForm({ current_password: '', password: '', password_confirma
 
 function changePassword() {
     password.put('/profile/password', { preserveScroll: true, onFinish: () => password.reset() });
+}
+const isSwitchingOff = ref(false);
+
+function switchOffAlerts() {
+    router.delete('/profile/alert-subscriptions', {
+        preserveScroll: true,
+        onStart: () => (isSwitchingOff.value = true),
+        onFinish: () => (isSwitchingOff.value = false),
+    });
 }
 </script>
 
@@ -113,4 +125,15 @@ function changePassword() {
     </AppCard>
 
     <TwoFactorCard :two-factor="two_factor" />
+
+    <AppCard title="Alerts" description="You switch them on in the settings of each environment, for yourself alone.">
+        <p class="text-[13px]">
+            <template v-if="alerts.environments === 0">You get no alerts.</template>
+            <template v-else>You get the alerts of {{ formatNumberOf(alerts.environments, ['environment', 'environments']) }} by mail.</template>
+            <template v-if="alerts.environments > 0 && !alerts.is_mail_on"> Nothing is sent until mail is set up on this server.</template>
+        </p>
+        <div v-if="alerts.environments > 0">
+            <AppButton variant="secondary" :disabled="isSwitchingOff" @click="switchOffAlerts">Switch off all my alerts</AppButton>
+        </div>
+    </AppCard>
 </template>

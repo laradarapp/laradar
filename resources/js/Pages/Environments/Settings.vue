@@ -9,6 +9,7 @@ import AppPageHeader from '@/Components/AppPageHeader.vue';
 import AppInput from '@/Components/Form/AppInput.vue';
 import { formatAgo, formatDate } from '@/composables/formatTime.js';
 import { useCopy } from '@/composables/useCopy.js';
+import AlertsCard from './AlertsCard.vue';
 
 const props = defineProps({
     environment: { type: Object, required: true },
@@ -20,6 +21,8 @@ const props = defineProps({
     rotation: { type: [Object, null], required: true },
     // where the app sends its events
     server_url: { type: String, required: true },
+    // see AlertsCard
+    alerts: { type: Object, required: true },
     // { last_event_at }, which arrives after the page. null when ClickHouse is unavailable.
     receiving: { type: [Object, null], default: undefined },
 });
@@ -164,6 +167,8 @@ async function copySettings() {
             </li>
         </ol>
     </AppCard>
+
+    <AlertsCard :environment="environment" :alerts="alerts" />
 
     <AppCard
         v-if="can_delete"

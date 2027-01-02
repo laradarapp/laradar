@@ -64,6 +64,8 @@ const MEMBER_ROUTES = [
     'GET environments/{environment}/users',
     'GET environments/{environment}/users/{group}',
     'GET environments/{environment}/alerts',
+    'PUT environments/{environment}/alerts',
+    'PUT environments/{environment}/alert-subscription',
     'GET environments/{environment}/settings',
     'PUT environments/{environment}',
     'POST environments/{environment}/token',
