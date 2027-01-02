@@ -371,6 +371,64 @@ function smtpServer(string $mode = 'accept'): string
  */
 function atTheSameMoment(Closure $prepare, Closure $assert): void
 {
+    withCommittedRows(function () use ($prepare, $assert): void {
+        $children = [];
+
+        try {
+            [$lock, $attempts] = $prepare();
+
+            DB::beginTransaction();
+            DB::table($lock->getTable())->where($lock->getKeyName(), $lock->getKey())->lockForUpdate()->sole();
+
+            foreach ($attempts as $attempt) {
+                $pipe = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+                $child = pcntl_fork();
+
+                if ($child === 0) {
+                    attemptAndDie($attempt, $pipe[1]);
+                }
+
+                fclose($pipe[1]);
+                stream_set_timeout($pipe[0], 20);
+                $children[$child] = $pipe[0];
+            }
+
+            $waiting = function (): int {
+                // Within a transaction PostgreSQL would otherwise repeat its first answer.
+                DB::select('SELECT pg_stat_clear_snapshot()');
+
+                return DB::scalar(
+                    "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
+                );
+            };
+            $giveUpAt = microtime(true) + 10;
+
+            while (($number = $waiting()) < count($attempts) && microtime(true) < $giveUpAt) {
+                usleep(10_000);
+            }
+
+            expect($number)->toBe(count($attempts), 'Not every attempt waited for the lock.');
+
+            DB::commit();
+
+            $assert(array_map(fn ($pipe): string => (string) stream_get_contents($pipe), array_values($children)));
+        } finally {
+            DB::rollBack(0);
+
+            foreach (array_keys($children) as $child) {
+                posix_kill($child, SIGKILL);
+                pcntl_waitpid($child, $status);
+            }
+        }
+    });
+}
+
+/**
+ * Runs a test on a default connection whose rows other processes see, and deletes all rows that it stored. A process that it
+ * forks has to take the connection "attempt".
+ */
+function withCommittedRows(Closure $run): void
+{
     $default = config('database.default');
     $settings = config("database.connections.{$default}");
     config([
@@ -378,68 +436,29 @@ function atTheSameMoment(Closure $prepare, Closure $assert): void
         'database.connections.attempt' => $settings,
         'database.default' => 'committed',
     ]);
-    $children = [];
 
     try {
-        [$lock, $attempts] = $prepare();
-
-        DB::beginTransaction();
-        DB::table($lock->getTable())->where($lock->getKeyName(), $lock->getKey())->lockForUpdate()->sole();
-
-        foreach ($attempts as $attempt) {
-            $pipe = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
-            $child = pcntl_fork();
-
-            if ($child === 0) {
-                attemptAndDie($attempt, $pipe[1]);
-            }
-
-            fclose($pipe[1]);
-            stream_set_timeout($pipe[0], 20);
-            $children[$child] = $pipe[0];
-        }
-
-        $waiting = function (): int {
-            // Within a transaction PostgreSQL would otherwise repeat its first answer.
-            DB::select('SELECT pg_stat_clear_snapshot()');
-
-            return DB::scalar(
-                "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
-            );
-        };
-        $giveUpAt = microtime(true) + 10;
-
-        while (($number = $waiting()) < count($attempts) && microtime(true) < $giveUpAt) {
-            usleep(10_000);
-        }
-
-        expect($number)->toBe(count($attempts), 'Not every attempt waited for the lock.');
-
-        DB::commit();
-
-        $assert(array_map(fn ($pipe): string => (string) stream_get_contents($pipe), array_values($children)));
+        $run();
     } finally {
         try {
-            DB::rollBack(0);
-
-            foreach (array_keys($children) as $child) {
-                posix_kill($child, SIGKILL);
-                pcntl_waitpid($child, $status);
-            }
-
-            // In this order, because an environment keeps its team from being deleted.
-            // What alerts hold of an environment goes with it, and what is about the install does not.
-            foreach (['environments', 'teams', 'users', 'password_reset_tokens', 'sessions', 'cache', 'alert_findings', 'alert_messages'] as $table) {
-                DB::table($table)->delete();
-            }
-
-            DB::table('alert_notifier')->update(['ran_at' => null, 'completed_at' => null, 'behind_at' => null]);
+            deleteCommittedRows();
         } finally {
             // Whatever failed, the next test must not commit what it stores.
             config(['database.default' => $default]);
             DB::purge('committed');
         }
     }
+}
+
+function deleteCommittedRows(): void
+{
+    // In this order, because an environment keeps its team from being deleted.
+    // What alerts hold of an environment goes with it, and what is about the install does not.
+    foreach (['environments', 'teams', 'users', 'password_reset_tokens', 'sessions', 'cache', 'alert_findings', 'alert_messages'] as $table) {
+        DB::table($table)->delete();
+    }
+
+    DB::table('alert_notifier')->update(['ran_at' => null, 'completed_at' => null, 'behind_at' => null]);
 }
 
 /**

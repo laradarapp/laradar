@@ -6,6 +6,7 @@ namespace App\Providers;
 
 use App\Actions\Alerts\CheckInstallAction;
 use App\Actions\Alerts\EvaluateEnvironmentAction;
+use App\Actions\Alerts\PruneAlertsAction;
 use App\Actions\Ingest\ApplyRetentionAction;
 use App\Actions\Ingest\RepairBatchAction;
 use App\Services\ClickHouse\ClickHouse;
@@ -33,7 +34,7 @@ final class AppServiceProvider extends ServiceProvider
             minimumFreeBytes: $this->minimumFreeBytes(),
         ));
 
-        $this->app->when([ApplyRetentionAction::class, RepairBatchAction::class, EvaluateEnvironmentAction::class])
+        $this->app->when([ApplyRetentionAction::class, RepairBatchAction::class, EvaluateEnvironmentAction::class, PruneAlertsAction::class])
             ->needs('$days')->give(fn (): int => $this->retentionDays());
 
         // A closure, so that a wrong floor stops laradar:notify, and not the pages or commands that never ask for it.
@@ -57,8 +58,8 @@ final class AppServiceProvider extends ServiceProvider
         // For new passwords only. Shorter ones from before keep working.
         Password::defaults(fn (): Password => Password::min(12));
 
-        // The web process has no other start-up to refuse a bad value at. Of the commands only the drainer does,
-        // through its action, so that the others can still clear a cached one.
+        // The web process has no other start-up to refuse a bad value at. Of the commands only the drainer and
+        // the notifier do, through their actions, so that the others can still clear a cached one.
         if (! $this->app->runningInConsole()) {
             $this->retentionDays();
         }

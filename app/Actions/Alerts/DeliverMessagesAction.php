@@ -6,9 +6,11 @@ namespace App\Actions\Alerts;
 
 use App\Enums\DeliveryOutcome;
 use App\Models\AlertDelivery;
+use App\Models\AlertMessage;
 use App\Services\Mail\MailService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * Sends what is due. Each delivery is claimed before it is sent and marked after, and nothing is sent within a transaction:
@@ -104,7 +106,7 @@ final readonly class DeliverMessagesAction
             return;
         }
 
-        $outcome = $this->mail->sendAlert($address, ($this->describe)($message));
+        $outcome = $this->send($address, $message);
         $stored = AlertDelivery::query()->whereKey($delivery->id);
 
         if ($outcome === DeliveryOutcome::Sent) {
@@ -126,6 +128,20 @@ final readonly class DeliverMessagesAction
         if ($outcome === DeliveryOutcome::Uncertain) {
             $stored->update(['uncertain' => $uncertain, 'next_attempt_at' => now()->addMinutes(self::PAUSES_WHEN_UNCERTAIN[$uncertain - 1])]);
         }
+    }
+
+    private function send(string $address, AlertMessage $message): DeliveryOutcome
+    {
+        try {
+            $words = ($this->describe)($message);
+        } catch (Throwable $exception) {
+            // Our own fault, and no reason to hold up what is due behind it.
+            Log::error('An alert could not be put into words.', ['message' => $message->id, 'error' => $exception::class]);
+
+            return DeliveryOutcome::Refused;
+        }
+
+        return $this->mail->sendAlert($address, $words);
     }
 
     /**
