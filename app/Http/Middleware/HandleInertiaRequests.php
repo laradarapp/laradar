@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Actions\Alerts\FindLastCheckAction;
+use App\Actions\Alerts\FindOperatorAction;
 use App\Actions\Environments\FindLastEventAction;
 use App\Actions\Events\DeferFiguresAction;
 use App\Actions\Ingest\FindMissingTablesAction;
@@ -16,6 +18,7 @@ use App\Services\Spool\SpoolStatus;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\ResourceCollection;
+use Illuminate\Support\Facades\DB;
 use Inertia\DeferProp;
 use Inertia\Inertia;
 use Inertia\Middleware;
@@ -39,6 +42,8 @@ final class HandleInertiaRequests extends Middleware
         private readonly DeferFiguresAction $deferFigures,
         private readonly FindLastEventAction $findLastEvent,
         private readonly FindMissingTablesAction $findMissingTables,
+        private readonly FindLastCheckAction $findLastCheck,
+        private readonly FindOperatorAction $findOperator,
     ) {}
 
     /**
@@ -64,6 +69,7 @@ final class HandleInertiaRequests extends Middleware
             'user' => fn (): ?array => $request->user()?->only('name', 'email'),
             'switcher' => fn (): ?array => $request->user() === null ? null : $this->switcher($request),
             'pipeline' => fn (): ?array => $request->user() === null ? null : $this->pipelineWarning(),
+            'unchecked' => fn (): ?string => $request->user() === null ? null : $this->uncheckedWarning(),
             ...($request->route()?->hasParameter('environment') ? $this->receiving($request) : []),
         ];
     }
@@ -133,5 +139,29 @@ final class HandleInertiaRequests extends Middleware
             'isFull' => $status->isFull === true,
             ...($this->deferFigures)(['missing' => fn (): array => ($this->findMissingTables)(ClickHouse::ASIDE_SECONDS)], 'pipeline'),
         ];
+    }
+
+    /**
+     * Whoever relies on alerts has to know when nobody looks. Everybody else need not run the process that does.
+     *
+     * @return string|null when alerts were last checked, in words, or null when there is nothing to say
+     */
+    private function uncheckedWarning(): ?string
+    {
+        try {
+            $check = ($this->findLastCheck)();
+
+            if (! $check->isOverdue) {
+                return null;
+            }
+
+            $isNeeded = ($this->findOperator)() !== null || DB::table('alert_subscriptions')->exists();
+
+            return $isNeeded ? $check->age : null;
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return null;
+        }
     }
 }

@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Actions\Alerts\FindLastCheckAction;
+use App\Actions\Alerts\FindOperatorAction;
 use App\Actions\Ingest\FindMissingTablesAction;
+use App\Models\AlertDelivery;
 use App\Services\ClickHouse\ClickHouse;
+use App\Services\Mail\MailService;
 use App\Services\Spool\Spool;
 use App\Services\Spool\SpoolStatus;
 use Closure;
@@ -18,21 +22,28 @@ use Symfony\Component\Console\Formatter\OutputFormatter;
 use Throwable;
 
 #[Signature('laradar:status')]
-#[Description('Show what waits in the spool, what is in quarantine, whether both databases answer, and whether ClickHouse has its tables')]
+#[Description('Show what waits in the spool, what is in quarantine, whether both databases answer, whether ClickHouse has its tables, and when alerts were last checked')]
 final class StatusCommand extends Command
 {
     /**
      * A backlog or a quarantine is reported but is not a failure of this command. A missing table or a full disk is one:
-     * nothing is stored until that is repaired.
+     * nothing is stored until that is repaired. Alerts never are one, because no event depends on them.
      */
-    public function handle(SpoolStatus $spool, ClickHouse $clickHouse, FindMissingTablesAction $findMissingTables): int
-    {
+    public function handle(
+        SpoolStatus $spool,
+        ClickHouse $clickHouse,
+        FindMissingTablesAction $findMissingTables,
+        FindLastCheckAction $findLastCheck,
+        FindOperatorAction $findOperator,
+        MailService $mail,
+    ): int {
         // Each check runs whatever the others find.
         $results = [
             $this->reportSpool($spool),
             $this->reportClickHouse($clickHouse, $findMissingTables),
             $this->reportConnection('PostgreSQL', fn () => DB::select('select 1')),
         ];
+        $this->reportAlerts($findLastCheck, $findOperator, $mail);
 
         return in_array(false, $results, true) ? self::FAILURE : self::SUCCESS;
     }
@@ -101,6 +112,31 @@ final class StatusCommand extends Command
         }
 
         return false;
+    }
+
+    private function reportAlerts(FindLastCheckAction $findLastCheck, FindOperatorAction $findOperator, MailService $mail): void
+    {
+        try {
+            $check = $findLastCheck();
+            $failed = AlertDelivery::query()->whereNull('user_id')->whereNotNull('failed_at')->latest('failed_at')->first();
+        } catch (Throwable) {
+            // What is wrong with PostgreSQL is said above. Otherwise its tables are missing.
+            $this->components->twoColumnDetail('Alerts last checked', 'could not be read. After an upgrade run php artisan migrate --force');
+
+            return;
+        }
+
+        $this->components->twoColumnDetail('Alerts last checked', $check->age);
+
+        if ($failed?->failed_at !== null) {
+            $this->components->twoColumnDetail('Last mail to the operator that was not delivered', $failed->failed_at->utc()->format('j F Y, H:i').' UTC');
+        }
+
+        if ($findOperator->isMistyped()) {
+            $this->line('  LARADAR_OPERATOR_EMAIL is not an email address, so nobody is told about the health of this install.');
+        } elseif ($findOperator() !== null && ! $mail->isOn()) {
+            $this->line('  LARADAR_OPERATOR_EMAIL is set, but mail is off, so nothing is sent to it. See "Mail" in the guide.');
+        }
     }
 
     private function reportConnection(string $server, Closure $ping): bool

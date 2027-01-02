@@ -247,11 +247,12 @@ const groups = [
         <!-- AppPageHeader puts itself at the top. -->
         <main id="main" ref="main" tabindex="-1" class="flex min-w-0 flex-1 flex-col gap-4 px-6 pb-6 outline-none">
             <AppPipelineBanner
-                v-if="hasWarning"
-                :behind="pipeline.behind"
-                :quarantined="pipeline.quarantined"
-                :is-full="pipeline.isFull"
+                v-if="hasWarning || page.props.unchecked"
+                :behind="pipeline?.behind ?? null"
+                :quarantined="pipeline?.quarantined ?? 0"
+                :is-full="pipeline?.isFull"
                 :missing="missing"
+                :unchecked="page.props.unchecked"
             />
             <slot />
         </main>

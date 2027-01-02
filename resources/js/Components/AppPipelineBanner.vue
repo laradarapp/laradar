@@ -9,7 +9,11 @@ const props = defineProps({
     isFull: { type: Boolean, default: false },
     // the tables and views that ClickHouse lacks
     missing: { type: Array, default: () => [] },
+    // When alerts were last checked, if that is too long ago for those who rely on them, such as "25 minutes ago" or "never".
+    unchecked: { type: [String, null], default: null },
 });
+
+const isPipelineFine = computed(() => !props.behind && !props.isFull && props.missing.length === 0 && props.quarantined === 0);
 
 const lacks = computed(() => {
     // Every view is named after the table it reads, with this ending.
@@ -32,6 +36,10 @@ const lacks = computed(() => {
         <p v-if="quarantined > 0" :class="{ 'font-medium text-ink': !behind && !isFull && missing.length === 0 }">
             {{ quarantined === 1 ? '1 batch is in quarantine and needs' : `${quarantined} batches are in quarantine and need` }}
             a look.
+        </p>
+        <p v-if="unchecked" :class="{ 'font-medium text-ink': isPipelineFine }">
+            {{ unchecked === 'never' ? 'Alerts have never been checked.' : `Alerts were last checked ${unchecked}.` }}
+            Is <code class="font-mono text-xs">laradar:notify</code> running?
         </p>
         <p>Run <code class="font-mono text-xs">php artisan laradar:status</code> on the server for details.</p>
     </div>

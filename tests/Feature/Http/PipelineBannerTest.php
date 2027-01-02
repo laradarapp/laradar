@@ -8,8 +8,11 @@ use App\Models\Team;
 use App\Models\User;
 use App\Services\ClickHouse\ClickHouse;
 use App\Services\Spool\Spool;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 
@@ -157,4 +160,44 @@ it('still opens the page when the spool cannot be read', function (): void {
     }
 
     Exceptions::assertReported(RuntimeException::class);
+});
+
+describe('alerts that nobody checks', function (): void {
+    beforeEach(function (): void {
+        $this->expectUnchecked = fn (?string $expected) => $this->get('/')->assertOk()
+            ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page->where('unchecked', $expected)->where('pipeline', null));
+        $this->user = User::query()->sole();
+        $this->actingAs($this->user);
+        $this->checkedAt = fn (?int $secondsAgo, int $installedAgo = 86_400) => DB::table('alert_notifier')->update([
+            'completed_at' => $secondsAgo === null ? null : now()->subSeconds($secondsAgo), 'created_at' => now()->subSeconds($installedAgo),
+        ]);
+    });
+
+    it('warns somebody who relies on them', function (Closure $rely, ?int $secondsAgo, int $installedAgo, ?string $expected): void {
+        ($this->checkedAt)($secondsAgo, $installedAgo);
+        ($this->expectUnchecked)(null);
+
+        $rely($this->user);
+        ($this->loseClickHouse)();
+        $response = ($this->expectUnchecked)($expected);
+
+        expect($response->inertiaPage()['deferredProps'] ?? [])->not->toHaveKey('pipeline');
+        Exceptions::assertNothingReported();
+    })->with([
+        'a subscription' => [fn (User $user) => subscribe($user, Environment::query()->sole())],
+        'the address of the operator' => [fn () => config(['laradar.operator_email' => 'ops@example.com'])],
+    ])->with([
+        'fresh' => [600, 86_400, null],
+        'old' => [1_500, 86_400, '25 minutes ago'],
+        'never' => [null, 601, 'never'],
+        'just installed' => [null, 600, null],
+    ]);
+
+    it('still opens the page when its tables are missing', function (): void {
+        Exceptions::fake();
+        Schema::drop('alert_notifier');
+
+        ($this->expectUnchecked)(null);
+        Exceptions::assertReported(QueryException::class);
+    });
 });

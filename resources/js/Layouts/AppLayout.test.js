@@ -197,6 +197,20 @@ it('says that the disk of the spool is almost full', async () => {
     }
 });
 
+it.each([
+    [null, '25 minutes ago', 'Alerts were last checked 25 minutes ago. Is laradar:notify running?'],
+    [null, 'never', 'Alerts have never been checked. Is laradar:notify running?'],
+    [{ behind: '6 minutes', quarantined: 0, isFull: false, missing: [] }, 'never', 'behind. Alerts have never been checked.'],
+])('says that alerts are not checked, with the pipeline %j: %s', async (pipeline, unchecked, sentence) => {
+    await links('/environments/abc/requests', 'Events/Requests');
+    Object.assign(current.props, { pipeline, unchecked });
+    const banner = (await render()).match(/role="alert".*?<\/div>/s)[0];
+
+    expect(banner.replace(/<!--.*?-->/g, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')).toContain(sentence);
+    expect(banner.match(/font-medium text-ink/g)).toHaveLength(1);
+    current.props.unchecked = null;
+});
+
 it('shows no banner for a batch on its way', async () => {
     await links('/environments/abc/requests', 'Events/Requests');
 
