@@ -3,7 +3,7 @@
 # Proves that the server, laradar-beacon and laradar-watcher work together: from empty databases to a
 # request on the Requests page, then while each part is stopped in turn, for a request that goes wrong, for work of
 # every kind (a queue worker, the scheduler, mail and a signed-in user), for the previous release of the server, while the
-# token is replaced, with a full spool, and for a second person, from the invitation to the deletion of an environment, with
+# token is replaced, for an alert by mail, with a full spool, and for a second person, from the invitation to the deletion of an environment, with
 # records of the previous beacon. It covers only what no other test
 # does, and is run by hand:
 #
@@ -33,6 +33,7 @@ LARADAR_PORT=8791
 APP_PORT=8792
 CLICKHOUSE_PORT=18124
 POSTGRES_PORT=18125
+SMTP_PORT=18126
 
 DATABASE=laradar_e2e_$(date +%Y%m%d%H%M%S)_$$
 HAS_DATABASE=
@@ -50,7 +51,8 @@ FORWARDER_PID=
 PORTS=()
 
 # Never exported: the monitored app would inherit it. No free-space floor, so that a full disk of this machine
-# does not fail the run. No mail leaves this machine: links are copied from the pages. The users and passwords of both
+# does not fail the run. No mail leaves this machine: links are copied from the pages,
+# and alerts go to a mail server of this script. The users and passwords of both
 # databases come from .env.
 SETTINGS=(env DB_CONNECTION=pgsql DB_URL= DB_HOST=127.0.0.1 DB_PORT=$POSTGRES_PORT DB_DATABASE="$DATABASE"
     CLICKHOUSE_HOST=127.0.0.1 CLICKHOUSE_PORT=$CLICKHOUSE_PORT CLICKHOUSE_DATABASE="$DATABASE"
@@ -160,6 +162,7 @@ ask() {
 }
 
 DELETE=(--header 'X-HTTP-Method-Override: DELETE')
+PUT=(--header 'X-HTTP-Method-Override: PUT')
 
 # status <arguments of web...>: prints the HTTP status that a refused request got
 status() { web "$@" --output /dev/null --write-out '%{http_code}' 2>/dev/null || true; }
@@ -177,10 +180,10 @@ recorded() { shows requests Requests "$1"; }
 
 # With a cached configuration the settings above would be ignored, and the real databases used.
 [[ ! -f $SERVER/bootstrap/cache/config.php ]] || fail 'the server has a cached configuration; run "php artisan config:clear"'
-for port in $LARADAR_PORT $APP_PORT $CLICKHOUSE_PORT $POSTGRES_PORT; do
+for port in $LARADAR_PORT $APP_PORT $CLICKHOUSE_PORT $POSTGRES_PORT $SMTP_PORT; do
     ! listening "$port" || fail "port $port is already in use"
 done
-PORTS=($LARADAR_PORT $APP_PORT $CLICKHOUSE_PORT $POSTGRES_PORT)
+PORTS=($LARADAR_PORT $APP_PORT $CLICKHOUSE_PORT $POSTGRES_PORT $SMTP_PORT)
 
 stage 'Formats and dependencies'
 for repository in "$BEACON" "$WATCHER"; do
@@ -303,6 +306,7 @@ Route::get('/trouble', function () {
     Illuminate\Support\Facades\Log::warning('Payment is late', ['order' => 7, 'password' => $secrets['password']]);
     (new App\Orders)->pay($secrets['card']);
 });
+Route::get('/refund', fn () => throw new LogicException('Refund 8 failed'));
 // Signs in a user, and leaves three jobs for a worker.
 Route::get('/checkout', function () {
     $secrets = config('trouble.secrets');
@@ -886,6 +890,64 @@ stop_watcher
 start_watcher
 wait_for 60 "restarted with the new token; rows, summary and receipts all say $expected" everything_agrees "$expected"
 spool_empty || fail 'something still waits on the app host'
+
+stage 'Something to tell'
+web "/environments/$ENVIRONMENT/alert-subscription" '{"is_on":true}' "${PUT[@]}" |
+    jq --exit-status '.props.alerts.is_subscribed' >/dev/null || fail 'could not ask for alerts'
+# Of what went wrong before, nothing happened five times.
+web "/environments/$ENVIRONMENT/alerts" '{"includes_messages":false,"rules":{
+    "new_exception":{"is_on":true,"threshold":5},"failed_jobs":{"is_on":false,"threshold":10},
+    "failed_task":{"is_on":false,"threshold":1},"server_errors":{"is_on":false,"threshold":5},
+    "no_events":{"is_on":true,"threshold":24}}}' "${PUT[@]}" |
+    jq --exit-status '.props.alerts.rules | any(.trigger == "new_exception" and .threshold == 5)' >/dev/null ||
+    fail 'could not change what counts as a problem'
+# As if both had been chosen two days ago, and not in the hour in which the app throws. An environment also learns for a day.
+"${SETTINGS[@]}" php8.4 -r '
+    chdir($argv[1]);
+    require "vendor/autoload.php";
+    (require "bootstrap/app.php")->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+    $before = now()->subDays(2);
+    $settings = Illuminate\Support\Facades\DB::table("alert_settings")->update(["created_at" => $before, "new_since" => $before]);
+    Illuminate\Support\Facades\DB::table("alert_rules")->update(["watched_since" => $before, "changed_at" => $before]);
+    exit($settings === 1 ? 0 : 1);
+' "$SERVER" || fail 'could not make the choice older'
+for _ in 1 2 3 4 5; do
+    [[ $(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 10 "http://127.0.0.1:$APP_PORT/refund") == 500 ]] ||
+        fail '/refund did not answer 500'
+    echo /refund >>"$WORK/served"
+done
+expected=$(served)
+wait_for 60 'the app threw the same exception five times, and all of it is stored' everything_agrees "$expected"
+
+mkdir "$WORK/mails"
+php8.4 "$SERVER/tests/EndToEnd/smtp.php" $SMTP_PORT "$WORK/mails" >"$WORK/smtp.log" 2>&1 &
+PIDS+=($!)
+wait_for 5 'a mail server is listening' listening $SMTP_PORT
+notify_once() {
+    "${SETTINGS[@]}" MAIL_MAILER=smtp MAIL_URL= MAIL_SCHEME= MAIL_HOST=127.0.0.1 MAIL_PORT=$SMTP_PORT MAIL_USERNAME= MAIL_PASSWORD= \
+        LARADAR_OPERATOR_EMAIL= php8.4 "$SERVER/artisan" laradar:notify --once >>"$WORK/notify.log" 2>&1 ||
+        fail 'laradar:notify --once'
+}
+notify_once
+[[ $(files "$WORK/mails" '*.eml') == 0 ]] || fail 'a mail was sent after the first look'
+ok 'the first look only suspects, and sends nothing'
+notify_once
+[[ $(files "$WORK/mails" '*.eml') == 1 ]] || fail "$(files "$WORK/mails" '*.eml') mails were sent after the second look instead of one"
+php8.4 -r 'echo quoted_printable_decode(file_get_contents($argv[1]));' "$WORK"/mails/*.eml >"$WORK/mail"
+grep -q '^To: tester@example.com' "$WORK/mail" || fail 'the mail is not for whoever asked for alerts'
+grep -q 'LogicException' "$WORK/mail" && grep -q "http://127.0.0.1:$LARADAR_PORT/environments/$ENVIRONMENT" "$WORK/mail" ||
+    fail 'the mail does not name the exception, or does not lead to it'
+ok 'the second one sends one mail, which names the exception and leads to it'
+web "/environments/$ENVIRONMENT/alerts" >"$WORK/alerts.json"
+jq --exit-status '.props.checked.is_current and .props.table.total == 1
+    and (.props.table.rows[0] | .trigger == "new_exception" and .data.label == "LogicException" and .data.count == 5 and .told == "sent")' \
+    "$WORK/alerts.json" >/dev/null || fail "the Alerts page does not show it as sent; see $WORK/alerts.json"
+ok 'the Alerts page shows it once, as sent'
+! grep -q 'Refund 8' "$WORK/mail" "$WORK/alerts.json" "$WORK/notify.log" || fail 'the text of the exception left ClickHouse'
+ok 'neither holds the text of the exception'
+notify_once
+[[ $(files "$WORK/mails" '*.eml') == 1 ]] || fail 'it was told twice'
+ok 'a third look tells nothing'
 
 stage 'A full spool'
 printf 'LARADAR_SPOOL_MAX_FILES=5\nLARADAR_SPOOL_MAX_BYTES=1000000\n' >>"$APP/.env"
