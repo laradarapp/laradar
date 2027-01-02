@@ -3,7 +3,7 @@
 What changed in each release of Laradar, for those who run it. [The guide](GUIDE.md#upgrading) explains how to upgrade. Read "Upgrading" of
 every version between yours and the new one. laradar-beacon and laradar-watcher have versions and changelogs of their own.
 
-## Unreleased
+## 0.4.0 - 2027-01-02
 
 ### Added
 

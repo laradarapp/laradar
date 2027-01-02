@@ -3,7 +3,7 @@
 A self-hostable monitoring backend and dashboard for Laravel applications: see what your Laravel
 apps are doing, on your own server, without losing an event because something was down.
 
-The current release is 0.3.9. The guide names its [limits](GUIDE.md#limits).
+The current release is 0.4.0. The guide names its [limits](GUIDE.md#limits).
 
 [GUIDE.md](GUIDE.md) explains how to install it on a server, and how to run it. There are two equal ways: with Docker Compose, or
 [without Docker](GUIDE.md#without-docker), as an ordinary Laravel application behind nginx and PHP-FPM, with its two workers under Supervisor or systemd.

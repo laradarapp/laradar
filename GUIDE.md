@@ -10,7 +10,7 @@ For a Laravel developer with a Linux server. You need to know neither PostgreSQL
 The version that this guide installs, and the address of its `compose.yaml` and `compose.env.example`. The first commands below use both:
 
 ```bash
-VERSION=0.3.9
+VERSION=0.4.0
 RELEASE="https://raw.githubusercontent.com/laradarapp/laradar/v$VERSION"
 ```
 
@@ -496,7 +496,7 @@ A tool such as VitoDeploy, Forge or Ploi does the same from a few fields:
 | Field | Value |
 | --- | --- |
 | Repository | `https://github.com/laradarapp/laradar.git`. Nothing in it is changed on the server |
-| Branch | The tag of a release, such as `v0.3.9`. If the tool knows only branches, let its script check out the tag, as in [Upgrading](#upgrading) |
+| Branch | The tag of a release, such as `v0.4.0`. If the tool knows only branches, let its script check out the tag, as in [Upgrading](#upgrading) |
 | Web directory | `public` |
 | PHP | 8.4, **with a pool or user of its own for this site**, and the lines of the pool above |
 | nginx | `client_max_body_size 10m;`, `access_log off;` and the two timeouts |
@@ -517,7 +517,7 @@ A tool such as VitoDeploy, Forge or Ploi does the same from a few fields:
 
   The `2` in `2770` hands the group on to everything inside. Set `LOG_CHANNEL=stderr` as well, because neither could write to the other's log file. The logs of `drain` and `notify` are then those of
   Supervisor, and the log of the pages that of PHP-FPM, if the pool has `catch_workers_output = yes`. Restart PHP-FPM and Supervisor's programs afterwards: a process learns its groups when
-  it starts. This needs Laradar 0.3.10 or the release that this guide belongs to.
+  it starts. This needs Laradar 0.4.0 or later.
 
 ### Commands without Docker
 
