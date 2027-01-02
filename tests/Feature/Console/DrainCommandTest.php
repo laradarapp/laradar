@@ -7,6 +7,7 @@ use App\Actions\Ingest\DrainSealedBatchAction;
 use App\Actions\Ingest\FindMissingTablesAction;
 use App\Actions\Ingest\RepairBatchAction;
 use App\Actions\Ingest\SealNextBatchAction;
+use App\DTOs\Ingest\RepairPausesDto;
 use App\Models\Environment;
 use App\Services\ClickHouse\ClickHouse;
 use App\Services\ClickHouse\ClickHouseException;
@@ -305,6 +306,8 @@ it('stores a backlog of 90 days, skips older events, and stores it only once whe
     // With the default, ClickHouse would drop the older ones.
     ($this->keep)(90);
     $this->logged = [];
+    // The deletion from so many days takes seconds. Asking without a pause whether it has ended uses up the ports of this machine.
+    app()->instance(RepairPausesDto::class, new RepairPausesDto(betweenAnswers: 0, whileDeleting: [0.02]));
 
     try {
         // A minute of leeway for the time until the batch is sealed.
