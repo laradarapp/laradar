@@ -9,6 +9,7 @@ use App\DTOs\Alerts\InstallStateDto;
 use App\Enums\AlertTrigger;
 use App\Models\AlertFinding;
 use App\Models\AlertMessage;
+use App\Models\AlertSetting;
 use App\Models\Environment;
 use App\Services\Mail\MailService;
 use Carbon\CarbonImmutable;
@@ -46,6 +47,8 @@ final readonly class DescribeMessageAction
         $summary = $findings->groupBy(fn (AlertFinding $finding): string => $finding->trigger->value)
             ->map(fn (Collection $ofTrigger): string => $this->count($ofTrigger))->join(', ');
         $left = $findings->count() - self::MOST_LISTED;
+        // As it is now: the message of an exception may have been stored before somebody switched that off.
+        $includesMessages = AlertSetting::query()->find($environment->id)?->includes_messages === true;
         $settings = $this->mail->link('environments.settings', ['environment' => $environment]).'#alerts';
 
         return new AlertMessageDto(
@@ -53,7 +56,7 @@ final readonly class DescribeMessageAction
             heading: $name,
             paragraph: 'Laradar found '.$summary.'. Times are in UTC.',
             entries: array_values($findings->take(self::MOST_LISTED)
-                ->map(fn (AlertFinding $finding): array => $this->entry($finding, $environment))->all()),
+                ->map(fn (AlertFinding $finding): array => $this->entry($finding, $environment, $includesMessages))->all()),
             more: $left > 0 ? "And {$left} more, which the list shows." : null,
             button: 'Open the alerts',
             link: $this->mail->link('alerts.index', ['environment' => $environment]),
@@ -106,7 +109,7 @@ final readonly class DescribeMessageAction
     /**
      * @return array{label: string, text: string, time: string, link: string, message: string|null}
      */
-    private function entry(AlertFinding $finding, Environment $environment): array
+    private function entry(AlertFinding $finding, Environment $environment, bool $includesMessages): array
     {
         $data = $finding->data;
         $time = $this->time($finding->hour);
@@ -137,7 +140,7 @@ final readonly class DescribeMessageAction
             'link' => isset($data['group'])
                 ? $this->mail->link("{$page}.group", ['environment' => $environment, 'group' => $data['group']])
                 : $this->mail->link($page, ['environment' => $environment]),
-            'message' => $data['message'] ?? null,
+            'message' => $includesMessages ? $data['message'] ?? null : null,
         ];
     }
 

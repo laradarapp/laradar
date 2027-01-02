@@ -8,6 +8,7 @@ use App\DTOs\Alerts\InstallStateDto;
 use App\Enums\AlertTrigger;
 use App\Models\AlertFinding;
 use App\Models\AlertMessage;
+use App\Models\AlertSetting;
 use App\Models\Environment;
 use Carbon\CarbonImmutable;
 
@@ -52,6 +53,8 @@ it('names and counts in the subject, and never quotes an event there', function 
 });
 
 it('lists ten, and says how many it leaves out', function (): void {
+    AlertSetting::factory()->create(['environment_id' => $this->environment->id, 'includes_messages' => true]);
+
     foreach (range(1, 13) as $number) {
         ($this->find)(AlertTrigger::NewException, ['label' => "Fault {$number}", 'place' => 'a:1', 'count' => 1, 'group' => 'aa', 'message' => 'of 7']);
     }
@@ -63,6 +66,18 @@ it('lists ten, and says how many it leaves out', function (): void {
         ->and($mail->more)->toBe('And 3 more, which the list shows.')
         ->and($mail->subject)->toEndWith(': 13 new exceptions');
 });
+
+it('leaves out the message of an exception that was stored before that was switched off', function (bool $hasSetting): void {
+    ($this->find)(AlertTrigger::NewException, ['label' => 'Fault', 'place' => 'a:1', 'count' => 1, 'group' => 'aa', 'message' => 'of customer 7']);
+
+    if ($hasSetting) {
+        $setting = AlertSetting::factory()->create(['environment_id' => $this->environment->id, 'includes_messages' => true]);
+        expect(($this->describe)()->entries[0]['message'])->toBe('of customer 7');
+        $setting->update(['includes_messages' => false]);
+    }
+
+    expect(json_encode(($this->describe)()))->toContain('Fault')->not->toContain('customer 7');
+})->with(['switched off' => [true], 'never chosen' => [false]]);
 
 it('tells the operator what is wrong, and how to end it', function (): void {
     $this->message = AlertMessage::factory()->create(['environment_id' => null]);
