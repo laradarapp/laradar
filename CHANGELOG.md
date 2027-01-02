@@ -13,7 +13,8 @@ Goes with laradar-beacon 0.2.3 and laradar-watcher 0.2.2.
 
 ### Fixed
 
-- After a failed insert, `drain` no longer logs a warning and waits five seconds for a statement that ClickHouse has just finished.
+- After a failed insert, `drain` no longer logs a warning and waits five seconds for a statement that ClickHouse has just finished. Nor does
+  it repeat a finished repair for that reason, which was harmless but kept new events waiting.
 
 ## 0.3.8 - 2027-01-02
 

@@ -338,7 +338,51 @@ it('does not wait for its own statements that ClickHouse has answered and still 
         ->and($client->changes())->toBe([
             'request_events', 'query_events', 'delete', 'rebuild request', 'rebuild user', 'rebuild query', 'rebuild user', 'ingest_receipts',
         ])
-        ->and($this->everythingStored($environmentUuid))->toMatchArray(['received' => 2, 'receipts' => 1]);
+        ->and($this->everythingStored($environmentUuid))->toBe([
+            'rows' => ['query_events' => 1, 'request_events' => 1],
+            'summarised' => ['query' => 1, 'request' => 1, 'user' => 1],
+            'received' => 2,
+            'receipts' => 1,
+        ]);
+});
+
+it('remembers an answered statement only while it is listed, and only of the last drain batch', function (): void {
+    $listed = [];
+    $client = $this->watchClickHouse(function (string $sql) use (&$listed): ?string {
+        return str_contains($sql, 'FROM system.processes')
+            ? "SELECT arrayJoin(['".implode("', '", $listed)."']) AS query_id, 0.0 AS seconds WHERE query_id != ''"
+            : null;
+    });
+    $clickHouse = app(ClickHouse::class);
+    $send = function (string $drainBatch) use ($clickHouse, $client): string {
+        $clickHouse->insert('ingest_receipts', [[
+            'environment_uuid' => (string) Str::uuid(), 'batch_id' => (string) Str::uuid7(), 'event_count' => 0,
+            'received_at' => now()->format('Y-m-d H:i:s.v'),
+        ]], "{$drainBatch}:ingest_receipts", $drainBatch);
+
+        return array_last($client->sent)['query_id'];
+    };
+    $unfinished = function (string ...$ids) use ($clickHouse, &$listed): array {
+        $listed = $ids;
+
+        return array_column($clickHouse->unfinishedStatements(), 'query_id');
+    };
+    [$first, $second] = [(string) Str::uuid7(), (string) Str::uuid7()];
+
+    $one = $send($first);
+    $two = $send($first);
+
+    expect($unfinished($one, $two))->toBe([])
+        // The other is not listed this time, so it is forgotten.
+        ->and($unfinished($two))->toBe([])
+        ->and($unfinished($one, $two))->toBe([$one])
+        ->and($unfinished(''))->toBe([])
+        ->and($unfinished($two))->toBe([$two]);
+
+    $three = $send($first);
+    $four = $send($second);
+
+    expect($unfinished($three, $four))->toBe([$three]);
 });
 
 it('makes the summary again after its last statement only if a statement of somebody else came to light', function (bool $isOwn): void {

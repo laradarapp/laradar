@@ -563,9 +563,13 @@ final class ClickHouse
     private function stated(?string $drainBatch, ?string $id): void
     {
         if ($id !== null) {
-            // So that it stays short while nobody asks what is running.
-            $this->answered = $drainBatch === $this->answeredBatch ? [...$this->answered, $id] : [$id];
-            $this->answeredBatch = $drainBatch;
+            if ($drainBatch !== $this->answeredBatch) {
+                // So that it stays short while nobody asks what is running.
+                $this->answered = [];
+                $this->answeredBatch = $drainBatch;
+            }
+
+            $this->answered[] = $id;
         }
 
         if ($this->afterStatement !== null) {
