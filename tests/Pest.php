@@ -230,14 +230,14 @@ function mailOn(): void
 }
 
 /**
- * Stands still in the middle of the hour before this one. Alerts are judged by the clock hour, which must not end during a
+ * Stands still in the middle of an hour that is over, by default the one before this. Alerts are judged by the clock hour, which must not end during a
  * test, and ClickHouse keeps only what is recent by its own clock.
  *
  * @return CarbonImmutable the start of that hour
  */
-function freezeWithinHour(): CarbonImmutable
+function freezeWithinHour(int $hoursAgo = 1): CarbonImmutable
 {
-    $hour = CarbonImmutable::now('UTC')->startOfHour()->subHour();
+    $hour = CarbonImmutable::now('UTC')->startOfHour()->subHours($hoursAgo);
     test()->travelTo($hour->addMinutes(30));
 
     return $hour;

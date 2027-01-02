@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Actions\Alerts\CheckInstallAction;
+use App\Actions\Alerts\EvaluateEnvironmentAction;
 use App\Actions\Ingest\ApplyRetentionAction;
 use App\Actions\Ingest\RepairBatchAction;
 use App\Services\ClickHouse\ClickHouse;
@@ -32,7 +33,8 @@ final class AppServiceProvider extends ServiceProvider
             minimumFreeBytes: $this->minimumFreeBytes(),
         ));
 
-        $this->app->when([ApplyRetentionAction::class, RepairBatchAction::class])->needs('$days')->give(fn (): int => $this->retentionDays());
+        $this->app->when([ApplyRetentionAction::class, RepairBatchAction::class, EvaluateEnvironmentAction::class])
+            ->needs('$days')->give(fn (): int => $this->retentionDays());
 
         // A closure, so that a wrong floor stops laradar:notify, and not the pages or commands that never ask for it.
         $this->app->when(CheckInstallAction::class)->needs('$minimumFreeBytes')->give(fn (): int => $this->minimumFreeBytes());
