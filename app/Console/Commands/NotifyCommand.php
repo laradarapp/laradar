@@ -114,7 +114,7 @@ final class NotifyCommand extends Command
     /**
      * Judges the install and every environment, and stores what there is to tell.
      *
-     * @return bool whether all of them were answered
+     * @return bool whether all of them were answered, and everything that was found can be told
      */
     private function look(
         EvaluateInstallAction $evaluateInstall,
@@ -129,7 +129,14 @@ final class NotifyCommand extends Command
         $toTell = AlertFinding::query()->whereNotNull('confirmed_at')->whereNull('settled_at')->distinct()->pluck('environment_id');
 
         foreach ($toTell as $environmentId) {
-            $compose($environmentId);
+            try {
+                $compose($environmentId);
+            } catch (Throwable $exception) {
+                $this->logFailure('What was found could not be put into a message. It is tried again in the next round.', $exception);
+                $isComplete = false;
+                // One that fails must not keep the others from being told. But if PostgreSQL is away, this ends the round.
+                DB::select('SELECT 1');
+            }
         }
 
         return $isComplete;

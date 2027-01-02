@@ -166,6 +166,41 @@ it('does not let one environment that cannot be judged keep the others from thei
     )],
 ]);
 
+it('still tells of a silence beside an environment that can never be judged', function (): void {
+    $silent = Environment::factory()->for($this->environment->team)->create();
+    ($this->watch)($silent);
+    subscribe($this->user, $silent);
+    storeReceipts($silent, [[now()->subHours(25), 3]]);
+    DB::table('alert_notifier')->update(['ran_at' => now()->subMinute(), 'completed_at' => now()->subHours(2)]);
+    $broken = $this->environment->uuid;
+    $this->watchClickHouse(fn (string $sql, array $values): ?string => in_array($broken, $values, true) ? throw new RuntimeException : null);
+
+    foreach ([1, 2] as $round) {
+        $this->artisan('laradar:notify --once')->assertFailed();
+        $this->travel(1)->minutes();
+    }
+
+    expect(AlertFinding::sole())->trigger->toBe(AlertTrigger::NoEvents)->environment_id->toBe($silent->id)->confirmed_at->not->toBeNull();
+    Mail::assertSentCount(1);
+});
+
+it('tells of the others when the message of one environment cannot be made', function (): void {
+    $other = Environment::factory()->for($this->environment->team)->create();
+    subscribe($this->user, $other);
+    AlertFinding::factory()->create(['environment_id' => $this->environment->id]);
+    AlertFinding::factory()->create(['environment_id' => $other->id]);
+    $first = AlertFinding::query()->whereNull('settled_at')->distinct()->pluck('environment_id')->first();
+    AlertMessage::creating(fn (AlertMessage $message) => $message->environment_id === $first ? throw new LogicException('FaultOfCustomer7') : null);
+
+    $this->artisan('laradar:notify --once')->assertFailed();
+
+    Mail::assertSentCount(1);
+    expect(AlertMessage::sole()->environment_id)->not->toBe($first)
+        ->and(AlertFinding::query()->whereNull('settled_at')->sole()->environment_id)->toBe($first)
+        ->and(($this->notifier)())->ran_at->not->toBeNull()->completed_at->toBeNull()
+        ->and($this->logged)->toHaveCount(1)->and(json_encode($this->logged))->not->toContain('Customer7');
+});
+
 it('refuses a setting that it cannot use, as the drainer does', function (string $key, string $value): void {
     config([$key => $value]);
 
