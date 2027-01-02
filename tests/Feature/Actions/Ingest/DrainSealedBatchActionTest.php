@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Actions\Ingest\ApplyRetentionAction;
 use App\Actions\Ingest\DrainSealedBatchAction;
+use App\DTOs\Ingest\RepairPausesDto;
 use App\Services\ClickHouse\ClickHouse;
 use App\Services\ClickHouse\ClickHouseException;
 use App\Services\Spool\RecordDecoder;
@@ -14,13 +15,18 @@ use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Str;
 
 beforeEach(function (): void {
+    // Asking without a pause whether a deletion has ended uses up the ports of this machine: it took 3 seconds and 1,200 rounds.
+    app()->instance(RepairPausesDto::class, new RepairPausesDto(betweenAnswers: 0, whileDeleting: [0.02]));
+
     $this->seal = fn (): string => app(Spool::class)->seal(app(Spool::class)->waiting());
 
     // As the drainer does with a directory that it finds.
     $this->drain = function (string $sealed): void {
         $drain = app(DrainSealedBatchAction::class);
 
-        while ($drain($sealed) !== null);
+        while ($drain($sealed) !== null) {
+            usleep(20_000);
+        }
     };
 
     $this->setAside = fn (string $environmentUuid, string $batchId): array => iterator_to_array(
