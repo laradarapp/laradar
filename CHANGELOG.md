@@ -3,6 +3,17 @@
 What changed in each release of Laradar, for those who run it. [The guide](GUIDE.md#upgrading) explains how to upgrade. Read "Upgrading" of
 every version between yours and the new one. laradar-beacon and laradar-watcher have versions and changelogs of their own.
 
+## Unreleased
+
+### Added
+
+- The guide explains a second way to install Laradar: [without Docker](GUIDE.md#without-docker), as a clone behind nginx and PHP-FPM, with the drainer under Supervisor or systemd.
+
+### Fixed
+
+- The web process and the drainer can run as two users of one group: every directory of the spool keeps the group of the one above it. Before, `laradar:status` and the
+  banner could fail because one of the two may not read quarantine.
+
 ## 0.3.9 - 2027-01-02
 
 Goes with laradar-beacon 0.2.3 and laradar-watcher 0.2.2.

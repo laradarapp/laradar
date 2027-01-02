@@ -4,7 +4,8 @@ For a Laravel developer with a Linux server. You need to know neither PostgreSQL
 
 > The installation was run on 31 December 2026 with the published release, on a server with Debian 13, x86_64 and ext4. Backups, restoring, a stuck
 > batch and quarantine were run there on 1 January 2027, with the published 0.3.1. The other commands of this guide were run on 30 December 2026 with
-> images built locally, on such a server or in Docker on a Mac with an Apple processor. What is still to be shown stands [at the end](#not-shown-yet).
+> images built locally, on such a server or in Docker on a Mac with an Apple processor. The install [without Docker](#without-docker) was run on 2 January 2027 on
+> Ubuntu 24.04, x86_64 and ext4, with the tag `v0.3.9-rc.1`. What is still to be shown stands [at the end](#not-shown-yet).
 
 The version that this guide installs, and the address of its `compose.yaml` and `compose.env.example`. The first commands below use both:
 
@@ -13,7 +14,7 @@ VERSION=0.3.9
 RELEASE="https://raw.githubusercontent.com/laradarapp/laradar/v$VERSION"
 ```
 
-**Install:** [Before you begin](#before-you-begin) · [First steps](#first-steps) · [Settings](#settings) ·
+**Install:** [Before you begin](#before-you-begin) · [First steps](#first-steps) · [Without Docker](#without-docker) · [Settings](#settings) ·
 [Address, certificates and a proxy](#address-certificates-and-a-proxy) · [A name in your own network](#a-name-in-your-own-network) ·
 [Mail](#mail) · [Users](#users)
 
@@ -30,7 +31,7 @@ RELEASE="https://raw.githubusercontent.com/laradarapp/laradar/v$VERSION"
 
 ## Before you begin
 
-- A Linux server, x86_64 or arm64, with Docker and its Compose plugin.
+- A Linux server, x86_64 or arm64, with Docker and its Compose plugin. Or without them, as an application of its own: see [Without Docker](#without-docker).
 - The disk of Docker's volumes formatted with **ext4 or XFS**. Other file systems are not supported, because Laradar relies on
   a rename surviving a power cut.
 - **More than 5 GB free on that disk, or no event is accepted.** Laradar keeps this much free on the disk of its spool.
@@ -94,6 +95,410 @@ An event counts as accepted once it is in the spool. So none is lost while Click
 
 **Never type `docker compose down --volumes`** (or `-v`). It deletes both databases, the spool and quarantine for good. Without that option, `down` keeps them.
 
+## Without Docker
+
+Laradar also runs as an ordinary Laravel application on a server of yours: a clone of its repository behind nginx and PHP-FPM, both databases from their
+packages, and `drain` kept running by Supervisor. Both ways are equal, and everything else in this guide holds for both. Choose one: an install does not move from
+one to the other by itself.
+
+You need the same as [above](#before-you-begin), without Docker: a disk with ext4 or XFS, more than 5 GB free, 4 GB of memory for ClickHouse, and a host name. And
+**a PHP-FPM pool of its own**, because two settings that Laradar needs would break the forms of other apps.
+
+These commands were run on Ubuntu 24.04. **Type them as root,** in one shell, because some use what an earlier one has set. Those that begin with
+`sudo -Hu laradar` run as Laradar's own user. If a deploy tool does a part of this for you, read [With a deploy tool](#with-a-deploy-tool) first.
+
+### The packages
+
+1. PHP 8.4, nginx, Supervisor, and the script that adds the packages of PostgreSQL. Debian 13 has PHP 8.4 itself, so leave out the first two lines there:
+
+   ```bash
+   apt-get update && apt-get install -y software-properties-common
+   add-apt-repository -y ppa:ondrej/php
+   apt-get update
+   apt-get install -y sudo curl git unzip gnupg nginx supervisor postgresql-common \
+       php8.4-fpm php8.4-cli php8.4-curl php8.4-intl php8.4-mbstring php8.4-pgsql php8.4-xml
+   ```
+
+2. Composer, and Node, which builds the pages:
+
+   ```bash
+   curl -fsSL https://getcomposer.org/download/latest-stable/composer.phar -o /usr/local/bin/composer
+   chmod 755 /usr/local/bin/composer
+   curl -fsSL https://deb.nodesource.com/setup_26.x | bash -
+   apt-get install -y nodejs
+   ```
+
+3. PostgreSQL, in the version that Laradar is tested on:
+
+   ```bash
+   /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+   apt-get install -y postgresql-18
+   ```
+
+4. ClickHouse, **in exactly this version**. It asks for a password of its administrator, `default`. Give it one and keep it: with an empty one, every program on this server can
+   read all events. The last line keeps `apt upgrade` from changing the version:
+
+   ```bash
+   CLICKHOUSE=26.12.11.7
+   curl -fsSL https://packages.clickhouse.com/rpm/lts/repodata/repomd.xml.key | gpg --dearmor -o /usr/share/keyrings/clickhouse-keyring.gpg
+   echo "deb [signed-by=/usr/share/keyrings/clickhouse-keyring.gpg arch=$(dpkg --print-architecture)] https://packages.clickhouse.com/deb stable main" \
+       >/etc/apt/sources.list.d/clickhouse.list
+   apt-get update
+   apt-get install -y clickhouse-server=$CLICKHOUSE clickhouse-client=$CLICKHOUSE clickhouse-common-static=$CLICKHOUSE
+   apt-mark hold clickhouse-server clickhouse-client clickhouse-common-static
+   ```
+
+### The databases
+
+1. Limit the memory of ClickHouse to 4 GB, which is the least that Laradar needs. Otherwise it takes up to nine tenths of the server. The same file keeps its own logs to 1 GB instead of 20:
+
+   ```bash
+   cat >/etc/clickhouse-server/config.d/laradar.xml <<'XML'
+   <clickhouse>
+       <max_server_memory_usage>4294967296</max_server_memory_usage>
+       <logger>
+           <level>information</level>
+           <size>100M</size>
+           <count>5</count>
+       </logger>
+   </clickhouse>
+   XML
+   chown clickhouse:clickhouse /etc/clickhouse-server/config.d/laradar.xml
+   systemctl restart clickhouse-server
+   ```
+
+2. Make the two passwords, and with them a database and a user in each. `clickhouse-client` asks for the password of the administrator:
+
+   ```bash
+   DB_PASSWORD=$(openssl rand -hex 32)
+   CLICKHOUSE_PASSWORD=$(openssl rand -hex 32)
+
+   sudo -u postgres psql <<SQL
+   CREATE ROLE laradar LOGIN PASSWORD '$DB_PASSWORD';
+   CREATE DATABASE laradar OWNER laradar;
+   SQL
+
+   clickhouse-client --password --multiquery <<SQL
+   CREATE DATABASE laradar;
+   CREATE USER laradar IDENTIFIED BY '$CLICKHOUSE_PASSWORD' HOST LOCAL DEFAULT DATABASE laradar;
+   GRANT ALL ON laradar.* TO laradar;
+   GRANT SELECT ON system.processes TO laradar;
+   GRANT SELECT ON system.mutations TO laradar;
+   SQL
+   ```
+
+   **Do not leave out the last two grants.** Without them events are stored, until an insert fails once. Then everything waits: see [A stuck batch](#a-stuck-batch).
+
+Neither database can be reached from outside of the server. Both packages set that up themselves.
+
+### The application
+
+1. A user for Laradar, a directory for the code that only this user and nginx may enter, and one for the spool. **The spool lies outside of the code,** because a deploy that
+   replaces or cleans the clone would delete accepted events with it:
+
+   ```bash
+   useradd --system --create-home --shell /bin/bash laradar
+   install --directory --owner=laradar --group=www-data --mode=0750 /srv/laradar
+   install --directory --owner=laradar --group=laradar --mode=0750 /var/lib/laradar /var/lib/laradar/spool
+   ```
+
+2. Clone the release whose number stands at the top of this guide, and build it. **Always take a tag, never the branch `dev`,** which holds what is not released:
+
+   ```bash
+   cd /srv/laradar
+   sudo -Hu laradar git clone --branch "v$VERSION" https://github.com/laradarapp/laradar.git .
+   sudo -Hu laradar composer install --no-dev
+   sudo -Hu laradar npm ci
+   sudo -Hu laradar npm run build
+   chmod 700 storage bootstrap/cache
+   ```
+
+   The last line keeps other users away from `bootstrap/cache`, where Laravel later writes all settings, with the passwords.
+3. Write `.env`. Put your own address in place of `laradar.example.com`:
+
+   ```bash
+   install --owner=laradar --group=laradar --mode=0600 /dev/null .env
+   cat >.env <<ENV
+   APP_ENV=production
+   APP_DEBUG=false
+   APP_KEY=
+   APP_URL=https://laradar.example.com
+   LOG_CHANNEL=daily
+
+   DB_CONNECTION=pgsql
+   DB_HOST=127.0.0.1
+   DB_PORT=5432
+   DB_DATABASE=laradar
+   DB_USERNAME=laradar
+   DB_PASSWORD=$DB_PASSWORD
+
+   SESSION_DRIVER=database
+   CACHE_STORE=database
+
+   CLICKHOUSE_HOST=127.0.0.1
+   CLICKHOUSE_PORT=8123
+   CLICKHOUSE_DATABASE=laradar
+   CLICKHOUSE_USERNAME=laradar
+   CLICKHOUSE_PASSWORD=$CLICKHOUSE_PASSWORD
+
+   LARADAR_SPOOL_PATH=/var/lib/laradar/spool
+   ENV
+   ```
+
+   `.env.example` in the repository is for working on Laradar itself. Do not copy it: it shows errors with their details to visitors.
+4. Make the key, the tables, and the cached configuration. **Keep a copy of `APP_KEY` elsewhere:**
+
+   ```bash
+   sudo -Hu laradar php artisan key:generate --force
+   sudo -Hu laradar php artisan migrate --force
+   sudo -Hu laradar php artisan config:cache
+   ```
+
+### PHP-FPM and nginx
+
+1. The pool, in `/etc/php/8.4/fpm/pool.d/laradar.conf`:
+
+   ```ini
+   [global]
+   ; Lets a reload wait for what is being handled, such as a batch that arrives. It counts for every pool of this PHP.
+   process_control_timeout = 30s
+
+   [laradar]
+   user = laradar
+   group = laradar
+   listen = /run/php/laradar.sock
+   listen.owner = www-data
+   listen.group = www-data
+   listen.mode = 0600
+
+   pm = dynamic
+   pm.max_children = 10
+   pm.start_servers = 2
+   pm.min_spare_servers = 2
+   pm.max_spare_servers = 4
+
+   ; PHP would otherwise read form bodies itself, and a batch sent with such a content type would arrive empty.
+   php_admin_flag[enable_post_data_reading] = off
+   ; The largest batch. PHP's default of 8M refuses valid ones.
+   php_admin_value[post_max_size] = 9M
+   php_admin_value[memory_limit] = 256M
+   ; Ends a page that hangs. PHP's own max_execution_time counts only the time in which it computes here.
+   request_terminate_timeout = 120s
+   ```
+
+   - **Keep the first two settings in the pool.** In a `.user.ini` they do nothing, because PHP reads that file after the body. In `php.ini` they work, but for every app of this PHP
+     version: their forms then arrive empty. `PHP_ADMIN_VALUE` in nginx does the same to every app that shares the pool, because the worker keeps the values after the request.
+   - Without them, large batches are refused with `413` and those with a form's content type with `422`, again and again.
+
+2. A certificate. With certbot, before the next point, while the page that nginx brings answers on port 80:
+
+   ```bash
+   apt-get install -y certbot python3-certbot-nginx
+   certbot certonly --nginx --domain laradar.example.com --deploy-hook "systemctl reload nginx"
+   ```
+
+   One of your own works as well: put its paths into the next file. Apps trust it as described in [A name in your own network](#a-name-in-your-own-network), with `LARADAR_CA_FILE`.
+3. The site, in `/etc/nginx/sites-available/laradar`:
+
+   ```nginx
+   server {
+       listen 80;
+       listen [::]:80;
+       server_name laradar.example.com;
+       access_log off;
+
+       return 301 https://$host$request_uri;
+   }
+
+   server {
+       listen 443 ssl;
+       listen [::]:443 ssl;
+       server_name laradar.example.com;
+       root /srv/laradar/public;
+
+       ssl_certificate /etc/letsencrypt/live/laradar.example.com/fullchain.pem;
+       ssl_certificate_key /etc/letsencrypt/live/laradar.example.com/privkey.pem;
+
+       # The addresses of invitations and password resets are secrets.
+       access_log off;
+
+       # Above the 9 MiB that Laradar accepts, so that Laradar itself refuses what is too large.
+       client_max_body_size 10m;
+
+       # Ends a client that sends nothing for so long.
+       client_header_timeout 30s;
+       client_body_timeout 30s;
+
+       location / {
+           try_files $uri /index.php?$query_string;
+       }
+
+       location = /index.php {
+           include fastcgi_params;
+           fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
+           fastcgi_pass unix:/run/php/laradar.sock;
+       }
+   }
+   ```
+
+4. Switch both on:
+
+   ```bash
+   ln -s /etc/nginx/sites-available/laradar /etc/nginx/sites-enabled/laradar
+   php-fpm8.4 -t && systemctl restart php8.4-fpm
+   nginx -t && systemctl reload nginx
+   curl --head https://laradar.example.com/up
+   ```
+
+   The last one has to answer `200`.
+
+- **Slow and silent clients.** nginx takes in a whole request before it hands it to PHP, so they hold none of the few PHP workers: with 90 of them connected, `/up` answered within 46 ms.
+  Never set `fastcgi_request_buffering off`, which takes that away. Whoever sends nothing for 30 seconds is cut off. **But nginx has no least speed:** a client that sends one byte
+  every few seconds keeps its connection, and up to 10 MB on the disk, for as long as it likes. Somebody who opens thousands can use up nginx's `worker_connections`. The
+  web server of the image ends such clients, and so does Caddy below.
+- **nginx writes the address of a request into its error log** when PHP does not answer, those of invitations and resets included. Let nobody else read `/var/log/nginx/error.log`.
+- **Every visitor has their own address here,** so `LARADAR_TRUSTED_PROXIES` stays unset. Set it only if another proxy or a load balancer stands in front of nginx.
+
+**Caddy in place of nginx** is simpler: it makes the certificate itself, and it ends slow clients as the image does. Write `caddy` in place of `www-data` in the pool and as the group of
+`/srv/laradar`, and use this as `/etc/caddy/Caddyfile`. It was run with Caddy 2.11.9:
+
+```caddyfile
+{
+	# Leaves the address of a request and its headers out of the log, because those of invitations and resets are secrets.
+	log {
+		format filter {
+			wrap json
+			fields {
+				request>uri delete
+				request>headers delete
+			}
+		}
+	}
+	servers {
+		timeouts {
+			read_body 670s
+		}
+	}
+}
+
+laradar.example.com {
+	root * /srv/laradar/public
+	request_body {
+		max_size 10MiB
+	}
+	timeouts {
+		read_timeout 30s 16384
+	}
+	php_fastcgi unix//run/php/laradar.sock {
+		# Takes in the whole request first. Otherwise a slow client would hold a PHP worker.
+		request_buffers 10MiB
+	}
+	file_server
+}
+```
+
+### The worker
+
+Laradar has one: `laradar:drain`, called `drain` in this guide. It moves accepted events into ClickHouse. There is no queue worker and nothing for cron. With Supervisor, in
+`/etc/supervisor/conf.d/laradar.conf`:
+
+```ini
+[program:laradar-drain]
+command=php /srv/laradar/artisan laradar:drain
+user=laradar
+numprocs=1
+autostart=true
+autorestart=true
+startretries=1000000
+stopsignal=TERM
+stopwaitsecs=120
+redirect_stderr=true
+stdout_logfile=/var/log/supervisor/laradar-drain.log
+```
+
+```bash
+supervisorctl update
+supervisorctl status
+```
+
+- **It ends every hour with status 0 and has to be started again.** `autorestart=true` does that, `unexpected` would not.
+- **Exactly one process.** A second one says `Another drainer is already running on this spool` and ends.
+- **The same user as the pool.** Both write to the spool.
+- `TERM` lets it finish the batch that it has begun. If it is killed instead, nothing is lost: the next start looks at what was stored.
+- With `startretries=3`, the default, Supervisor gives up for good when it cannot start for a few seconds.
+
+**With systemd instead of Supervisor,** in `/etc/systemd/system/laradar-drain.service`. Then `systemctl daemon-reload && systemctl enable --now laradar-drain`:
+
+```ini
+[Unit]
+Description=Laradar drainer
+After=network.target
+StartLimitIntervalSec=0
+
+[Service]
+User=laradar
+ExecStart=/usr/bin/php /srv/laradar/artisan laradar:drain
+Restart=always
+RestartSec=5
+TimeoutStopSec=120
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Now create yourself and a team, and see whether everything answers:
+
+```bash
+sudo -Hu laradar php artisan laradar:user
+sudo -Hu laradar php artisan laradar:status
+```
+
+Go on with point 6 of [First steps](#first-steps).
+
+### With a deploy tool
+
+A tool such as VitoDeploy, Forge or Ploi does the same from a few fields:
+
+| Field | Value |
+| --- | --- |
+| Repository | `https://github.com/laradarapp/laradar.git`. Nothing in it is changed on the server |
+| Branch | The tag of a release, such as `v0.3.9`. If the tool knows only branches, let its script check out the tag, as in [Upgrading](#upgrading) |
+| Web directory | `public` |
+| PHP | 8.4, **with a pool or user of its own for this site**, and the lines of the pool above |
+| nginx | `client_max_body_size 10m;`, `access_log off;` and the two timeouts |
+| Worker | `php artisan laradar:drain`, **one process**, restarted always, as the user of the site |
+| Deploy script | The commands of [Upgrading](#upgrading), without Docker |
+
+- Make the databases, the spool and `.env` as above. **Set `LARADAR_SPOOL_PATH` to a directory outside of every release.** It is the same one after each deploy.
+- **If the pool runs as another user than the one that deploys,** such as `www-data`, run the worker as the user of the pool too, and type `laradar:status` as that user.
+  If that cannot be done, let both share a group, here `deploy` as the user of the code and the worker, and `www-data`. In the directory of the code:
+
+  ```bash
+  usermod --append --groups www-data deploy
+  install --directory --owner=deploy --group=www-data --mode=2770 /var/lib/laradar /var/lib/laradar/spool
+  chown -R deploy:www-data . && chmod 640 .env
+  find storage bootstrap/cache -type d -exec chmod 2770 {} +
+  ```
+
+  The `2` in `2770` hands the group on to everything inside. Set `LOG_CHANNEL=stderr` as well, because neither could write to the other's log file. The log of `drain` is then that of
+  Supervisor, and the log of the pages that of PHP-FPM, if the pool has `catch_workers_output = yes`. Restart PHP-FPM and Supervisor's programs afterwards: a process learns its groups when
+  it starts. This needs Laradar 0.3.10 or the release that this guide belongs to.
+
+### Commands without Docker
+
+The rest of this guide prints the commands for Docker. Type these in their place, as root and in `/srv/laradar`. Where more differs, the section says so.
+
+| In this guide | Without Docker |
+| --- | --- |
+| `docker compose exec app php artisan …`, also with `drain` or `run --rm` | `sudo -Hu laradar php artisan …` |
+| `docker compose stop drain`, `start`, `restart` | `supervisorctl stop laradar-drain`, `start`, `restart` |
+| `docker compose logs app` or `drain` | `tail storage/logs/laravel-*.log`. Both write to one file a day, and 14 are kept |
+| `docker compose ps` | `supervisorctl status`, and `systemctl status nginx php8.4-fpm postgresql clickhouse-server` |
+| `docker compose up -d` after a change in `.env` | `sudo -Hu laradar php artisan config:cache && systemctl reload php8.4-fpm && supervisorctl restart laradar-drain` |
+| `docker compose exec app mv`, `ls` or `rm`, with `storage/spool/…` | The same program with `sudo -Hu laradar`, and `/var/lib/laradar/spool/…` |
+| `docker compose exec clickhouse clickhouse-client --host=clickhouse …` | `clickhouse-client --password …` |
+| `docker compose exec postgres psql --username=laradar …` | `sudo -u postgres psql …` |
+
 ## Settings
 
 All of them are in `.env`, beside `compose.yaml`. **After a change run `docker compose up -d`.** `docker compose restart` keeps the
@@ -119,7 +524,21 @@ old values. A value that contains a `$` goes between single quotes.
 
 While a required one is empty, Compose refuses `up`, `run` and `pull`, and names it. What runs already goes on.
 
+**Without Docker,** `.env` lies in `/srv/laradar`, and a change counts only after this:
+
+```bash
+sudo -Hu laradar php artisan config:cache
+systemctl reload php8.4-fpm
+supervisorctl restart laradar-drain
+```
+
+- `LARADAR_ADDRESS`, the two ports, the three volumes and `CLICKHOUSE_MEMORY` mean nothing there. Their places are nginx, `LARADAR_SPOOL_PATH` and `max_server_memory_usage` in
+  `/etc/clickhouse-server/config.d/laradar.xml`.
+- The other settings have the same names, defaults and consequences. The `DB_…` and `CLICKHOUSE_…` ones say where both databases are.
+
 ## Address, certificates and a proxy
+
+This section is about the image. [Without Docker](#php-fpm-and-nginx), nginx or Caddy has the name and the certificate.
 
 **Laradar has its own certificate.** Set `LARADAR_ADDRESS` to the host name. The certificate is fetched and renewed by itself. For a public name,
 ports 80 and 443 must be reachable from the internet for that. For a name that only your own network knows, see
@@ -375,6 +794,8 @@ An event is a request, but also each query, cache access, log line and so on: on
   too little: raise it and run `docker compose up -d`.
 - What the containers print is limited to 50 MB for each of the four. ClickHouse also keeps text logs of its own inside its container, in
   `/var/log/clickhouse-server`, ten files of 1,000 MB for each of two logs at most, so 20 GB. They go when the container is replaced.
+- **Without Docker,** the memory is `max_server_memory_usage` in `/etc/clickhouse-server/config.d/laradar.xml`, in bytes and never below `4294967296`. Run
+  `systemctl restart clickhouse-server` after a change. That file also keeps the text logs to about 1 GB.
 
 ## A disk for the spool
 
@@ -388,6 +809,9 @@ spool keeps the two apart. Do this **before the first start**:
    ```
 
 2. In `.env`: `LARADAR_SPOOL_VOLUME=/mnt/laradar/spool`, then `docker compose up -d`.
+
+**Without Docker,** the directory belongs to `laradar` in place of `1000`, and the setting is `LARADAR_SPOOL_PATH=/mnt/laradar/spool`. The commands that make it count are below
+[Settings](#settings).
 
 - **With the wrong owner nothing is accepted.** Sending answers `500`, and `drain` restarts again and again with `Could not create` in its log.
   The same `install` command repairs it.
@@ -430,6 +854,16 @@ docker compose cp clickhouse:/var/lib/clickhouse/backups/laradar-1.zip .
 The first file stays in the volume and takes up space until you delete it there. Or stop everything with `docker compose stop` and copy the directories
 of all volumes together, with `sudo cp -a`. `docker volume inspect laradar_clickhouse` shows where one lies; the others are `laradar_postgres`, `laradar_spool` and
 `laradar_certificates`. A copy of a running database's files is worth nothing.
+
+**Without Docker,** in a directory outside of the clone that only root may enter:
+
+```bash
+sudo -u postgres pg_dump --format=custom laradar >laradar.dump
+clickhouse-client --password --query="BACKUP DATABASE laradar TO File('laradar-1.zip')"
+cp /var/lib/clickhouse/backups/laradar-1.zip .
+```
+
+Copy `/srv/laradar/.env` with them. To copy the spool, stop `laradar-drain` and `php8.4-fpm`, and use `cp -a /var/lib/laradar/spool`.
 
 ### Restoring
 
@@ -527,10 +961,38 @@ events, and after a lost view the figures lack the events that were stored in th
   events that it stored in that minute are not counted.
 - The figures of periods longer than one hour still count the events of a lost table, until they expire; its lists do not show them.
 
+### Restoring without Docker
+
+The order and the reasons are the same as [above](#restoring). Install as described in [Without Docker](#without-docker), with **the version that made the backup**, until both databases
+exist. They must be empty, without a single table. Take the saved `.env`, and give both databases the passwords in it. Then, in place of `migrate` and before `laradar-drain` starts
+for the first time:
+
+```bash
+sudo -u postgres pg_restore --dbname=laradar --single-transaction <laradar.dump
+install --directory --owner=clickhouse --group=clickhouse --mode=0750 /var/lib/clickhouse/backups
+install --owner=clickhouse --group=clickhouse --mode=0640 laradar-1.zip /var/lib/clickhouse/backups/
+clickhouse-client --password --query="RESTORE DATABASE laradar FROM File('laradar-1.zip')"
+sudo -Hu laradar php artisan migrate --force
+```
+
+A copy of the spool goes back with `cp -a /path/of/the/copy/. /var/lib/laradar/spool/`, and then `chown -R laradar:laradar /var/lib/laradar/spool`.
+
+**If only ClickHouse is lost, or if it lacks tables,** and you have no backup of it, stop `laradar-drain`. If the database itself is gone, make it again with the first command. The second answers
+`DELETE` and a number:
+
+```bash
+clickhouse-client --password --query="CREATE DATABASE laradar"
+sudo -u postgres psql --dbname=laradar --command="DELETE FROM migrations WHERE migration ~ 'events|rollup|receipts|user_details'"
+sudo -Hu laradar php artisan migrate --force
+supervisorctl start laradar-drain
+```
+
+If the user `laradar` of ClickHouse is gone as well, make it again as in [The databases](#the-databases), with the password in `.env`.
+
 ## Retention
 
 - `LARADAR_RETENTION_DAYS` is a whole number from 1 to 90, for all environments. `drain` applies it when it starts.
-- **Lowering it deletes the older events for good,** within a short time after `docker compose up -d`.
+- **Lowering it deletes the older events for good,** within a short time after `docker compose up -d`, or without Docker after the commands below [Settings](#settings).
 - Raising it brings nothing back. It only keeps longer what is still there.
 - Events leave a whole day at a time, so up to a day later than the number says.
 - The record of which batches arrived is always kept for 90 days. It holds no content, only counts and times.
@@ -542,6 +1004,16 @@ docker compose ps                                       # app, postgres and clic
 docker compose exec app php artisan laradar:status      # what waits, what is in quarantine, whether both databases answer
 docker compose logs --since 1h drain                    # or app
 docker compose restart drain                            # restarts one part alone
+```
+
+**Without Docker:**
+
+```bash
+supervisorctl status                                    # laradar-drain must be RUNNING
+systemctl status nginx php8.4-fpm postgresql clickhouse-server
+sudo -Hu laradar php artisan laradar:status             # in /srv/laradar
+tail storage/logs/laravel-*.log                         # of drain and of the pages
+curl --head https://laradar.example.com/up              # 200 while nginx and PHP answer. It asks neither database
 ```
 
 - `laradar:status` ends with status 1 if a database does not answer, ClickHouse lacks tables or views, the disk of the spool is almost full, or the spool or its free space cannot be read,
@@ -591,6 +1063,12 @@ Those pass by themselves once they are repaired. The line `ClickHouse lacks tabl
    docker compose exec app mv "storage/spool/sealed/${ID:?}" storage/spool/quarantine/
    ```
 
+   Without Docker, as the user of Laradar, so that the owner stays the same:
+
+   ```bash
+   sudo -Hu laradar mv "/var/lib/laradar/spool/sealed/${ID:?}" /var/lib/laradar/spool/quarantine/
+   ```
+
 3. Start it again. What waited behind is stored now.
 
    ```bash
@@ -620,8 +1098,8 @@ docker compose exec clickhouse clickhouse-client --host=clickhouse --query="KILL
 The repair deletes a part of the summary from which charts are drawn. That takes seconds with 4 GB for ClickHouse. With less, and a long retention, it can take
 minutes. Laradar waits for it, and accepted events wait meanwhile: **give ClickHouse at least 4 GB.**
 
-For this, Laradar's user of ClickHouse must be able to read `system.processes` and `system.mutations`. The user that `compose.yaml` sets up can. If yours
-cannot, the log of `drain` says so when it starts: new batches are stored, but after a failed insert everything waits until it can.
+For this, Laradar's user of ClickHouse must be able to read `system.processes` and `system.mutations`. The user that `compose.yaml` sets up can, and so can that of
+[Without Docker](#the-databases), by its last two grants. If yours cannot, the log of `drain` says so when it starts: new batches are stored, but after a failed insert everything waits until it can.
 
 **`Rows of a drain batch are not recognised`** means a fault of Laradar. The batch is in quarantine: please report it before you replay it.
 
@@ -636,7 +1114,8 @@ those of a newer laradar-beacon. Unreadable records wait one by one, and the res
 than four times the batch as it was sent, the whole batch waits instead, **with the records in it that can be read.** A replay helps **once the reason is gone**: after an upgrade, or after ClickHouse was repaired.
 
 ```bash
-docker compose exec drain php artisan laradar:drain --retry-quarantined
+docker compose exec drain php artisan laradar:drain --retry-quarantined     # with Docker
+sudo -Hu laradar php artisan laradar:drain --retry-quarantined              # without, in /srv/laradar
 ```
 
 - `drain` acts on it within seconds. `laradar:status` then shows what is left in quarantine. What is refused again as bad data, or still cannot be
@@ -760,10 +1239,48 @@ Laradar is away.
 
 A watcher that runs as a service of its own is upgraded by itself: replace its program and restart it.
 
+### Upgrading without Docker
+
+The first and the last of the four points above are the same. In place of the second and third, in `/srv/laradar` and with `VERSION` set to the new version:
+
+```bash
+supervisorctl stop laradar-drain &&
+sudo -Hu laradar git fetch --tags &&
+sudo -Hu laradar git checkout "v$VERSION" &&
+sudo -Hu laradar composer install --no-dev &&
+sudo -Hu laradar npm ci &&
+sudo -Hu laradar npm run build &&
+sudo -Hu laradar php artisan migrate --force &&
+sudo -Hu laradar php artisan config:cache &&
+systemctl reload php8.4-fpm &&
+supervisorctl start laradar-drain &&
+sudo -Hu laradar php artisan laradar:drain --retry-quarantined
+```
+
+- **Apps go on sending meanwhile.** When this was run with traffic from 0.3.8 and from 0.2.0, whose upgrade changes tables, every batch was answered with `202`, and afterwards every event was
+  there once. Without `process_control_timeout` in the pool, a batch in the moment of the reload got `502`. The watcher keeps a batch on every answer but `202`, and sends it again. What PHP had
+  written of it stays in `/var/lib/laradar/spool/tmp`. Nothing in there was ever accepted, so what is older than a day may be deleted:
+  `find /var/lib/laradar/spool/tmp -type f -mtime +0 -delete`.
+- **`drain` stops first,** because it runs for an hour and would otherwise load parts of the new code into the old. Accepted events wait. If your deploy tool restarts its
+  workers only at the end, that works too, and was run.
+- If a line fails, nothing after it is run and `drain` stays stopped. Repair the cause and type it again, or start `drain` again: what was accepted waits, but the disk of the spool fills.
+- `npm run build` takes the files of the pages away for a few seconds. A page that is opened then may stay empty until it is loaded again.
+- **If the new version installs another ClickHouse,** its [list of packages](#the-packages) names it. Do this before the commands above. It restarts ClickHouse, and events wait:
+
+  ```bash
+  CLICKHOUSE=the-version-there
+  apt-get update
+  apt-get install -y --allow-change-held-packages \
+      clickhouse-server=$CLICKHOUSE clickhouse-client=$CLICKHOUSE clickhouse-common-static=$CLICKHOUSE
+  apt-mark hold clickhouse-server clickhouse-client clickhouse-common-static
+  ```
+- To go back, check out the old tag in the same way, with the backup, as in [Restoring](#restoring).
+
 ## Versions
 
 - Laradar, laradar-beacon and laradar-watcher have versions of their own.
-- `compose.yaml` names the exact versions of PostgreSQL and ClickHouse. **Do not change them yourself.** They change with a release of Laradar, which was tested with them.
+- `compose.yaml` names the exact versions of PostgreSQL and ClickHouse, and [Without Docker](#the-packages) those of their packages. **Do not change them yourself.** They change with a
+  release of Laradar, which was tested with them.
 - ClickHouse is 26.12 for now, because that is what Laradar is tested on. A later release moves to a version with long-term support, once the tests have run on it.
 
 ## Limits
@@ -775,6 +1292,8 @@ A watcher that runs as a service of its own is upgraded by itself: replace its p
   about ten minutes, and a page that hangs is stopped only after 700 seconds.
 - While every PHP thread is busy, `/up` does not answer, and a batch that waited for more than 30 seconds can be refused with `408`. The watcher keeps it and sends
   it again: when this was measured, the batch came 56 seconds late and nothing was lost.
+- The two points before this one are about the image. With nginx, a slow line holds no PHP worker and there is no least speed, and a page that hangs is stopped after 120 seconds: see
+  [PHP-FPM and nginx](#php-fpm-and-nginx).
 - The watcher reaches Laradar through an outgoing proxy only if `LARADAR_PROXY` names it, and only through an HTTP proxy. It
   accepts only certificates of public authorities, and from laradar-watcher 0.2.1 also of those in the file that `LARADAR_CA_FILE` names.
 - What the package cannot record stands in the README of laradar-beacon, *Settings for what is recorded* and *What is never recorded*.
@@ -782,7 +1301,17 @@ A watcher that runs as a service of its own is upgraded by itself: replace its p
 
 ## Not shown yet
 
-This section goes once each point was shown with the released image.
+The points about the image go once each was shown with the released one.
+
+**Without Docker:**
+
+- **Debian 13, and a server with an arm64 processor.** All commands were run on Ubuntu 24.04 and x86_64 only. The lines that Debian leaves out were not tried there.
+- **A certificate from certbot, and its renewal.** The site was run with a certificate of an own authority. So was Caddy, which did not have to fetch one.
+- **Any deploy tool.** Their steps were typed in their order, but none of the tools was used.
+- **Another PostgreSQL than 18, or a database on another server.**
+- **A power cut.** The server was restarted with events waiting in the app and in the spool, and every one was stored once.
+
+**With Docker:**
 
 - **A Linux server with an arm64 processor.** The image was run on arm64 in Docker on a Mac only.
 - **XFS below the volumes.** The server had ext4.

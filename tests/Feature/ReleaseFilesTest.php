@@ -132,7 +132,12 @@ it('has the same defaults as the application', function (): void {
 
 it('forgets exactly the migrations of ClickHouse when it is restored empty', function (): void {
     // The guide's pattern for PostgreSQL means the same here, as it is nothing but words and bars.
-    expect(preg_match("/WHERE migration ~ '([a-z_|]+)'/", file_get_contents(base_path('GUIDE.md')), $pattern))->toBe(1);
+    preg_match_all("/WHERE migration ~ '([^']+)'/", file_get_contents(base_path('GUIDE.md')), $patterns);
+
+    // With Docker and without.
+    expect($patterns[1])->toHaveCount(2)
+        ->and(array_unique($patterns[1]))->toHaveCount(1)
+        ->and($patterns[1][0])->toMatch('/^[a-z_|]+$/');
 
     foreach (glob(database_path('migrations/*.php')) as $file) {
         $name = basename($file, '.php');
@@ -141,7 +146,7 @@ it('forgets exactly the migrations of ClickHouse when it is restored empty', fun
 
         // Every migration is of one of the two, or this comparison says nothing about it.
         expect($isClickHouse)->not->toBe(str_contains($content, 'Schema::'), $name)
-            ->and(preg_match("/{$pattern[1]}/", $name) === 1)->toBe($isClickHouse, $name);
+            ->and(preg_match("/{$patterns[1][0]}/", $name) === 1)->toBe($isClickHouse, $name);
     }
 });
 
@@ -200,4 +205,62 @@ it('gives Laradar only variables that are read', function (): void {
         // The Caddyfile reads this one.
         ->and(array_values(array_diff($names[1], $read[1])))->toBe(['LARADAR_ADDRESS'])
         ->and(file_get_contents(base_path('Caddyfile')))->toContain('{$LARADAR_ADDRESS}');
+});
+
+it('gives an install without Docker what the image has', function (): void {
+    preg_match('/^## Without Docker$.*?(?=^## )/ms', file_get_contents(base_path('GUIDE.md')), $section);
+    // Blocks inside a list are indented.
+    $guide = preg_replace('/^ {2,3}/m', '', $section[0]);
+    $image = parse_ini_file(base_path('docker-php.ini'));
+    $package = json_decode(file_get_contents(base_path('composer.json')), true);
+
+    preg_match('/^php_admin_flag\[enable_post_data_reading\] = (\w+)$/m', $guide, $reading);
+    preg_match_all('/^php_admin_value\[(\w+)\] = (\w+)$/m', $guide, $values);
+
+    expect(filter_var($reading[1], FILTER_VALIDATE_BOOL))->toBe(filter_var($image['enable_post_data_reading'], FILTER_VALIDATE_BOOL))
+        // Every setting of the image but the time limit, which means something else under PHP-FPM.
+        ->and(array_combine($values[1], $values[2]))->toBe(array_diff_key($image, ['enable_post_data_reading' => 1, 'max_execution_time' => 1]))
+        // nginx counts in units of 1,024, so its "m" is a MiB.
+        ->and(preg_match('/^ *client_max_body_size (\d+)m;$/m', $guide, $size))->toBe(1)
+        ->and((int) $size[1])->toBeGreaterThanOrEqual((int) $image['post_max_size']);
+
+    preg_match('~clickhouse/clickhouse-server:(\S+)~', $this->compose, $clickHouse);
+    preg_match('~image: postgres:(\d+)~', $this->compose, $postgres);
+
+    expect($guide)->toContain("\nCLICKHOUSE={$clickHouse[1]}\n", "apt-get install -y postgresql-{$postgres[1]}\n")
+        // Of the other extensions, zlib and pcntl are part of php8.4-cli and php8.4-fpm.
+        ->and(array_keys($package['require']))->toContain('ext-intl', 'ext-pdo_pgsql')
+        ->and($guide)->toContain('php8.4-fpm', 'php8.4-intl', 'php8.4-pgsql');
+
+    // The same limits for slow clients in both files of Caddy, which would differ only by mistake.
+    $caddyfile = file_get_contents(base_path('Caddyfile'));
+
+    foreach (['/^\s*max_size \S+$/m', '/^\s*read_timeout .+$/m', '/^\s*read_body \S+$/m', '/^\s*request>\w+ delete$/m'] as $line) {
+        preg_match_all($line, $caddyfile, $inImage);
+        preg_match_all($line, $guide, $inGuide);
+
+        expect($inImage[0])->not->toBe([])
+            ->and(array_map(trim(...), $inGuide[0]))->toBe(array_map(trim(...), $inImage[0]));
+    }
+});
+
+it('runs the drainer without Docker as the image does', function (): void {
+    $guide = file_get_contents(base_path('GUIDE.md'));
+
+    // It ends with 0 every hour, so "unexpected" and "on-failure" would leave it stopped.
+    expect($guide)->toMatch('/^command=php \S+artisan laradar:drain\n(?:.+\n)*numprocs=1\n(?:.+\n)*autorestart=true$/m')
+        ->and($guide)->toMatch('/^ExecStart=\S+ \S+artisan laradar:drain\nRestart=always$/m');
+});
+
+it('gives an install without Docker only variables that are read', function (): void {
+    preg_match('/cat >\.env <<ENV\n(.*?)\n *ENV$/ms', file_get_contents(base_path('GUIDE.md')), $block);
+    preg_match_all('/^ *([A-Z_]+)=/m', $block[1], $names);
+    $compose = file_get_contents(base_path('compose.yaml'));
+
+    expect($names[1])->toContain('APP_KEY', 'LARADAR_SPOOL_PATH');
+
+    // The image gets the same ones, and the test of its variables knows which are read.
+    foreach ($names[1] as $name) {
+        expect($compose)->toMatch("/^    {$name}:/m", $name);
+    }
 });
