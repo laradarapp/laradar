@@ -6,7 +6,7 @@ apps are doing, on your own server, without losing an event because something wa
 The current release is 0.3.9. The guide names its [limits](GUIDE.md#limits).
 
 [GUIDE.md](GUIDE.md) explains how to install it on a server, and how to run it. There are two equal ways: with Docker Compose, or
-[without Docker](GUIDE.md#without-docker), as an ordinary Laravel application behind nginx and PHP-FPM, with its one worker under Supervisor or systemd.
+[without Docker](GUIDE.md#without-docker), as an ordinary Laravel application behind nginx and PHP-FPM, with its two workers under Supervisor or systemd.
 
 ## Run it locally
 
@@ -22,20 +22,21 @@ php artisan migrate
 npm run dev
 ```
 
-Laradar runs as two processes from the same code, on the same host:
+Laradar runs as three processes from the same code, on the same host:
 
 ```bash
 php artisan serve           # web
 php artisan laradar:drain   # moves accepted events into ClickHouse
+php artisan laradar:notify  # sends alerts. Everything else works without it
 ```
 
-The drainer exits from time to time by design, so run it under something that restarts it.
+The last two exit from time to time by design, so run them under something that restarts them.
 
 Run `php artisan laradar:user` once: it creates a user and a team they own.
 
-[The guide](GUIDE.md) covers what is the same everywhere: [users](GUIDE.md#users), [mail](GUIDE.md#mail),
+[The guide](GUIDE.md) covers what is the same everywhere: [users](GUIDE.md#users), [mail](GUIDE.md#mail), [alerts](GUIDE.md#alerts),
 [watching the pipeline](GUIDE.md#watching-it), [quarantine](GUIDE.md#replaying-quarantine), [retention](GUIDE.md#retention) and
-[upgrading](GUIDE.md#upgrading). Its [table of commands](GUIDE.md#commands-without-docker) shows what to type without containers. Restart both processes after changing `.env`.
+[upgrading](GUIDE.md#upgrading). Its [table of commands](GUIDE.md#commands-without-docker) shows what to type without containers. Restart all processes after changing `.env`.
 
 ### Accepting batches
 

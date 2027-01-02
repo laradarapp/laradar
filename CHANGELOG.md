@@ -7,12 +7,23 @@ every version between yours and the new one. laradar-beacon and laradar-watcher 
 
 ### Added
 
-- The guide explains a second way to install Laradar: [without Docker](GUIDE.md#without-docker), as a clone behind nginx and PHP-FPM, with the drainer under Supervisor or systemd.
+- Alerts by mail: about new exceptions, failed jobs, failed scheduled tasks, 5xx responses and apps that fall silent, and about the install itself. Each person switches them on for an
+  environment on its settings page, and the page *Alerts* lists what was found. [The guide](GUIDE.md#alerts) explains how each is judged.
+- `php artisan laradar:notify`, which looks for these problems every minute. In `compose.yaml` it is the service `notify`.
+- `laradar:status` says when alerts were last checked, and a banner warns those who rely on them if that is too long ago.
+- The guide explains a second way to install Laradar: [without Docker](GUIDE.md#without-docker), as a clone behind nginx and PHP-FPM, with its two workers under Supervisor or systemd.
 
 ### Fixed
 
 - The web process and the drainer can run as two users of one group: every directory of the spool keeps the group of the one above it. Before, `laradar:status` and the
   banner could fail because one of the two may not read quarantine.
+
+### Upgrading
+
+- There is one more process. With Compose it starts by itself. Without it, whoever wants alerts adds `laradar:notify` [beside the drainer](GUIDE.md#the-workers).
+- There is one new setting, `LARADAR_OPERATOR_EMAIL`, and it is optional.
+- The new migrations are of PostgreSQL only, and take no time.
+- Nobody gets a mail until they ask for it.
 
 ## 0.3.9 - 2027-01-02
 
