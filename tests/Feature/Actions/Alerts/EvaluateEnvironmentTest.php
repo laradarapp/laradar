@@ -2,12 +2,15 @@
 
 declare(strict_types=1);
 
+use App\Actions\Alerts\ComposeMessageAction;
 use App\Actions\Alerts\EvaluateEnvironmentAction;
 use App\Enums\AlertTrigger;
 use App\Models\AlertFinding;
+use App\Models\AlertMessage;
 use App\Models\AlertRule;
 use App\Models\AlertSetting;
 use App\Models\Environment;
+use App\Models\User;
 use App\Services\ClickHouse\ClickHouse;
 use App\Services\ClickHouse\EventScope;
 use Carbon\CarbonImmutable;
@@ -32,6 +35,20 @@ beforeEach(function (): void {
             expect(($this->look)())->toBeTrue();
             $this->travel(1)->minutes();
         }
+    };
+    // The same with somebody who is told, after each round as the notifier does it.
+    $this->lookTwiceAndTell = function (): void {
+        foreach (range(1, 2) as $round) {
+            expect(($this->look)())->toBeTrue();
+            app(ComposeMessageAction::class)($this->environment->id);
+            $this->travel(1)->minutes();
+        }
+    };
+    $this->askForAlerts = function (): void {
+        mailOn();
+        $user = User::factory()->create();
+        $this->environment->team->users()->attach($user, ['role' => 'member']);
+        subscribe($user, $this->environment);
     };
     $this->rule = fn (AlertTrigger $trigger, array $changes = []) => AlertRule::factory()->create([
         'environment_id' => $this->environment->id, 'trigger' => $trigger, 'threshold' => $trigger->defaultThreshold(),
@@ -141,31 +158,32 @@ describe('known', function (): void {
         }
     });
 
-    it('makes one finding of each problem of a day without the notifier', function (): void {
+    it('makes one finding of each problem of a day without the notifier, and one message of all', function (): void {
         ($this->watch)();
+        ($this->askForAlerts)();
+        $fail = fn (CarbonImmutable $time): array => [
+            ...array_map(fn (): string => recordAt($time, 'job_attempt', ['outcome' => 'failed']), range(1, 10)),
+            recordAt($time, 'scheduled_task', ['name' => 'prune', 'outcome' => 'failed']),
+        ];
         $records = [];
 
         foreach (range(0, 23) as $hoursAgo) {
-            $time = $this->hour->subHours($hoursAgo);
-            $records = [
-                ...$records,
-                ...array_map(fn (): string => recordAt($time, 'job_attempt', ['outcome' => 'failed']), range(1, 10)),
-                recordAt($time, 'scheduled_task', ['name' => 'prune', 'outcome' => 'failed']),
-            ];
+            $records = [...$records, ...$fail($this->hour->subHours($hoursAgo))];
         }
 
         ($this->store)($records);
-        ($this->lookTwice)();
+        ($this->lookTwiceAndTell)();
 
         foreach (range(0, 6) as $hours) {
             $this->travelTo($this->hour->addHours($hours)->addMinutes(40));
-            $hours === 0 || ($this->store)([recordAt($this->hour->addHours($hours), 'scheduled_task', ['name' => 'prune', 'outcome' => 'failed'])]);
-            ($this->lookTwice)();
+            $hours === 0 || ($this->store)($fail($this->hour->addHours($hours)));
+            ($this->lookTwiceAndTell)();
         }
 
         expect(($this->findings)(AlertTrigger::FailedJobs))->toHaveCount(1)
             ->and(($this->findings)(AlertTrigger::FailedJobs)[0]->hour)->toEqual($this->hour)
-            ->and(($this->findings)(AlertTrigger::FailedTask))->toHaveCount(1);
+            ->and(($this->findings)(AlertTrigger::FailedTask))->toHaveCount(1)
+            ->and(AlertMessage::count())->toBe(1);
     });
 
     it('does not report what happened before a rule was switched on or changed', function (array $rule): void {
@@ -257,6 +275,7 @@ describe('flood', function (): void {
 
     it('takes one that goes on for hours for the same', function (): void {
         ($this->watch)();
+        ($this->askForAlerts)();
         $flood = fn (int $hour): array => array_map(
             fn (int $one): string => ($this->exception)($this->hour->addHours($hour), "Fault {$hour}-{$one}"), range(1, 25),
         );
@@ -266,22 +285,23 @@ describe('flood', function (): void {
         ($this->look)();
         $this->travel(1)->minutes();
         ($this->store)($flood(1));
-        ($this->lookTwice)();
+        ($this->lookTwiceAndTell)();
 
-        expect(AlertFinding::sole())->data->number->toBe(50)->covers_until->toEqual($this->hour->addHour());
+        expect(AlertFinding::sole())->data->number->toBe(50)->covers_until->toEqual($this->hour->addHour())->and(AlertMessage::count())->toBe(1);
 
         foreach ([2, 3] as $hour) {
             $this->travelTo($this->hour->addHours($hour)->addMinutes(10));
             ($this->store)($flood($hour));
-            ($this->lookTwice)();
-            expect(AlertFinding::sole())->covers_until->toEqual($this->hour->addHours($hour))->data->number->toBe(50);
+            ($this->lookTwiceAndTell)();
+            expect(AlertFinding::sole())->covers_until->toEqual($this->hour->addHours($hour))->data->number->toBe(50)
+                ->and(AlertMessage::count())->toBe(1);
         }
 
         // A day later it is told anew.
         $this->travelTo($this->hour->addHours(26)->addMinutes(10));
         ($this->store)($flood(26));
-        ($this->lookTwice)();
-        expect(($this->confirmed)(AlertTrigger::NewException))->toHaveCount(2);
+        ($this->lookTwiceAndTell)();
+        expect(($this->confirmed)(AlertTrigger::NewException))->toHaveCount(2)->and(AlertMessage::count())->toBe(2);
     });
 
     it('takes the place of single ones that were only suspected', function (): void {

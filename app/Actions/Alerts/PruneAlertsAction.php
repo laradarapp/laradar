@@ -10,8 +10,9 @@ use App\Models\AlertMessage;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
- * Deletes what was found longer ago than events are kept, because nothing it leads to is there any more. What lasts stays,
- * or it would be found and told again.
+ * Deletes what was confirmed longer ago than events are kept, because nothing it leads to is there any more, but never before
+ * two days are over. What has an end goes only once that is as long ago too. While it lasts it stays, or it would be found and
+ * told again.
  */
 final readonly class PruneAlertsAction
 {
