@@ -13,6 +13,7 @@ use App\Services\ClickHouse\ClickHouse;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Mail\MailManager;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -22,6 +23,8 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
 use PragmaRX\Google2FA\Google2FA;
+use Symfony\Component\Mailer\SentMessage;
+use Symfony\Component\Mailer\Transport\AbstractTransport;
 use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
@@ -300,6 +303,34 @@ function silentPort(): int
     test()->{"silentPort{$port}"} = $server;
 
     return $port;
+}
+
+/**
+ * Mail counts as on, and goes to a function in place of a server. It gets the mail as text, and may throw as a server fails.
+ *
+ * @param  Closure(string): mixed  $take
+ */
+function mailTo(Closure $take): void
+{
+    config(['mail.default' => 'ours', 'mail.mailers.ours' => ['transport' => 'ours']]);
+    Mail::swap($manager = new MailManager(app()));
+    $manager->extend('ours', fn () => new class($take) extends AbstractTransport
+    {
+        public function __construct(private readonly Closure $take)
+        {
+            parent::__construct();
+        }
+
+        public function __toString(): string
+        {
+            return 'ours';
+        }
+
+        protected function doSend(SentMessage $message): void
+        {
+            ($this->take)($message->toString());
+        }
+    });
 }
 
 /**
