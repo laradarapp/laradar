@@ -127,7 +127,8 @@ it('has the same defaults as the application', function (): void {
     $settings = require config_path('laradar.php');
 
     expect($this->used['LARADAR_RETENTION_DAYS'])->toBe(":-{$settings['retention_days']}")
-        ->and($this->used['LARADAR_SPOOL_MIN_FREE_BYTES'])->toBe(":-{$settings['spool']['min_free_bytes']}");
+        ->and($this->used['LARADAR_SPOOL_MIN_FREE_BYTES'])->toBe(":-{$settings['spool']['min_free_bytes']}")
+        ->and($this->used['LARADAR_OPERATOR_EMAIL'])->toBe(":-{$settings['operator_email']}");
 });
 
 it('forgets exactly the migrations of ClickHouse when it is restored empty', function (): void {

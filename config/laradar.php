@@ -23,4 +23,7 @@ return [
         // integer, which would turn "5GB" into 5: AppServiceProvider refuses anything but a whole number.
         'min_free_bytes' => env('LARADAR_SPOOL_MIN_FREE_BYTES', 5 * 1024 ** 3),
     ],
+
+    // Who gets a mail when this install itself is in trouble. Empty, or anything that is no address: nobody does.
+    'operator_email' => env('LARADAR_OPERATOR_EMAIL', ''),
 ];
