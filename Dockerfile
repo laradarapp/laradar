@@ -1,4 +1,4 @@
-# One image for both processes of Laradar: the web process, and with another command the drainer.
+# One image for all processes of Laradar: the web process, and with other commands the drainer and the notifier.
 # Both x86_64 and arm64 are built from this file, so nothing in it may name a processor.
 
 ARG COMPOSER_IMAGE=composer:2.11.4
@@ -34,7 +34,7 @@ COPY --from=packages /app/vendor/ vendor/
 COPY --from=frontend /app/public/build/ public/build/
 COPY --from=packages /usr/bin/composer /tmp/composer
 
-# One user for both processes and for every command that is typed. It may write to these directories and nowhere else. A new
+# One user for all processes and for every command that is typed. It may write to these directories and nowhere else. A new
 # volume takes over the owner of the directory it covers, so the spool has to exist here. FrankenPHP keeps certificates and
 # its own state in the two outside /app.
 RUN php /tmp/composer check-platform-reqs --no-dev \

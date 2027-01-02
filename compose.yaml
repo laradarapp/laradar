@@ -16,11 +16,11 @@ x-security: &security
   - no-new-privileges:true
 
 x-laradar: &laradar
-  # The version of Laradar, named only here: both processes always run the same one.
+  # The version of Laradar, named only here: all three processes always run the same one.
   image: ghcr.io/laradarapp/laradar:0.3.9
   logging: *logging
   security_opt: *security
-  # Not "on-failure": the drainer ends every hour without a fault, and has to be started again.
+  # Not "on-failure": the drainer and the notifier end every hour without a fault, and have to be started again.
   restart: unless-stopped
   environment:
     APP_ENV: production
@@ -57,8 +57,8 @@ x-laradar: &laradar
     MAIL_FROM_NAME: ${MAIL_FROM_NAME:-Laradar}
 
 services:
-  # Neither of these two waits for a database. The web process accepts batches while ClickHouse is away, and the drainer
-  # waits for it by itself.
+  # None of these three waits for a database. The web process accepts batches while ClickHouse is away, and the other two
+  # wait by themselves.
   app:
     <<: *laradar
     # The right to open ports 80 and 443 comes with the file of the web server, so "no-new-privileges" takes it away. This lets
@@ -83,6 +83,16 @@ services:
   drain:
     <<: *laradar
     command: ["php", "artisan", "laradar:drain"]
+    volumes:
+      - ${LARADAR_SPOOL_VOLUME:-spool}:/app/storage/spool
+
+  # Looks for problems every minute and sends alerts to those who asked for them. No event depends on it. It reads in the
+  # spool how much waits there, and writes nothing into it. No health check either: see laradar:status.
+  notify:
+    <<: *laradar
+    command: ["php", "artisan", "laradar:notify"]
+    # Docker's 10 seconds can end in the middle of a mail, which is then sent a second time.
+    stop_grace_period: 30s
     volumes:
       - ${LARADAR_SPOOL_VOLUME:-spool}:/app/storage/spool
 

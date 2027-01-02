@@ -16,7 +16,7 @@ RELEASE="https://raw.githubusercontent.com/laradarapp/laradar/v$VERSION"
 
 **Install:** [Before you begin](#before-you-begin) · [First steps](#first-steps) · [Without Docker](#without-docker) · [Settings](#settings) ·
 [Address, certificates and a proxy](#address-certificates-and-a-proxy) · [A name in your own network](#a-name-in-your-own-network) ·
-[Mail](#mail) · [Users](#users)
+[Mail](#mail) · [Alerts](#alerts) · [Users](#users)
 
 **Connect an app:** [Connecting an app](#connecting-an-app) · [Shared file permissions](#shared-file-permissions) ·
 [Apps in containers](#apps-in-containers) · [Measured overhead](#measured-overhead) ·
@@ -39,12 +39,13 @@ RELEASE="https://raw.githubusercontent.com/laradarapp/laradar/v$VERSION"
 - A host name that leads to the server. A public one needs ports 80 and 443 reachable from the internet, and
   [one of your own network](#a-name-in-your-own-network) does not. Or a proxy that has a name and a certificate already.
 
-Three pieces of software run in four containers:
+Three pieces of software run in five containers:
 
 | Container | What it does |
 | --- | --- |
 | `app` | Laradar's pages, and the address to which your apps send |
 | `drain` | Laradar again: it moves accepted events from the *spool*, a directory on disk, into ClickHouse |
+| `notify` | Laradar a third time: it looks for problems every minute, and sends [alerts](#alerts) to those who asked for them |
 | `postgres` | Users, teams and environments |
 | `clickhouse` | The events |
 
@@ -98,7 +99,7 @@ An event counts as accepted once it is in the spool. So none is lost while Click
 ## Without Docker
 
 Laradar also runs as an ordinary Laravel application on a server of yours: a clone of its repository behind nginx and PHP-FPM, both databases from their
-packages, and `drain` kept running by Supervisor. Both ways are equal, and everything else in this guide holds for both. Choose one: an install does not move from
+packages, and `drain` and `notify` kept running by Supervisor. Both ways are equal, and everything else in this guide holds for both. Choose one: an install does not move from
 one to the other by itself.
 
 You need the same as [above](#before-you-begin), without Docker: a disk with ext4 or XFS, more than 5 GB free, 4 GB of memory for ClickHouse, and a host name. And
@@ -397,10 +398,10 @@ laradar.example.com {
 }
 ```
 
-### The worker
+### The workers
 
-Laradar has one: `laradar:drain`, called `drain` in this guide. It moves accepted events into ClickHouse. There is no queue worker and nothing for cron. With Supervisor, in
-`/etc/supervisor/conf.d/laradar.conf`:
+Laradar has two: `laradar:drain` moves accepted events into ClickHouse, and `laradar:notify` sends [alerts](#alerts). This guide calls them `drain` and `notify`. There is no queue worker
+and nothing for cron. With Supervisor, in `/etc/supervisor/conf.d/laradar.conf`:
 
 ```ini
 [program:laradar-drain]
@@ -414,6 +415,18 @@ stopsignal=TERM
 stopwaitsecs=120
 redirect_stderr=true
 stdout_logfile=/var/log/supervisor/laradar-drain.log
+
+[program:laradar-notify]
+command=php /srv/laradar/artisan laradar:notify
+user=laradar
+numprocs=1
+autostart=true
+autorestart=true
+startretries=1000000
+stopsignal=TERM
+stopwaitsecs=30
+redirect_stderr=true
+stdout_logfile=/var/log/supervisor/laradar-notify.log
 ```
 
 ```bash
@@ -421,13 +434,15 @@ supervisorctl update
 supervisorctl status
 ```
 
-- **It ends every hour with status 0 and has to be started again.** `autorestart=true` does that, `unexpected` would not.
-- **Exactly one process.** A second one says `Another drainer is already running on this spool` and ends.
-- **The same user as the pool.** Both write to the spool.
-- `TERM` lets it finish the batch that it has begun. If it is killed instead, nothing is lost: the next start looks at what was stored.
+- **Both end every hour with status 0 and have to be started again.** `autorestart=true` does that, `unexpected` would not.
+- **Exactly one process of each.** A second `drain` says `Another drainer is already running on this spool` and ends. A second `notify` says that another is at work, and waits.
+- **The same user as the pool.** `drain` and the pages both write to the spool, and `notify` reads in it how much waits.
+- `TERM` lets `drain` finish the batch that it has begun, and `notify` its mail. If `drain` is killed instead, nothing is lost: the next start looks at what was stored. After a kill of
+  `notify`, one mail may come twice.
+- **Without `laradar-notify` everything else works,** and nobody gets an alert. `sudo -Hu laradar php artisan laradar:notify --once` looks once and ends, with status 0 if it could look at everything.
 - With `startretries=3`, the default, Supervisor gives up for good when it cannot start for a few seconds.
 
-**With systemd instead of Supervisor,** in `/etc/systemd/system/laradar-drain.service`. Then `systemctl daemon-reload && systemctl enable --now laradar-drain`:
+**With systemd instead of Supervisor,** in `/etc/systemd/system/laradar-drain.service`:
 
 ```ini
 [Unit]
@@ -441,6 +456,25 @@ ExecStart=/usr/bin/php /srv/laradar/artisan laradar:drain
 Restart=always
 RestartSec=5
 TimeoutStopSec=120
+
+[Install]
+WantedBy=multi-user.target
+```
+
+And in `/etc/systemd/system/laradar-notify.service`. Then `systemctl daemon-reload && systemctl enable --now laradar-drain laradar-notify`:
+
+```ini
+[Unit]
+Description=Laradar notifier
+After=network.target
+StartLimitIntervalSec=0
+
+[Service]
+User=laradar
+ExecStart=/usr/bin/php /srv/laradar/artisan laradar:notify
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
 
 [Install]
 WantedBy=multi-user.target
@@ -467,11 +501,12 @@ A tool such as VitoDeploy, Forge or Ploi does the same from a few fields:
 | PHP | 8.4, **with a pool or user of its own for this site**, and the lines of the pool above |
 | nginx | `client_max_body_size 10m;`, `access_log off;` and the two timeouts |
 | Worker | `php artisan laradar:drain`, **one process**, restarted always, as the user of the site |
+| A second worker, for [alerts](#alerts) | `php artisan laradar:notify`, in the same way. Both are restarted after each deploy |
 | Deploy script | The commands of [Upgrading](#upgrading), without Docker |
 
 - Make the databases, the spool and `.env` as above. **Set `LARADAR_SPOOL_PATH` to a directory outside of every release.** It is the same one after each deploy.
-- **If the pool runs as another user than the one that deploys,** such as `www-data`, run the worker as the user of the pool too, and type `laradar:status` as that user.
-  If that cannot be done, let both share a group, here `deploy` as the user of the code and the worker, and `www-data`. In the directory of the code:
+- **If the pool runs as another user than the one that deploys,** such as `www-data`, run both workers as the user of the pool too, and type `laradar:status` as that user.
+  If that cannot be done, let both share a group, here `deploy` as the user of the code and the workers, and `www-data`. In the directory of the code:
 
   ```bash
   usermod --append --groups www-data deploy
@@ -480,7 +515,7 @@ A tool such as VitoDeploy, Forge or Ploi does the same from a few fields:
   find storage bootstrap/cache -type d -exec chmod 2770 {} +
   ```
 
-  The `2` in `2770` hands the group on to everything inside. Set `LOG_CHANNEL=stderr` as well, because neither could write to the other's log file. The log of `drain` is then that of
+  The `2` in `2770` hands the group on to everything inside. Set `LOG_CHANNEL=stderr` as well, because neither could write to the other's log file. The logs of `drain` and `notify` are then those of
   Supervisor, and the log of the pages that of PHP-FPM, if the pool has `catch_workers_output = yes`. Restart PHP-FPM and Supervisor's programs afterwards: a process learns its groups when
   it starts. This needs Laradar 0.3.10 or the release that this guide belongs to.
 
@@ -491,10 +526,10 @@ The rest of this guide prints the commands for Docker. Type these in their place
 | In this guide | Without Docker |
 | --- | --- |
 | `docker compose exec app php artisan …`, also with `drain` or `run --rm` | `sudo -Hu laradar php artisan …` |
-| `docker compose stop drain`, `start`, `restart` | `supervisorctl stop laradar-drain`, `start`, `restart` |
-| `docker compose logs app` or `drain` | `tail storage/logs/laravel-*.log`. Both write to one file a day, and 14 are kept |
+| `docker compose stop drain`, `start`, `restart`, and the same with `notify` | `supervisorctl stop laradar-drain`, `start`, `restart`, and `laradar-notify` |
+| `docker compose logs app`, `drain` or `notify` | `tail storage/logs/laravel-*.log`. All three write to one file a day, and 14 are kept |
 | `docker compose ps` | `supervisorctl status`, and `systemctl status nginx php8.4-fpm postgresql clickhouse-server` |
-| `docker compose up -d` after a change in `.env` | `sudo -Hu laradar php artisan config:cache && systemctl reload php8.4-fpm && supervisorctl restart laradar-drain` |
+| `docker compose up -d` after a change in `.env` | `sudo -Hu laradar php artisan config:cache && systemctl reload php8.4-fpm && supervisorctl restart laradar-drain laradar-notify` |
 | `docker compose exec app mv`, `ls` or `rm`, with `storage/spool/…` | The same program with `sudo -Hu laradar`, and `/var/lib/laradar/spool/…` |
 | `docker compose exec clickhouse clickhouse-client --host=clickhouse …` | `clickhouse-client --password …` |
 | `docker compose exec postgres psql --username=laradar …` | `sudo -u postgres psql …` |
@@ -521,6 +556,7 @@ old values. A value that contains a `$` goes between single quotes.
 | `MAIL_HOST`, `MAIL_PORT` | `127.0.0.1`, `587` | The mail server |
 | `MAIL_USERNAME`, `MAIL_PASSWORD` | empty | The account on it |
 | `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME` | `laradar@example.com`, `Laradar` | The sender. Many mail servers refuse an address that is not of the account |
+| `LARADAR_OPERATOR_EMAIL` | empty, which is nobody | One address that hears when this install itself is in trouble. See [Alerts](#alerts). A mistyped one counts as none, and `laradar:status` and the log of `notify` say so |
 
 While a required one is empty, Compose refuses `up`, `run` and `pull`, and names it. What runs already goes on.
 
@@ -529,7 +565,7 @@ While a required one is empty, Compose refuses `up`, `run` and `pull`, and names
 ```bash
 sudo -Hu laradar php artisan config:cache
 systemctl reload php8.4-fpm
-supervisorctl restart laradar-drain
+supervisorctl restart laradar-drain laradar-notify
 ```
 
 - `LARADAR_ADDRESS`, the two ports, the three volumes and `CLICKHOUSE_MEMORY` mean nothing there. Their places are nginx, `LARADAR_SPOOL_PATH` and `max_server_memory_usage` in
@@ -621,7 +657,7 @@ This needs laradar-beacon 0.2.2, or laradar-watcher 0.2.1 as a service of its ow
 
 ## Mail
 
-Laradar sends invitations and links to reset a password. Mail is off until `.env` has an SMTP server:
+Laradar sends invitations, links to reset a password, and [alerts](#alerts). Mail is off until `.env` has an SMTP server:
 
 ```ini
 MAIL_MAILER=smtp
@@ -633,13 +669,63 @@ MAIL_FROM_ADDRESS=laradar@example.com
 ```
 
 - Every link in a mail begins with `APP_URL`.
-- If a mail cannot be sent, the page of the invitation says so, and `docker compose logs app` has the kind of error. "Forgot password" never
+- If a mail cannot be sent, the page of the invitation says so, and `docker compose logs app` has the kind of error. For alerts that is the log of `notify`. "Forgot password" never
   says whether a mail was sent, because that would tell who has an account.
 - Use `smtp` only. The mailers `log` and `array`, and any `failover` or `roundrobin` with one of them, count as off, so that no link reaches a
   log. A `failover` between real servers logs the address of the recipient when one fails.
 - **Who reads the link of a reset can set the password.** With `MAIL_SCHEME` empty, mail is encrypted only if the server offers it, so somebody in between
   can prevent it. `MAIL_SCHEME=smtps` encrypts from the first byte and sends nothing otherwise, or to a server without a valid certificate. The server needs a port
   for that, usually `MAIL_PORT=465`. With port 465, an empty `MAIL_SCHEME` does the same.
+
+## Alerts
+
+Laradar can tell you about problems by mail. **Nobody is told anything until they ask for it,** and [mail](#mail) has to be set up.
+
+- **About an app:** on the settings page of its environment, each person switches on *Send me alerts of this environment* for themselves.
+- **About this install:** put one address into `LARADAR_OPERATOR_EMAIL`, such as that of whoever runs the server. It needs no account. Then `docker compose up -d`.
+
+| What | When it is told | Again |
+| --- | --- | --- |
+| A new exception | A class and file of which nothing is stored yet occurred once | Never, unless it stayed away for as long as events are kept |
+| Failed jobs | 10 in one hour, all jobs together. An attempt that is tried again does not count | After 6 hours at the earliest |
+| A failed scheduled task | Once in one hour, each task for itself | After 6 hours at the earliest |
+| 5xx responses | 5 percent of the requests of one hour, once there are at least 100 | After an hour that was better, and one more hour |
+| No events | 24 hours of silence, after something had arrived before | After something arrived again |
+| The install | For five minutes: events wait for more than five minutes, something is in quarantine, the disk of the spool is almost full or so full that events are refused, or ClickHouse lacks tables | An hour after it was over |
+
+Everybody in a team can change the numbers of an environment, or switch one of these off, for the whole team. The page *Alerts* of an environment lists what was found in the last
+`LARADAR_RETENTION_DAYS` days, also if nobody was told.
+
+- **Hours are those of the clock, in UTC,** because that is how Laradar counts events. They are judged from the first full hour after `notify` first looked at the environment.
+  What happened before is never told.
+- **An environment learns for its first day.** Until 24 hours after its first event every exception would be new, so none is told.
+- **Everything is looked at twice,** a minute apart, before it is told. An hour need not be over for that.
+- **Several problems come in one mail,** and never more than six mails an hour for one environment. What is found beyond that waits for the next one. More than 20 new
+  exceptions or failed tasks at once count as one alert that says how many there are.
+- **A mail names the class of an exception and its file, and not its message,** because that can hold data of your customers. The settings page can change this for an environment.
+- **If the mail server refuses,** it is tried again for six hours, at growing intervals. If it takes a mail and does not confirm it, the mail may have arrived: then it is sent twice more
+  at most, so one alert can come up to three times. If `notify` is killed while it sends, one more copy can come.
+
+**To switch alerts off,** each person does so for an environment or, on their profile page, for all at once; or the team for one kind of problem; or you, by emptying
+`LARADAR_OPERATOR_EMAIL`. **While nobody has asked for alerts, nothing is sent and no page warns that nothing is checked.** That is the simple way, and `notify` can go on.
+
+Not to run the process at all, with Docker:
+
+```bash
+docker compose up -d --scale notify=0
+```
+
+**The option has to stand in every `docker compose up -d`,** those of an upgrade included, because it holds for that one command only. After `docker compose stop notify`, too, the next
+`up -d` starts it again. Without Docker, leave its program out.
+
+**When nobody is told,** although there is a problem:
+
+- The whole server is down, or PostgreSQL. **Let something outside of this server watch** `https://…/up`: nothing in here can report that the server is gone.
+- `notify` does not run. Then every page warns, if somebody has asked for alerts, and `laradar:status` shows when it last looked at everything.
+- ClickHouse is away. Nothing is judged then. Once it is back, up to 24 hours are made up for, and up to seven days of new exceptions. The address of the operator hears of it once events wait.
+- Mail failed for more than six hours, or the mail server confirmed none of three attempts within about two hours. The page *Alerts* then says *Not delivered*, the log of `notify` has a line, and
+  `laradar:status` names the last one that the operator did not get.
+- This install was behind, or `notify` stood still for more than ten minutes, less than an hour ago. Then no silence is reported, because what is missing may still wait here.
 
 ## Users
 
@@ -792,7 +878,8 @@ An event is a request, but also each query, cache access, log line and so on: on
 - Leave as much free again as ClickHouse uses, because it merges its files into new ones. Add the 5 GB of the spool's floor.
 - `CLICKHOUSE_MEMORY` is the one setting for memory. **Never set it below `4g`.** If the log of `drain` repeats an error with code `241`, ClickHouse has
   too little: raise it and run `docker compose up -d`.
-- What the containers print is limited to 50 MB for each of the four. ClickHouse also keeps text logs of its own inside its container, in
+- `notify` takes about 50 MB of memory. With 50 environments, one look at all of them took under 4 seconds when it was measured on a Mac with an Apple processor, 90 days of events included.
+- What the containers print is limited to 50 MB for each of the five. ClickHouse also keeps text logs of its own inside its container, in
   `/var/log/clickhouse-server`, ten files of 1,000 MB for each of two logs at most, so 20 GB. They go when the container is replaced.
 - **Without Docker,** the memory is `max_server_memory_usage` in `/etc/clickhouse-server/config.d/laradar.xml`, in bytes and never below `4294967296`. Run
   `systemctl restart clickhouse-server` after a change. That file also keeps the text logs to about 1 GB.
@@ -820,7 +907,7 @@ spool keeps the two apart. Do this **before the first start**:
   fills the disk that far, `drain` finishes what it has begun and then waits, and its log says once a minute `The disk of the spool is almost full`. Nothing is lost:
   accepted events wait in the spool, new ones on the servers of your apps, and both go on by themselves once there is space. Delete something else on that disk, or
   [purge quarantine](#purging-quarantine).
-- **If you change the place later,** what waits in the old one, or is in quarantine there, stays there and is not stored. Stop `app` and `drain`, copy everything with
+- **If you change the place later,** what waits in the old one, or is in quarantine there, stays there and is not stored. Stop `app`, `drain` and `notify`, copy everything with
   `sudo cp -a` into the new directory, change the setting, and run `docker compose up -d`.
 - **Never delete or edit anything in it,** except as this guide says. It may be the only copy.
 
@@ -893,6 +980,13 @@ waited for 30 seconds, the banner says that tables are missing, without their na
    ```bash
    docker compose exec postgres psql --username=laradar --dbname=laradar \
        --command="DELETE FROM migrations WHERE migration ~ 'events|rollup|receipts|user_details'"
+   ```
+
+   If ClickHouse is empty, every exception would look new to the [alerts](#alerts) as well. This lets each environment learn for a day again. It answers `UPDATE` and a number. **If it says that
+   the table `alert_settings` does not exist, go on:** the backup is of a version without alerts.
+
+   ```bash
+   docker compose exec postgres psql --username=laradar --dbname=laradar --command="UPDATE alert_settings SET new_since = NULL"
    ```
 
    If ClickHouse still has its data and nothing is missing, or you restore it from a backup of its own, leave this step out. Such a backup is loaded now. A new ClickHouse has no
@@ -978,11 +1072,12 @@ sudo -Hu laradar php artisan migrate --force
 A copy of the spool goes back with `cp -a /path/of/the/copy/. /var/lib/laradar/spool/`, and then `chown -R laradar:laradar /var/lib/laradar/spool`.
 
 **If only ClickHouse is lost, or if it lacks tables,** and you have no backup of it, stop `laradar-drain`. If the database itself is gone, make it again with the first command. The second answers
-`DELETE` and a number:
+`DELETE` and a number. The third lets [alerts](#alerts) learn again which exceptions are known. Leave it out if only some tables are missing:
 
 ```bash
 clickhouse-client --password --query="CREATE DATABASE laradar"
 sudo -u postgres psql --dbname=laradar --command="DELETE FROM migrations WHERE migration ~ 'events|rollup|receipts|user_details'"
+sudo -u postgres psql --dbname=laradar --command="UPDATE alert_settings SET new_since = NULL"
 sudo -Hu laradar php artisan migrate --force
 supervisorctl start laradar-drain
 ```
@@ -1002,17 +1097,17 @@ If the user `laradar` of ClickHouse is gone as well, make it again as in [The da
 ```bash
 docker compose ps                                       # app, postgres and clickhouse must be "healthy"
 docker compose exec app php artisan laradar:status      # what waits, what is in quarantine, whether both databases answer
-docker compose logs --since 1h drain                    # or app
+docker compose logs --since 1h drain                    # or app, or notify
 docker compose restart drain                            # restarts one part alone
 ```
 
 **Without Docker:**
 
 ```bash
-supervisorctl status                                    # laradar-drain must be RUNNING
+supervisorctl status                                    # laradar-drain and laradar-notify must be RUNNING
 systemctl status nginx php8.4-fpm postgresql clickhouse-server
 sudo -Hu laradar php artisan laradar:status             # in /srv/laradar
-tail storage/logs/laravel-*.log                         # of drain and of the pages
+tail storage/logs/laravel-*.log                         # of drain, of notify and of the pages
 curl --head https://laradar.example.com/up              # 200 while nginx and PHP answer. It asks neither database
 ```
 
@@ -1020,12 +1115,15 @@ curl --head https://laradar.example.com/up              # 200 while nginx and PH
   so a monitoring tool can call it. It says something about tables and the disk only when there is something wrong.
 - Every page shows a **banner** once the oldest batch has waited for more than five minutes, or when something is in quarantine.
   Once a batch has waited for 30 seconds, or while something is in quarantine, it also says if ClickHouse lacks tables or views, or if the disk of the spool is almost full.
-- **`drain` ends every hour and is started again. That is no fault,** and neither is a growing number of restarts. It has no health check:
-  `laradar:status` tells how it does.
+- It also says when `notify` last looked at everything, or `never`. That never changes the status with which it ends, because no event depends on it. If somebody has asked for
+  [alerts](#alerts) and that was more than ten minutes ago, the banner says so too.
+- **`drain` and `notify` end every hour and are started again. That is no fault,** and neither is a growing number of restarts. They have no health check:
+  `laradar:status` tells how they do.
 
 | What is stopped | What you see | What happens to events |
 | --- | --- | --- |
 | `drain` | Pages work, new events are missing, then the banner | They wait in the spool |
+| `notify` | No alert is sent, and the banner says since when | Nothing. All of them are stored and shown |
 | `clickhouse` | Pages say that the figures are unavailable, then the banner | They are accepted and wait in the spool |
 | `postgres` | No page opens. The watcher logs `503` | They wait on the servers of your apps. What was accepted is still stored |
 | `app`, or the whole server | Nothing answers | They wait on the servers of your apps |
@@ -1244,7 +1342,7 @@ A watcher that runs as a service of its own is upgraded by itself: replace its p
 The first and the last of the four points above are the same. In place of the second and third, in `/srv/laradar` and with `VERSION` set to the new version:
 
 ```bash
-supervisorctl stop laradar-drain &&
+supervisorctl stop laradar-drain laradar-notify &&
 sudo -Hu laradar git fetch --tags &&
 sudo -Hu laradar git checkout "v$VERSION" &&
 sudo -Hu laradar composer install --no-dev &&
@@ -1253,7 +1351,7 @@ sudo -Hu laradar npm run build &&
 sudo -Hu laradar php artisan migrate --force &&
 sudo -Hu laradar php artisan config:cache &&
 systemctl reload php8.4-fpm &&
-supervisorctl start laradar-drain &&
+supervisorctl start laradar-drain laradar-notify &&
 sudo -Hu laradar php artisan laradar:drain --retry-quarantined
 ```
 
@@ -1261,9 +1359,10 @@ sudo -Hu laradar php artisan laradar:drain --retry-quarantined
   there once. Without `process_control_timeout` in the pool, a batch in the moment of the reload got `502`. The watcher keeps a batch on every answer but `202`, and sends it again. What PHP had
   written of it stays in `/var/lib/laradar/spool/tmp`. Nothing in there was ever accepted, so what is older than a day may be deleted:
   `find /var/lib/laradar/spool/tmp -type f -mtime +0 -delete`.
-- **`drain` stops first,** because it runs for an hour and would otherwise load parts of the new code into the old. Accepted events wait. If your deploy tool restarts its
+- **If you do not run `laradar-notify`,** leave its name out of both lines. Otherwise the first one fails, and nothing after it is run.
+- **Both workers stop first,** because each runs for an hour and would otherwise load parts of the new code into the old. Accepted events wait. If your deploy tool restarts its
   workers only at the end, that works too, and was run.
-- If a line fails, nothing after it is run and `drain` stays stopped. Repair the cause and type it again, or start `drain` again: what was accepted waits, but the disk of the spool fills.
+- If a line fails, nothing after it is run and both stay stopped. Repair the cause and type it again, or start them again: what was accepted waits, but the disk of the spool fills.
 - `npm run build` takes the files of the pages away for a few seconds. A page that is opened then may stay empty until it is loaded again.
 - **If the new version installs another ClickHouse,** its [list of packages](#the-packages) names it. Do this before the commands above. It restarts ClickHouse, and events wait:
 
@@ -1306,6 +1405,7 @@ The points about the image go once each was shown with the released one.
 **Without Docker:**
 
 - **Debian 13, and a server with an arm64 processor.** All commands were run on Ubuntu 24.04 and x86_64 only. The lines that Debian leaves out were not tried there.
+- **`laradar-notify` under Supervisor or systemd.** The command was run by hand. Its entries were written after those of `laradar-drain`, which were run.
 - **A certificate from certbot, and its renewal.** The site was run with a certificate of an own authority. So was Caddy, which did not have to fetch one.
 - **Any deploy tool.** Their steps were typed in their order, but none of the tools was used.
 - **Another PostgreSQL than 18, or a database on another server.**
@@ -1313,6 +1413,7 @@ The points about the image go once each was shown with the released one.
 
 **With Docker:**
 
+- **`notify` in its container:** an upgrade that adds it, `docker compose stop notify`, and `--scale notify=0`. The command itself was run without one.
 - **A Linux server with an arm64 processor.** The image was run on arm64 in Docker on a Mac only.
 - **XFS below the volumes.** The server had ext4.
 - **A proxy on a Linux server, outside of Docker,** and the address of the gateway that it seems to come from. This was shown on the Mac.

@@ -152,7 +152,7 @@ it('forgets exactly the migrations of ClickHouse when it is restored empty', fun
 });
 
 it('limits the logs of every service', function (): void {
-    // Each image stands beside its own limit. The two services of Laradar share theirs.
+    // Each image stands beside its own limit. The three services of Laradar share theirs.
     expect(preg_match_all('/^ +image: .+$/m', $this->compose))->toBe(3)
         ->and(preg_match_all('/^( +)image: .+\n\1logging: \*logging$/m', $this->compose))->toBe(3);
 });
@@ -171,11 +171,28 @@ it('lets no container gain rights, and the web server open its ports all the sam
         ->and($app[1])->toMatch('/^    sysctls:\n      net\.ipv4\.ip_unprivileged_port_start: 0$/m');
 });
 
+it('runs the notifier as the drainer, with time to finish a mail', function (): void {
+    preg_match_all('/^  (drain|notify):\n(.*?)\n\n/ms', $this->compose, $services);
+    [$drain, $notify] = array_map(
+        fn (string $service): array => array_values(preg_grep('/^ *#/', explode("\n", $service), PREG_GREP_INVERT)),
+        $services[2],
+    );
+
+    expect($services[1])->toBe(['drain', 'notify'])
+        ->and($notify)->toBe([
+            $drain[0],
+            '    command: ["php", "artisan", "laradar:notify"]',
+            '    stop_grace_period: 30s',
+            ...array_slice($drain, 2),
+        ])
+        ->and($drain[0])->toBe('    <<: *laradar');
+});
+
 it('reads a setting in the same way wherever it is used', function (): void {
     [$uses, $names] = $this->uses;
 
-    // Two defaults for the spool would give the two processes a spool each.
-    expect(array_count_values($names)['LARADAR_SPOOL_VOLUME'])->toBe(2)
+    // Two defaults for the spool would give two of the processes a spool each.
+    expect(array_count_values($names)['LARADAR_SPOOL_VOLUME'])->toBe(3)
         ->and(array_unique($uses))->toHaveCount(count(array_unique($names)));
 });
 
@@ -245,13 +262,14 @@ it('gives an install without Docker what the image has', function (): void {
     }
 });
 
-it('runs the drainer without Docker as the image does', function (): void {
+it('runs the drainer and the notifier without Docker as the image does', function (string $command): void {
     $guide = file_get_contents(base_path('GUIDE.md'));
 
     // It ends with 0 every hour, so "unexpected" and "on-failure" would leave it stopped.
-    expect($guide)->toMatch('/^command=php \S+artisan laradar:drain\n(?:.+\n)*numprocs=1\n(?:.+\n)*autorestart=true$/m')
-        ->and($guide)->toMatch('/^ExecStart=\S+ \S+artisan laradar:drain\nRestart=always$/m');
-});
+    expect($guide)->toMatch('/^command=php \S+artisan '.$command.'\n(?:.+\n)*numprocs=1\n(?:.+\n)*autorestart=true$/m')
+        ->and($guide)->toMatch('/^ExecStart=\S+ \S+artisan '.$command.'\nRestart=always$/m')
+        ->and($this->compose)->toContain('"'.$command.'"]');
+})->with(['laradar:drain', 'laradar:notify']);
 
 it('gives an install without Docker only variables that are read', function (): void {
     preg_match('/cat >\.env <<ENV\n(.*?)\n *ENV$/ms', file_get_contents(base_path('GUIDE.md')), $block);
