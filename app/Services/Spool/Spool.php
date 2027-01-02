@@ -44,6 +44,8 @@ final readonly class Spool
     // The web process and the drainer may run as different users of one group.
     private const int DIRECTORY_MODE = 0770;
 
+    private const int SHARED_GROUP = 02000;
+
     private const int READ_BYTES = 65_536;
 
     private const int MAX_BODY_BYTES = 9 * 1024 * 1024;
@@ -690,8 +692,9 @@ final readonly class Spool
             throw new RuntimeException("Could not create {$path}.");
         }
 
-        // mkdir() is subject to the umask.
-        @chmod($path, self::DIRECTORY_MODE);
+        // mkdir() is subject to the umask. With the setgid bit of the directory above, where it has one, everything inside
+        // belongs to the group that the web process and the drainer share, whichever of them makes it. chmod() would take it away.
+        @chmod($path, self::DIRECTORY_MODE | (@fileperms(dirname($path)) & self::SHARED_GROUP));
     }
 
     /**

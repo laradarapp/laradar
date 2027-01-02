@@ -50,6 +50,18 @@ it('creates its directories with an explicit mode', function (): void {
     }
 });
 
+it('keeps the group of its directory for all that it creates in it', function (): void {
+    mkdir($this->spoolPath());
+    chmod($this->spoolPath(), 02770);
+
+    $this->spool->accept($this->environmentUuid, $this->batchId, hash('sha256', ''), streamOf(''));
+
+    // The last one lies two levels below, so each level has to hand the bit on.
+    foreach (['incoming', 'quarantine', 'quarantine/records'] as $directory) {
+        expect(fileperms($this->spoolPath($directory)) & 07777)->toBe(02770, $directory);
+    }
+});
+
 it('keeps nothing when the hash does not match', function (): void {
     expect(fn () => $this->spool->accept($this->environmentUuid, $this->batchId, hash('sha256', 'a'), streamOf('b')))
         ->toThrow(HashMismatchException::class)
