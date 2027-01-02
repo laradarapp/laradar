@@ -270,6 +270,84 @@ it('sends, deletes and marks nothing while an earlier statement is running', fun
     'of an older one' => ["INSERT INTO FUNCTION null('text String') SETTINGS insert_deduplication_token = 'a'", ''],
 ])->with(['with the rows absent' => false, 'with every row there' => true]);
 
+it('does not take a statement that ClickHouse has answered for one that is running', function (?int $question, int $questions): void {
+    [$environmentUuid] = $this->acceptBatch(gzencode(requestRecord(['duration' => 7])));
+    ($this->seal)();
+    $isShown = false;
+    $beforeLooking = null;
+    // ClickHouse lists it for some milliseconds more. Only one answer shows it here.
+    $client = $this->watchClickHouse(function (string $sql) use ($question, &$client, &$isShown, &$beforeLooking): ?string {
+        if (str_contains($sql, 'found_execution')) {
+            $beforeLooking ??= $client->questions();
+        }
+
+        $isNow = $question === null ? array_last($client->changes()) === 'delete' : $client->questions() === $question;
+
+        if ($isShown || ! $isNow || ! str_contains($sql, 'FROM system.processes')) {
+            return null;
+        }
+
+        $isShown = true;
+
+        return "SELECT 'laradar-drain:answered' AS query_id, 0.0 AS seconds";
+    });
+
+    ($this->drainOnce)();
+
+    expect($isShown)->toBeTrue()
+        ->and($this->logged)->toBe([])
+        ->and($beforeLooking)->toBe($questions)
+        ->and($client->changes())->toBe([
+            'request_events', 'delete', 'rebuild request', 'rebuild user', 'rebuild user', 'ingest_receipts',
+        ])
+        ->and($this->storedFigures([$environmentUuid]))->toBe(($this->figures)(1, 7))
+        ->and($this->spoolFiles('*'))->toBe([]);
+})->with([
+    // One question at the start, and two answers in a row that nothing is running, which begin again after it was shown.
+    'its own deletion' => [null, 3],
+    'at the first of the two answers' => [2, 5],
+    'at the second' => [3, 6],
+]);
+
+it('waits for a statement that is still there when it asks again', function (): void {
+    [$environmentUuid] = $this->acceptBatch(gzencode(requestRecord(['duration' => 7])));
+    ($this->seal)();
+    $running = $this->beginInsert("INSERT INTO FUNCTION null('text String')", 'laradar-drain:running');
+    $client = $this->watchClickHouse();
+    $waits = [];
+    $during = null;
+    Sleep::fake(syncWithCarbon: true);
+    Sleep::whenFakingSleep(function ($duration) use ($client, &$running, &$waits, &$during): void {
+        $waits[] = $duration->totalSeconds;
+
+        if (count($waits) === 4) {
+            $during = $client->changes();
+            $this->breakOffInsert($running, 'laradar-drain:running');
+            $running = null;
+        }
+
+        usleep(10_000);
+
+        if ($this->spoolFiles('sealed') === []) {
+            $this->travel(1)->hours();
+        }
+    });
+
+    try {
+        $this->artisan('laradar:drain')->assertSuccessful();
+    } finally {
+        if ($running !== null) {
+            $this->breakOffInsert($running, 'laradar-drain:running');
+        }
+    }
+
+    expect(array_slice($waits, 0, 4))->toEqual([0.05, 5, 0.05, 5])
+        ->and($during)->toBe([])
+        ->and($this->logged)->toHaveCount(2)
+        ->and($this->logged[0]->context['query_id'])->toBe('laradar-drain:running')
+        ->and($this->storedFigures([$environmentUuid]))->toBe(($this->figures)(1, 7));
+});
+
 it('notices a statement that comes to light only after it has looked', function (bool $isStored): void {
     [$environmentUuid] = $this->acceptBatch(gzencode(requestRecord(['duration' => 7])));
     $sealed = ($this->seal)();

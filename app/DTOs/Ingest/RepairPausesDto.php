@@ -15,9 +15,12 @@ final readonly class RepairPausesDto
      *                                 client died its rows did after 320 ms
      * @param  non-empty-list<float>  $whileDeleting  seconds from one question to the next while ClickHouse deletes. The
      *                                                last is repeated
+     * @param  float  $beforeAskingAgain  seconds before a statement counts as running. ClickHouse listed some for about 10 ms
+     *                                    after it had answered them
      */
     public function __construct(
         public float $betweenAnswers = 3.0,
         public array $whileDeleting = [0.1, 0.2, 0.5, 1.0, 2.0, 5.0],
+        public float $beforeAskingAgain = 0.05,
     ) {}
 }

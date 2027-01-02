@@ -170,7 +170,7 @@ final class DrainCommand extends Command
                         $unfinished = $clickHouse->unfinishedStatements();
                         $this->answers = $unfinished === [] ? $this->answers + 1 : 0;
 
-                        if ($unfinished !== [] && ! $this->waitFor($unfinished, $pauses)) {
+                        if ($unfinished !== [] && ! $this->waitFor($unfinished, $clickHouse, $pauses)) {
                             return self::FAILURE;
                         }
 
@@ -186,7 +186,7 @@ final class DrainCommand extends Command
                     if ($pause !== null) {
                         if ($pause->unfinished === []) {
                             $this->answers = 0;
-                        } elseif (! $this->waitFor($pause->unfinished, $pauses)) {
+                        } elseif (! $this->waitFor($pause->unfinished, $clickHouse, $pauses)) {
                             return self::FAILURE;
                         }
 
@@ -337,11 +337,25 @@ final class DrainCommand extends Command
     /**
      * Waits for what ClickHouse is still doing. There is no limit: going on meanwhile could store or count twice.
      *
-     * @param  non-empty-list<array<string, string|float>>  $unfinished
+     * A statement is asked about once more first, because ClickHouse lists one for some milliseconds after its answer. If it
+     * is gone, that was the wait: the caller looks again as after any other, and this answer does not count for it.
+     *
+     * @param  non-empty-list<array<string, string|float>>  $unfinished  the statements before the deletions
      * @return bool false when this run has to end instead, because a single one does not wait for statements
+     *
+     * @throws ClickHouseException
      */
-    private function waitFor(array $unfinished, RepairPausesDto $pauses): bool
+    private function waitFor(array $unfinished, ClickHouse $clickHouse, RepairPausesDto $pauses): bool
     {
+        if (isset($unfinished[0]['query_id'])) {
+            $this->pause($pauses->beforeAskingAgain);
+            $unfinished = $clickHouse->unfinishedStatements();
+
+            if ($unfinished === []) {
+                return true;
+            }
+        }
+
         $isStatement = isset($unfinished[0]['query_id']);
         // Most deletions take seconds, so it asks soon at first.
         $seconds = $isStatement

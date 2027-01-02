@@ -11,6 +11,10 @@ Goes with laradar-beacon 0.2.3 and laradar-watcher 0.2.2.
 
 - No program in the four containers can gain more rights than it started with (`no-new-privileges` in `compose.yaml`).
 
+### Fixed
+
+- After a failed insert, `drain` no longer logs a warning and waits five seconds for a statement that ClickHouse has just finished.
+
 ## 0.3.8 - 2027-01-02
 
 Goes with laradar-beacon 0.2.3 and laradar-watcher 0.2.2.
