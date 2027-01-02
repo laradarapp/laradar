@@ -17,6 +17,7 @@ use SensitiveParameter;
 final class BrandedMail extends Mailable
 {
     /**
+     * @param  string|null  $link  where the button leads. Without one there is no button
      * @param  list<array{label: string, text: string, time: string, link: string|null, message: string|null}>  $entries
      * @param  string|null  $more  what is left out of them
      */
@@ -24,8 +25,8 @@ final class BrandedMail extends Mailable
         public readonly string $title,
         public readonly string $heading,
         public readonly string $paragraph,
-        public readonly string $button,
-        #[SensitiveParameter] public readonly string $link,
+        public readonly ?string $button,
+        #[SensitiveParameter] public readonly ?string $link,
         public readonly string $note,
         public readonly array $entries = [],
         public readonly ?string $more = null,

@@ -139,6 +139,12 @@ it('lists the entries of an alert, escapes them, and loads nothing from a server
         ->and(substr_count($html, '<a '))->toBe(2);
 });
 
+it('has no button without a link', function (): void {
+    $html = (new BrandedMail('Subject', 'Heading', 'Paragraph', null, null, 'Note', [[...$this->entry, 'link' => null]]))->render();
+
+    expect($html)->toContain('Fault of customer 7', 'Note')->not->toContain('<a ')->not->toContain('button');
+});
+
 it('has no trace of a list in a mail without one', function (): void {
     $html = (new BrandedMail('Subject', 'Heading', 'Paragraph', 'Button', SECRET_LINK, 'Note'))->render();
 

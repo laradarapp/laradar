@@ -95,6 +95,6 @@ it('tells the operator what is wrong, and how to end it', function (): void {
     expect(array_column($mail->entries, 'text'))->toBe([
         '1 batch waits, the oldest for 12 minutes', '2 batches could not be stored', '100 MB are free', '100 MB are free', '1 missing: query_events',
     ])->and(array_column($mail->entries, 'label'))->not->toContain('')
-        ->and($mail->link)->toBe('https://laradar.example/')
+        ->and($mail->link)->toBeNull()->and($mail->button)->toBeNull()
         ->and($mail->note)->toContain('LARADAR_OPERATOR_EMAIL');
 });

@@ -81,8 +81,9 @@ final readonly class DescribeMessageAction
                 'message' => null,
             ])->all()),
             more: null,
-            button: 'Open Laradar',
-            link: $this->mail->link('home'),
+            // No page is about the install, and whoever gets this may have no account.
+            button: null,
+            link: null,
             note: 'You get this because LARADAR_OPERATOR_EMAIL names your address on the server. It ends when that setting is removed.',
         );
     }

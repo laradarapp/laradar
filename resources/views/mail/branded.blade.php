@@ -57,11 +57,13 @@
 @endif
                         </table>
 @endif
+@if ($link !== null)
                         <p style="margin:0 0 24px;">
                             <a href="{{ $link }}" style="display:inline-block;padding:10px 18px;background-color:#2563eb;border-radius:8px;color:#ffffff;font-size:14px;font-weight:500;text-decoration:none;">{{ $button }}</a>
                         </p>
                         <p style="margin:0 0 4px;font-size:12px;line-height:18px;color:#5b6779;">If the button does not work, open this address:</p>
                         <p style="margin:0 0 24px;font-size:12px;line-height:18px;word-break:break-all;color:#334155;">{{ $link }}</p>
+@endif
                         <p style="margin:0;padding:16px 0 0;border-top:1px solid #e3e8ef;font-size:12px;line-height:18px;color:#5b6779;">{{ $note }}</p>
                     </td>
                 </tr>
