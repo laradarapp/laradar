@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Actions\Alerts\CheckInstallAction;
 use App\Actions\Ingest\ApplyRetentionAction;
 use App\Actions\Ingest\RepairBatchAction;
 use App\Services\ClickHouse\ClickHouse;
@@ -32,6 +33,9 @@ final class AppServiceProvider extends ServiceProvider
         ));
 
         $this->app->when([ApplyRetentionAction::class, RepairBatchAction::class])->needs('$days')->give(fn (): int => $this->retentionDays());
+
+        // A closure, so that a wrong floor stops laradar:notify, and not the pages or commands that never ask for it.
+        $this->app->when(CheckInstallAction::class)->needs('$minimumFreeBytes')->give(fn (): int => $this->minimumFreeBytes());
 
         // PostgreSQL raises an error for a value of the wrong type, so refuse it as an unknown address.
         // Routes are registered while providers boot, and only pick up patterns that already exist.

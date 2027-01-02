@@ -64,12 +64,15 @@ final readonly class SpoolStatus
             $quarantined++;
         }
 
+        $free = $this->freeBytes();
+
         return new SpoolStatusDto(
             waiting: $waiting,
             waitingBytes: $bytes,
             oldestAgeSeconds: $oldest === null ? null : max(0, (int) now()->timestamp - $oldest),
             quarantined: $quarantined,
-            isFull: $this->isFull(),
+            isFull: $this->isFull($free),
+            freeBytes: $free,
         );
     }
 
@@ -77,15 +80,20 @@ final readonly class SpoolStatus
      * Whether the drainer waits for free space. null when that cannot be read, but a spool that does not exist yet is not
      * full.
      */
-    private function isFull(): ?bool
+    private function isFull(int|float|null $free): ?bool
     {
-        $free = $this->freeBytes === null ? @disk_free_space($this->root) : ($this->freeBytes)();
-
-        if ($free === false) {
+        if ($free === null) {
             return file_exists($this->root) ? null : false;
         }
 
         return $free < Spool::RESERVE_BYTES;
+    }
+
+    private function freeBytes(): int|float|null
+    {
+        $free = $this->freeBytes === null ? @disk_free_space($this->root) : ($this->freeBytes)();
+
+        return $free === false ? null : $free;
     }
 
     /**

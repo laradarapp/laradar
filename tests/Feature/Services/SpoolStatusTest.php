@@ -24,7 +24,7 @@ beforeEach(function (): void {
 });
 
 it('finds nothing in a spool that does not exist yet', function (): void {
-    expect(($this->read)())->toEqual(new SpoolStatusDto(0, 0, null, 0))
+    expect(($this->read)())->toEqual(new SpoolStatusDto(0, 0, null, 0, freeBytes: $this->freeBytes))
         ->and(($this->read)()->oldestAge)->toBeNull()
         ->and($this->spoolPath())->not->toBeDirectory();
 });
@@ -32,7 +32,7 @@ it('finds nothing in a spool that does not exist yet', function (): void {
 it('counts a batch wherever it waits', function (string $directory, string $suffix): void {
     ($this->put)("{$directory}/".($this->source)().$suffix, age: 750);
 
-    expect(($this->read)())->toEqual(new SpoolStatusDto(1, 4, 750, 0))
+    expect(($this->read)())->toEqual(new SpoolStatusDto(1, 4, 750, 0, freeBytes: $this->freeBytes))
         ->and(($this->read)()->oldestAge)->toBe('12 minutes');
 })->with([
     'accepted' => ['incoming', '.gz'],
@@ -47,14 +47,14 @@ it('adds up all waiting batches and takes the age of the oldest', function (): v
     ($this->put)('sealed/'.Str::uuid7().'/'.($this->source)().'.gz', age: 10, content: 'sixsix');
     ($this->put)('sealed/'.Str::uuid7().'/'.($this->source)().'.gz', age: 20);
 
-    expect(($this->read)())->toEqual(new SpoolStatusDto(4, 18, 90, 0));
+    expect(($this->read)())->toEqual(new SpoolStatusDto(4, 18, 90, 0, freeBytes: $this->freeBytes));
 });
 
 it('says whether the drainer waits for free space', function (int|false $free, ?bool $isFull): void {
     File::ensureDirectoryExists($this->spoolPath());
     $this->freeBytes = $free;
 
-    expect(($this->read)()->isFull)->toBe($isFull);
+    expect(($this->read)())->isFull->toBe($isFull)->freeBytes->toBe($free === false ? null : $free);
 })->with([
     'enough' => [Spool::RESERVE_BYTES, false],
     'a byte too few' => [Spool::RESERVE_BYTES - 1, true],
@@ -68,7 +68,7 @@ it('counts what is in quarantine, but not as waiting', function (): void {
     ($this->put)('quarantine/records/'.($this->source)().'.set-aside', age: 900);
     ($this->put)('quarantine/records/'.($this->source)().'.set-aside', age: 900);
 
-    expect(($this->read)())->toEqual(new SpoolStatusDto(0, 0, null, 3));
+    expect(($this->read)())->toEqual(new SpoolStatusDto(0, 0, null, 3, freeBytes: $this->freeBytes));
 });
 
 it('ignores files that are not batches', function (): void {
@@ -83,7 +83,7 @@ it('ignores files that are not batches', function (): void {
         ($this->put)($path, age: 900);
     }
 
-    expect(($this->read)())->toEqual(new SpoolStatusDto(0, 0, null, 0));
+    expect(($this->read)())->toEqual(new SpoolStatusDto(0, 0, null, 0, freeBytes: $this->freeBytes));
 });
 
 it('stops counting at the limit', function (): void {
@@ -92,15 +92,15 @@ it('stops counting at the limit', function (): void {
         ($this->put)('quarantine/records/'.($this->source)().'.set-aside');
     }
 
-    expect(($this->read)(3))->toEqual(new SpoolStatusDto(3, 12, 0, 3))
-        ->and(($this->read)())->toEqual(new SpoolStatusDto(4, 16, 0, 4));
+    expect(($this->read)(3))->toEqual(new SpoolStatusDto(3, 12, 0, 3, freeBytes: $this->freeBytes))
+        ->and(($this->read)())->toEqual(new SpoolStatusDto(4, 16, 0, 4, freeBytes: $this->freeBytes));
 });
 
 it('does not count a file that vanishes while it reads', function (): void {
     File::ensureDirectoryExists($this->spoolPath('incoming'));
     symlink($this->spoolPath('gone'), $this->spoolPath('incoming/'.($this->source)().'.gz'));
 
-    expect(($this->read)())->toEqual(new SpoolStatusDto(0, 0, null, 0));
+    expect(($this->read)())->toEqual(new SpoolStatusDto(0, 0, null, 0, freeBytes: $this->freeBytes));
 });
 
 it('fails when a directory cannot be read', function (string $directory): void {
@@ -128,5 +128,5 @@ it('fails when a directory above the spool cannot be entered', function (string 
         chmod($parent, 0770);
     }
 
-    expect(($this->read)())->toEqual(new SpoolStatusDto(0, 0, null, 0));
+    expect(($this->read)())->toEqual(new SpoolStatusDto(0, 0, null, 0, freeBytes: $this->freeBytes));
 })->with(['spool', 'missing/spool']);
